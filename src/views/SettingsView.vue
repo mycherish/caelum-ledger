@@ -1,0 +1,8 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { createBackup, downloadFile, exportCsv, restoreBackup } from '../services/backup'
+const message=ref('')
+async function backup(){const data=await createBackup();downloadFile(`caelum-ledger-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(data,null,2),'application/json');message.value='备份文件已生成'}
+async function restore(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{await restoreBackup(JSON.parse(await file.text()));message.value='恢复成功，请刷新账本查看'}catch(e){message.value=e instanceof Error?e.message:'恢复失败'}finally{(event.target as HTMLInputElement).value=''}}
+</script>
+<template><section><p class="eyebrow">PREFERENCES & DATA</p><h1>设置</h1><div class="settings-group"><h2>数据管理</h2><button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button><label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label><button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button></div><div class="settings-group"><h2>关于</h2><div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div><div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div></div><p v-if="message" class="notice">{{message}}</p><p class="settings-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p></section></template>

@@ -1,0 +1,21 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [vue(), VitePWA({
+    registerType: 'prompt',
+    injectRegister: null,
+    includeManifestIcons: false,
+    manifest: {
+      name: 'Caelum Ledger · 云岫账本', short_name: '云岫账本', description: '简单、私密、离线优先的个人记账工具',
+      theme_color: '#f6f6f3', background_color: '#f6f6f3', display: 'standalone',
+      orientation: 'portrait', lang: 'zh-CN', start_url: '/', scope: '/',
+      icons: [
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+      ]
+    },
+    workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], cleanupOutdatedCaches: true }
+  })],
+})

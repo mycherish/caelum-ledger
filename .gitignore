@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output / TypeScript incremental caches
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+secrets/
+credentials*
+
+# Local data, backups, logs, tool memory
+*.local
+*.log
+npm-debug.log*
+backups/
+*.sqlite
+*.db
+.memsearch/
+
+# macOS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
