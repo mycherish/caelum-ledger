@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 
 const route = useRoute()
+const homeUrl = import.meta.env.BASE_URL
 const active = computed(() => route.path === '/record' ? '/' : route.path)
 const isRecord = computed(() => route.path === '/record')
 const ledgerEmpty = ref(false)
@@ -48,7 +49,7 @@ async function applyUpdate() {
 </script>
 <template>
   <div :class="['app-shell', { 'record-mode': isRecord }]">
-    <header v-if="!isRecord" class="topbar"><a class="brand" href="/" aria-label="Caelum Ledger 首页"><span class="brand-mark">C</span><span>CAELUM <small>LEDGER</small></span></a><span class="privacy-note">本地存储 · 私密账本</span></header>
+    <header v-if="!isRecord" class="topbar"><a class="brand" :href="homeUrl" aria-label="Caelum Ledger 首页"><span class="brand-mark">C</span><span>CAELUM <small>LEDGER</small></span></a><span class="privacy-note">本地存储 · 私密账本</span></header>
     <main class="page"><RouterView /></main>
     <nav v-if="!isRecord" class="tabbar" aria-label="主导航">
       <RouterLink to="/" :class="{ selected: active === '/' }"><span class="nav-icon">⌂</span><span>账本</span></RouterLink>

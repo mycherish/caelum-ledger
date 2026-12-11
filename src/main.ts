@@ -6,9 +6,13 @@ import RecordView from './views/RecordView.vue'
 import StatisticsView from './views/StatisticsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { initializeDatabase } from './repositories/db'
+import { decodeGitHubPagesRedirect } from './router/github-pages'
 import './styles/base.css'
 
-const router = createRouter({ history: createWebHistory(), routes: [
+const redirect = decodeGitHubPagesRedirect(window.location)
+if (redirect) window.history.replaceState(null, '', redirect)
+
+const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes: [
   { path: '/', component: LedgerView }, { path: '/record', component: RecordView },
   { path: '/statistics', component: StatisticsView }, { path: '/settings', component: SettingsView }
 ] })

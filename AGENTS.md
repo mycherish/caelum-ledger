@@ -15,6 +15,14 @@
 - Add tests for money/date/statistics/backup behavior.
 - PWA shell must work offline after the first successful HTTPS load.
 
+## Deployment constraints
+- Deploy as a GitHub Pages project site at `/caelum-ledger/`.
+- Keep Vite base, Vue Router, PWA manifest, and Service Worker paths aligned.
+- Service Worker scope must remain within `/caelum-ledger/`.
+- Never modify the separate `mycherish.github.io` repository.
+- GitHub Actions is responsible for testing, building, and deploying.
+- Never upload IndexedDB data, backup files, or user records to GitHub.
+
 ## Workflow
 - Work in small phases. Run `npm test` and `npm run build` after meaningful changes.
 - Before a commit, inspect `git status`, `git diff`, and `git diff --cached`.
