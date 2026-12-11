@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="logo-d-title logo-d-desc">
+  <title id="logo-d-title">Caelum Ledger — D 圆形星空徽章</title>
+  <desc id="logo-d-desc">米白底，深绿圆形徽章，粗米白字母 C 与开口处四角星。</desc>
+  <rect width="512" height="512" fill="#f6f6f3"/>
+  <circle cx="256" cy="256" r="216" fill="#526b54"/>
+  <path d="M352 160A136 136 0 1 0 352 352" fill="none" stroke="#f6f6f3" stroke-width="44" stroke-linecap="round"/>
+  <path fill="#f6f6f3" d="M372 206C378 236 392 250 422 256C392 262 378 276 372 306C366 276 352 262 322 256C352 250 366 236 372 206Z"/>
+</svg>
