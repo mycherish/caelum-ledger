@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, provide, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 
 const route = useRoute()
 const active = computed(() => route.path === '/record' ? '/' : route.path)
+const isRecord = computed(() => route.path === '/record')
+const ledgerEmpty = ref(false)
+provide('ledgerEmpty', ledgerEmpty)
+const showAddTab = computed(() => !(route.path === '/' && ledgerEmpty.value))
 const updating = ref(false)
 const updateError = ref('')
 
@@ -43,14 +47,14 @@ async function applyUpdate() {
 }
 </script>
 <template>
-  <div class="app-shell">
-    <header class="topbar"><a class="brand" href="/" aria-label="Caelum Ledger 首页"><span class="brand-mark">C</span><span>CAELUM <small>LEDGER</small></span></a><span class="privacy-note">本地存储 · 私密账本</span></header>
+  <div :class="['app-shell', { 'record-mode': isRecord }]">
+    <header v-if="!isRecord" class="topbar"><a class="brand" href="/" aria-label="Caelum Ledger 首页"><span class="brand-mark">C</span><span>CAELUM <small>LEDGER</small></span></a><span class="privacy-note">本地存储 · 私密账本</span></header>
     <main class="page"><RouterView /></main>
-    <nav class="tabbar" aria-label="主导航">
+    <nav v-if="!isRecord" class="tabbar" aria-label="主导航">
       <RouterLink to="/" :class="{ selected: active === '/' }"><span class="nav-icon">⌂</span><span>账本</span></RouterLink>
       <RouterLink to="/statistics" :class="{ selected: active === '/statistics' }"><span class="nav-icon">◔</span><span>统计</span></RouterLink>
       <RouterLink to="/settings" :class="{ selected: active === '/settings' }"><span class="nav-icon">⚙</span><span>设置</span></RouterLink>
-      <RouterLink to="/record" class="add-tab" aria-label="记一笔"><span>＋</span></RouterLink>
+      <RouterLink v-if="showAddTab" to="/record" class="add-tab" aria-label="记一笔"><span>＋</span></RouterLink>
     </nav>
     <div v-if="needRefresh || updateError" class="update-banner" role="status" aria-live="polite">
       <span>{{ updateError || '新版本已准备就绪' }}</span>
@@ -60,3 +64,18 @@ async function applyUpdate() {
     </div>
   </div>
 </template>
+<style scoped>
+.app-shell.record-mode { padding-top: env(safe-area-inset-top); padding-bottom: 0; }
+.record-mode .page {
+  height: calc(100vh - env(safe-area-inset-top));
+  height: calc(100dvh - env(safe-area-inset-top));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.record-mode .update-banner {
+  top: calc(env(safe-area-inset-top) + 10px);
+  bottom: auto;
+}
+</style>

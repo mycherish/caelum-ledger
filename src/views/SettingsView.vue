@@ -1,8 +1,175 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { createBackup, downloadFile, exportCsv, restoreBackup } from '../services/backup'
-const message=ref('')
-async function backup(){const data=await createBackup();downloadFile(`caelum-ledger-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(data,null,2),'application/json');message.value='备份文件已生成'}
-async function restore(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;try{await restoreBackup(JSON.parse(await file.text()));message.value='恢复成功，请刷新账本查看'}catch(e){message.value=e instanceof Error?e.message:'恢复失败'}finally{(event.target as HTMLInputElement).value=''}}
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
+import type { BackupFile } from '../domain/types'
+import { ledgerRepository } from '../repositories/ledger'
+
+const message = ref('')
+const errorMessage = ref('')
+const pendingBackup = ref<BackupFile | null>(null)
+const currentTransactionCount = ref(0)
+const restoring = ref(false)
+const emptyConfirmed = ref(false)
+
+const backupTransactionCount = computed(() => pendingBackup.value?.transactions.length ?? 0)
+const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
+const pendingEmpty = computed(() => backupTransactionCount.value === 0)
+const canConfirm = computed(() => !!pendingBackup.value && !restoring.value && (!pendingEmpty.value || emptyConfirmed.value))
+
+async function backup() {
+  const data = await createBackup()
+  downloadFile(`caelum-ledger-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
+  message.value = '备份文件已生成'
+  errorMessage.value = ''
+}
+
+async function restore(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  message.value = ''
+  errorMessage.value = ''
+  try {
+    const backup = parseBackupJson(await file.text())
+    currentTransactionCount.value = await ledgerRepository.count()
+    pendingBackup.value = backup
+    emptyConfirmed.value = false
+  } catch (error) {
+    pendingBackup.value = null
+    errorMessage.value = error instanceof Error ? error.message : '读取备份文件失败，请重试'
+  }
+}
+
+function cancelRestore() {
+  if (restoring.value) return
+  pendingBackup.value = null
+  emptyConfirmed.value = false
+  errorMessage.value = ''
+  message.value = '已取消恢复，账本未改变'
+}
+
+async function confirmRestore() {
+  if (!canConfirm.value || !pendingBackup.value) return
+  const backup = pendingBackup.value
+  restoring.value = true
+  message.value = ''
+  errorMessage.value = ''
+  try {
+    await restoreBackup(backup)
+    pendingBackup.value = null
+    emptyConfirmed.value = false
+    currentTransactionCount.value = backup.transactions.length
+    message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.categories.length} 个分类`
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '恢复失败，请稍后重试'
+  } finally {
+    restoring.value = false
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && pendingBackup.value) cancelRestore()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
-<template><section><p class="eyebrow">PREFERENCES & DATA</p><h1>设置</h1><div class="settings-group"><h2>数据管理</h2><button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button><label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label><button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button></div><div class="settings-group"><h2>关于</h2><div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div><div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div></div><p v-if="message" class="notice">{{message}}</p><p class="settings-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p></section></template>
+<template>
+  <section>
+    <p class="eyebrow">PREFERENCES & DATA</p>
+    <h1>设置</h1>
+    <div class="settings-group">
+      <h2>数据管理</h2>
+      <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
+      <label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label>
+      <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
+    </div>
+    <div class="settings-group">
+      <h2>关于</h2>
+      <div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div>
+      <div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
+    </div>
+    <p v-if="message" class="notice">{{ message }}</p>
+    <p v-if="errorMessage && !pendingBackup" class="notice notice-error">{{ errorMessage }}</p>
+    <p class="settings-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p>
+  </section>
+  <Teleport to="body">
+    <div v-if="pendingBackup" class="restore-backdrop" @click.self="cancelRestore">
+      <section class="restore-dialog" role="dialog" aria-modal="true" aria-labelledby="restore-title" @keydown.esc="cancelRestore">
+        <p class="restore-eyebrow">RESTORE BACKUP</p>
+        <h2 id="restore-title">恢复账本？</h2>
+        <p class="restore-copy">恢复会覆盖当前账本，不会合并。</p>
+        <div class="restore-counts">
+          <div><span>备份账单</span><strong>{{ backupTransactionCount }} 笔</strong></div>
+          <div><span>备份分类</span><strong>{{ backupCategoryCount }} 个</strong></div>
+          <div><span>当前账单</span><strong>{{ currentTransactionCount }} 笔</strong></div>
+        </div>
+        <p v-if="pendingEmpty" class="restore-warning">此备份不包含任何账单，恢复后将清空当前账本数据。</p>
+        <label v-if="pendingEmpty" class="restore-check">
+          <input v-model="emptyConfirmed" type="checkbox" :disabled="restoring" />
+          <span>我确认要清空当前账本</span>
+        </label>
+        <p v-if="errorMessage" class="restore-error">{{ errorMessage }}</p>
+        <div class="restore-actions">
+          <button type="button" class="dialog-button dialog-button-secondary" :disabled="restoring" @click="cancelRestore">取消</button>
+          <button type="button" class="dialog-button dialog-button-danger" :disabled="!canConfirm" @click="confirmRestore">{{ restoring ? '恢复中…' : '确认恢复' }}</button>
+        </div>
+      </section>
+    </div>
+  </Teleport>
+</template>
+<style scoped>
+.notice-error { color: #9a4f43; background: #f6e9e5; }
+.restore-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  padding-top: calc(22px + env(safe-area-inset-top));
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  background: rgba(24, 26, 22, .38);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.restore-dialog {
+  width: min(100%, 360px);
+  max-height: calc(100vh - 44px);
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 20px;
+  padding: 22px 20px 18px;
+  box-shadow: 0 24px 70px rgba(20, 24, 18, .22);
+}
+.restore-eyebrow { margin: 0 0 6px; font-size: 9px; letter-spacing: 1.2px; color: var(--muted); }
+.restore-dialog h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.4px; font-weight: 650; }
+.restore-copy { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.restore-counts { display: grid; gap: 8px; margin: 16px 0 14px; padding: 12px 13px; border-radius: 12px; background: #f4f4ef; }
+.restore-counts div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); }
+.restore-counts strong { color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.restore-warning { margin: 0 0 10px; padding: 10px 11px; border-radius: 10px; background: #f6e9e5; color: #9a4f43; font-size: 12px; line-height: 1.5; }
+.restore-check { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; font-size: 12px; line-height: 1.45; color: var(--ink); }
+.restore-check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: #a45c4f; flex-shrink: 0; }
+.restore-error { margin: 0 0 12px; color: #a45c4f; font-size: 12px; line-height: 1.5; }
+.restore-actions { display: flex; gap: 10px; margin-top: 4px; }
+.dialog-button { flex: 1; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; }
+.dialog-button:disabled { opacity: .4; cursor: not-allowed; }
+.dialog-button-secondary { background: #f0f0eb; color: var(--ink); }
+.dialog-button-danger { background: #a45c4f; color: #fff; }
+.dialog-button-secondary:active:not(:disabled), .dialog-button-danger:active:not(:disabled) { transform: scale(.98); }
+@media (prefers-color-scheme: dark) {
+  .notice-error { color: #e0a99e; background: #3a2a28; }
+  .restore-dialog { background: #222620; }
+  .restore-counts { background: #2b2f29; }
+  .restore-warning { background: #3a2a28; color: #e0a99e; }
+  .restore-error { color: #e0a99e; }
+  .dialog-button-secondary { background: #2c302a; color: #eceee8; }
+  .dialog-button-danger { background: #d99182; color: #171916; }
+  .restore-check input { accent-color: #d99182; }
+}
+</style>

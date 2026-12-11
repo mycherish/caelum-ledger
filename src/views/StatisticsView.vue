@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { db } from '../repositories/db'
+import { ledgerRepository } from '../repositories/ledger'
 import { formatFen } from '../domain/money'
 import { localDate, monthKey, monthLabel } from '../domain/date'
 import type { Transaction, Category } from '../domain/types'
 const month=ref(monthKey(localDate())), rows=ref<Transaction[]>([]), categories=ref<Category[]>([])
 const expense=computed(()=>rows.value.filter(r=>r.type==='expense').reduce((s,r)=>s+r.amount,0)), income=computed(()=>rows.value.filter(r=>r.type==='income').reduce((s,r)=>s+r.amount,0))
 const ranking=computed(()=>{const map=new Map<string,number>();rows.value.filter(r=>r.type==='expense').forEach(r=>map.set(r.categoryId,(map.get(r.categoryId)??0)+r.amount));return [...map].map(([id,value])=>({id,value,name:categories.value.find(c=>c.id===id)?.name??'其他'})).sort((a,b)=>b.value-a.value)})
-async function load(){rows.value=await db.transactions.where('date').between(`${month.value}-01`,`${month.value}-31`,true,true).toArray();categories.value=await db.categories.toArray()}
+async function load(){[rows.value,categories.value]=await Promise.all([ledgerRepository.list(month.value),ledgerRepository.categories()])}
 function shift(d:number){const [y,m]=month.value.split('-').map(Number);const x=new Date(y,m-1+d,1);month.value=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`;load()}
 onMounted(load)
 </script>
