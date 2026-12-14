@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Caelum Ledger · Phase 1.3 三种视觉方向</title>
+<style>
+/* ============================================================
+   Caelum Ledger — Phase 1.3 Design Exploration
+   Shared token layer. Nothing here ships until a direction is chosen.
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{--pw:390px;--ph:844px}   /* default: iPhone 12 (390 x 844 pt) */
+
+html[data-theme="light"]{
+  --board:#EDECE6;
+  --paper-0:#FBFAF6; --paper-1:#F6F6F3; --paper-2:#EFEEE8; --paper-3:#E7E6DD;
+  --ink-900:#1C1F1A; --ink-700:#3A3E36; --ink-500:#5A5F55; --ink-400:#6E7367; --ink-300:#989D91;
+  --green-50:#F2F5EF; --green-100:#E4EADE; --green-200:#CBD8C2; --green-300:#A9BD9E;
+  --green-500:#718A72; --green-600:#5F7862; --green-700:#526B54; --green-800:#3E5342;
+  --line:#E6E5DC; --line-strong:#D3D3C6;
+  --danger:#A45C4F; --danger-tint:#F7EBE7;
+  --surface:#FFFFFF; --surface-2:#F4F3ED;
+  --nav-bg:rgba(246,246,243,.86);
+  --glass:rgba(255,255,255,.55); --glass-line:rgba(255,255,255,.72);
+  --sheen:rgba(255,255,255,.75);
+  --indicator:rgba(28,31,26,.82);
+  --device:#1B1E1A; --device-line:#3A3E36;
+  --shadow-1:0 1px 2px rgba(20,24,18,.05);
+  --shadow-2:0 6px 20px -8px rgba(20,24,18,.22);
+  --shadow-3:0 18px 44px -16px rgba(20,24,18,.32);
+  --accent:var(--green-700); --accent-fill:#526B54; --accent-on:#FFFFFF; --accent-soft:var(--green-50);
+}
+html[data-theme="dark"]{
+  --board:#0E100D;
+  --paper-0:#1B1E1A; --paper-1:#151714; --paper-2:#222621; --paper-3:#2C312B;
+  --ink-900:#ECEEE8; --ink-700:#C9CDC3; --ink-500:#A6AC9F; --ink-400:#8F9587; --ink-300:#6E7468;
+  --green-50:#1B241C; --green-100:#233025; --green-200:#2F4032; --green-300:#455A47;
+  --green-500:#93AB8C; --green-600:#A5BB9D; --green-700:#A9C0A1; --green-800:#C4D4BD;
+  --line:rgba(255,255,255,.085); --line-strong:rgba(255,255,255,.16);
+  --danger:#D99182; --danger-tint:#392B28;
+  --surface:#1E211D; --surface-2:#262A24;
+  --nav-bg:rgba(21,23,20,.82);
+  --glass:rgba(34,38,33,.58); --glass-line:rgba(255,255,255,.11);
+  --sheen:rgba(255,255,255,.14);
+  --indicator:rgba(255,255,255,.5);
+  --device:#000; --device-line:#2A2E29;
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 6px 20px -8px rgba(0,0,0,.55);
+  --shadow-3:0 18px 44px -16px rgba(0,0,0,.7);
+  --accent:var(--green-700); --accent-fill:#5F7A62; --accent-on:#F4F8F1; --accent-soft:#1F2A21;
+}
+
+body{
+  margin:0; background:var(--board); color:var(--ink-900);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  font-synthesis:none; font-optical-sizing:auto;
+}
+.serif{font-family:ui-serif,"New York",Georgia,"Times New Roman",serif}
+.tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+/* ---------- board shell ---------- */
+.board-head{
+  position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:18px;
+  padding:16px 32px; background:color-mix(in srgb,var(--board) 88%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(18px); backdrop-filter:saturate(180%) blur(18px);
+  border-bottom:1px solid var(--line);
+}
+.bh-brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.bh-mark{width:34px;height:34px;border-radius:11px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,"New York",Georgia,serif;font-size:21px;line-height:1;box-shadow:var(--shadow-1)}
+.bh-title{font-size:14px;font-weight:700;letter-spacing:.2px}
+.bh-sub{font-size:11px;color:var(--ink-500);letter-spacing:.4px;margin-top:2px}
+.seg-ctl{display:flex;align-items:center;gap:2px;padding:3px;background:var(--paper-2);border-radius:999px}
+.seg-ctl button{border:0;background:none;color:var(--ink-500);font-size:12px;font-weight:600;padding:6px 13px;border-radius:999px;cursor:pointer;letter-spacing:.3px}
+.seg-ctl button[aria-pressed="true"]{background:var(--surface);color:var(--ink-900);box-shadow:var(--shadow-1)}
+.bh-hint{font-size:11px;color:var(--ink-400);letter-spacing:.3px}
+
+.board{display:flex;flex-direction:column;gap:64px;padding:44px 40px 96px;max-width:1640px;margin:0 auto}
+.dir{display:flex;flex-direction:column;gap:22px;scroll-margin-top:90px}
+.dir-head{display:flex;align-items:flex-start;gap:18px;padding-bottom:18px;border-bottom:1px solid var(--line-strong)}
+.dir-key{width:44px;height:44px;flex:none;border-radius:14px;border:1px solid var(--line-strong);display:grid;place-items:center;
+  font-size:17px;font-weight:700;color:var(--ink-700);background:var(--paper-0)}
+.dir-name{font-size:23px;font-weight:700;letter-spacing:-.4px;margin:0}
+.dir-name span{font-size:12px;font-weight:600;letter-spacing:1.4px;color:var(--ink-400);text-transform:uppercase;margin-left:10px}
+.dir-desc{font-size:13px;line-height:1.65;color:var(--ink-500);margin:6px 0 0;max-width:620px}
+.traits{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;justify-content:flex-end;max-width:420px}
+.trait{font-size:11px;letter-spacing:.4px;color:var(--ink-700);background:var(--paper-0);border:1px solid var(--line);
+  padding:5px 10px;border-radius:999px;white-space:nowrap}
+.phones{display:flex;gap:30px;align-items:flex-start;flex-wrap:wrap}
+.unit{display:flex;flex-direction:column;gap:12px;align-items:center}
+.unit-label{font-size:11px;letter-spacing:1.1px;color:var(--ink-400);text-transform:uppercase}
+.unit-label b{color:var(--ink-700);font-weight:700}
+
+/* ---------- iPhone frame (375 x 812 = iPhone 12 logical) ---------- */
+.device{
+  width:calc(var(--pw) + 20px);height:calc(var(--ph) + 20px);padding:10px;border-radius:56px;background:var(--device);
+  box-shadow:0 0 0 1px var(--device-line), var(--shadow-3); flex:none;
+}
+.phone{
+  position:relative;width:var(--pw);height:var(--ph);border-radius:46px;overflow:hidden;
+  background:var(--paper-1);color:var(--ink-900);isolation:isolate;
+}
+.phone::after{content:"";position:absolute;inset:0;border-radius:46px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18);pointer-events:none;z-index:60}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column}
+.status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px 0 30px;font-size:14px;font-weight:600;letter-spacing:.2px;position:relative;z-index:30}
+.status .s-icons{display:flex;align-items:center;gap:5px;opacity:.95}
+.dot{width:4px;height:4px;border-radius:50%}
+.home-ind{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--indicator);z-index:50;pointer-events:none}
+.scroll{flex:1;min-height:0;overflow:hidden;position:relative}
+
+/* tiny svg icon baseline */
+.ico{display:block;flex:none}
+.ico *{vector-effect:non-scaling-stroke}
+
+/* ============================================================
+   DIRECTION A — 原生秩序 / Native Order
+   Read: stock iOS 18. Opaque grouped lists, hairline rules,
+   translucency only on navigation chrome. Green as tint only.
+   ============================================================ */
+.a .status{background:var(--paper-1)}
+.a-nav{
+  height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 18px;
+  background:var(--nav-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:.5px solid var(--line);position:relative;z-index:20;
+}
+.a-nav .a-brand{display:flex;align-items:center;gap:7px;margin-right:auto}
+.a-nav .a-brand b{font-size:10px;font-weight:750;letter-spacing:1.5px;color:var(--ink-700)}
+.a-mark{width:22px;height:22px;border-radius:7px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,"New York",Georgia,serif;font-size:14px;line-height:1}
+.a-month{display:flex;align-items:center;gap:0;background:var(--paper-2);border-radius:999px;padding:2px}
+.a-month button{width:26px;height:26px;border:0;background:none;color:var(--ink-500);font-size:15px;line-height:1;display:grid;place-items:center;border-radius:50%}
+.a-month span{font-size:12.5px;font-weight:600;letter-spacing:.2px;padding:0 4px;white-space:nowrap}
+.a-title{font-size:34px;line-height:1.14;font-weight:700;letter-spacing:-.9px;margin:14px 18px 0}
+.a-hero{margin:16px 16px 22px;background:var(--surface);border-radius:14px;padding:17px 18px 15px;box-shadow:var(--shadow-1)}
+.a-hero .cap{font-size:12.5px;font-weight:600;letter-spacing:.1px;color:var(--ink-500)}
+.a-hero .amt{font-size:40px;line-height:1.1;font-weight:700;letter-spacing:-1.6px;margin:5px 0 0}
+.a-hero .amt i{font-style:normal;font-size:23px;font-weight:600;letter-spacing:-.2px;margin-right:2px;color:var(--ink-700)}
+.a-hero .rule{height:.5px;background:var(--line);margin:15px 0 12px}
+.a-hero .split{display:flex;gap:28px}
+.a-hero .split>div{display:grid;gap:3px}
+.a-hero .split span{font-size:12px;color:var(--ink-500)}
+.a-hero .split b{font-size:15.5px;font-weight:650;letter-spacing:-.2px}
+.a-hero .split b.up{color:var(--accent)}
+.a-sec-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 18px;margin-bottom:8px}
+.a-sec-head h2{font-size:20px;font-weight:700;letter-spacing:-.4px;margin:0}
+.a-sec-head span{font-size:12.5px;color:var(--ink-400)}
+.a-day{padding:0 16px 4px}
+.a-day .dh{display:flex;justify-content:space-between;align-items:baseline;padding:9px 4px 6px}
+.a-day .dh b{font-size:13px;font-weight:600;letter-spacing:.2px;color:var(--ink-700)}
+.a-day .dh span{font-size:12px;color:var(--ink-400)}
+.a-list{background:var(--surface);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-1)}
+.a-row{display:flex;align-items:center;gap:12px;padding:11px 14px;min-height:58px}
+.a-row+.a-row{box-shadow:inset 0 .5px 0 var(--line)}
+.a-cat{width:33px;height:33px;flex:none;border-radius:9px;background:var(--green-50);color:var(--accent);display:grid;place-items:center}
+.a-row .txt{flex:1;min-width:0;display:grid;gap:2px}
+.a-row .txt b{font-size:16px;font-weight:550;letter-spacing:-.2px}
+.a-row .txt small{font-size:12.5px;color:var(--ink-400);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-row .num{font-size:16px;font-weight:600;letter-spacing:-.2px;white-space:nowrap}
+.a-row .num.up{color:var(--accent)}
+.a-tabbar{
+  position:absolute;left:0;right:0;bottom:0;height:83px;padding:6px 8px 0;display:flex;
+  background:var(--nav-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-top:.5px solid var(--line);z-index:40;
+}
+.a-tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:4px;text-decoration:none;color:var(--ink-400);font-size:10px;letter-spacing:.2px}
+.a-tabbar a.on{color:var(--accent)}
+.a-tabbar a.plus{color:var(--accent)}
+.a-tabbar a.plus .pill{width:40px;height:28px;border-radius:15px;background:var(--accent-soft);display:grid;place-items:center;margin-top:-2px}
+.a-fade{position:absolute;left:0;right:0;bottom:83px;height:22px;background:linear-gradient(to bottom,transparent,var(--paper-1));z-index:35;pointer-events:none}
+
+/* A — record */
+.a-rec-nav{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+  background:var(--nav-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line);z-index:20}
+.a-rec-nav span{font-size:17px;font-weight:600;letter-spacing:-.2px}
+.a-rec-nav button{border:0;background:none;font-size:17px;padding:0;color:var(--accent);letter-spacing:-.2px}
+.a-rec-nav button.strong{font-weight:600}
+.a-rec-nav button.mute{color:var(--ink-500)}
+.a-seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:10px 16px 0;padding:2px;background:var(--paper-2);border-radius:9px;height:32px}
+.a-seg b{display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink-500);border-radius:7px;letter-spacing:.2px}
+.a-seg b.on{background:var(--surface);color:var(--ink-900);box-shadow:0 1px 3px rgba(20,24,18,.10)}
+.a-amount{text-align:center;padding:13px 16px 2px}
+.a-amount .cap{font-size:12px;color:var(--ink-500);letter-spacing:.3px}
+.a-amount .big{font-size:40px;line-height:1.1;font-weight:700;letter-spacing:-1.6px;margin-top:1px}
+.a-amount .big i{font-style:normal;font-size:22px;font-weight:600;margin-right:2px;color:var(--ink-700)}
+.a-field-label{padding:0 18px;margin:11px 0 6px;font-size:12.5px;color:var(--ink-500);letter-spacing:.3px}
+.a-cats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:0 16px}
+.a-cat-tile{display:grid;justify-items:center;gap:4px;padding:7px 2px 6px;border-radius:12px;background:var(--surface)}
+.a-cat-tile .ci{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;background:var(--paper-2);color:var(--ink-500)}
+.a-cat-tile small{font-size:11.5px;color:var(--ink-500);letter-spacing:.2px}
+.a-cat-tile.on{background:var(--accent-soft)}
+.a-cat-tile.on .ci{background:var(--accent-fill);color:var(--accent-on)}
+.a-cat-tile.on small{color:var(--accent);font-weight:600}
+.a-fields{margin:11px 16px 0;background:var(--surface);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-1)}
+.a-field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;min-height:42px}
+.a-field+.a-field{box-shadow:inset 0 .5px 0 var(--line)}
+.a-field label{font-size:15px;letter-spacing:-.1px}
+.a-field .val{font-size:15px;color:var(--ink-500);display:flex;align-items:center;gap:5px}
+.a-field .val.ph{color:var(--ink-300)}
+.a-keypad{position:absolute;left:0;right:0;bottom:0;background:var(--paper-2);padding:8px 6px 0;z-index:40;border-top:.5px solid var(--line)}
+.a-keypad .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 2px}
+.a-keypad .grid b{height:46px;display:grid;place-items:center;background:var(--surface);border-radius:9px;font-size:22px;font-weight:450;letter-spacing:-.2px;box-shadow:0 1px 0 rgba(20,24,18,.10)}
+.a-keypad .grid b.fn{background:var(--paper-3);font-size:15px;font-weight:600;color:var(--ink-700)}
+.a-save{margin:8px 2px 0;height:50px;border-radius:12px;background:var(--accent-fill);color:var(--accent-on);display:grid;place-items:center;font-size:16px;font-weight:600;letter-spacing:.2px}
+.a-keypad .safe{height:34px}
+
+/* A — stats */
+.a-stats-card{margin:16px 16px 0;background:var(--surface);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow-1)}
+.a-3col{display:grid;grid-template-columns:1fr 1fr 1fr}
+.a-3col>div{display:grid;gap:4px;padding:0 0 0 14px}
+.a-3col>div:first-child{padding-left:0}
+.a-3col>div+div{box-shadow:inset 1px 0 0 var(--line)}
+.a-3col span{font-size:12px;color:var(--ink-500)}
+.a-3col b{font-size:18px;font-weight:650;letter-spacing:-.6px}
+.a-3col b.up{color:var(--accent)}
+.a-rank{margin:16px 16px 0;background:var(--surface);border-radius:14px;padding:6px 4px;box-shadow:var(--shadow-1)}
+.a-rank-row{padding:11px 14px 12px}
+.a-rank-row+.a-rank-row{box-shadow:inset 0 .5px 0 var(--line)}
+.a-rank-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.a-rank-top b{font-size:15.5px;font-weight:600;letter-spacing:-.2px}
+.a-rank-top .n{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.a-rank-top .n s{text-decoration:none;color:var(--ink-400);font-size:11.5px;font-weight:500;margin-left:6px}
+.a-bar{height:5px;border-radius:3px;background:var(--paper-2);margin-top:8px;overflow:hidden}
+.a-bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+
+/* A — settings */
+.a-group{margin:0 16px 22px}
+.a-group>.gh{padding:0 4px 7px;font-size:12.5px;letter-spacing:.3px;color:var(--ink-500);font-weight:500}
+.a-group .a-list{cursor:default}
+.a-srow{display:flex;align-items:center;gap:12px;padding:13px 14px;min-height:54px}
+.a-srow+.a-srow{box-shadow:inset 0 .5px 0 var(--line)}
+.a-srow .si{width:30px;height:30px;flex:none;border-radius:8px;background:var(--green-50);color:var(--accent);display:grid;place-items:center}
+.a-srow .st{flex:1;display:grid;gap:2px}
+.a-srow .st b{font-size:16px;font-weight:500;letter-spacing:-.2px}
+.a-srow .st small{font-size:12px;color:var(--ink-400)}
+.a-srow .chev{color:var(--ink-300)}
+.a-foot{padding:0 22px;font-size:12px;line-height:1.6;color:var(--ink-400);letter-spacing:.1px}
+
+/* ============================================================
+   DIRECTION B — 悬浮材质 / Floating Material
+   Read: iOS 26/27 Liquid Glass, restrained. Material is used on
+   three elements only (hero, floating nav, sheet). Content cards
+   stay near-opaque so type never fights the background.
+   ============================================================ */
+.b{background:var(--paper-1)}
+.b-grain{position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 56% at 50% 0%,rgba(82,107,84,.07),transparent 62%)}
+.b .status{background:transparent}
+.b-float-brand{
+  position:absolute;left:16px;top:52px;z-index:20;display:flex;align-items:center;gap:8px;
+  padding:7px 14px 7px 8px;border-radius:999px;
+  background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
+  border:1px solid var(--glass-line);box-shadow:0 6px 18px -10px rgba(20,24,18,.4),inset 0 1px 0 var(--sheen);
+}
+.b-float-brand .m{width:24px;height:24px;border-radius:8px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,"New York",Georgia,serif;font-size:15px;line-height:1}
+.b-float-brand b{font-size:10px;font-weight:750;letter-spacing:1.5px;color:var(--ink-700)}
+.b-float-month{
+  position:absolute;right:16px;top:52px;z-index:20;display:flex;align-items:center;gap:2px;
+  padding:5px 6px;border-radius:999px;background:var(--glass);
+  -webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
+  border:1px solid var(--glass-line);box-shadow:0 6px 18px -10px rgba(20,24,18,.4),inset 0 1px 0 var(--sheen);
+}
+.b-float-month button{width:24px;height:24px;border:0;background:none;color:var(--ink-500);font-size:14px;display:grid;place-items:center;border-radius:50%}
+.b-float-month b{font-size:12.5px;font-weight:600;letter-spacing:.2px;padding:0 3px}
+.b-title{margin:100px 0 0 22px;font-size:30px;font-weight:700;letter-spacing:-.8px;position:relative;z-index:5}
+.b-hero,.b-donutcard{
+  background:rgba(62,84,65,.88);
+  -webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 18px 44px -24px rgba(34,52,38,.75),inset 0 1px 0 rgba(255,255,255,.20);
+}
+html[data-theme="dark"] .b-hero,html[data-theme="dark"] .b-donutcard{
+  background:rgba(74,98,78,.62);
+  border-color:rgba(255,255,255,.13);
+  box-shadow:0 18px 44px -24px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.b-hero{
+  position:relative;z-index:5;margin:14px 16px 0;border-radius:26px;padding:20px 20px 18px;overflow:hidden;
+}
+.b-hero .cap{color:rgba(247,248,244,.72)}
+.b-hero .amt{color:#F8F9F5}
+.b-hero .amt i{color:rgba(247,248,244,.78)}
+.b-hero .chips .b-chip{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.16)}
+.b-hero .chips .b-chip span{color:rgba(247,248,244,.72)}
+.b-hero .chips .b-chip b{color:#F8F9F5}
+.b-hero .chips .b-chip b.up{color:#D9E7CE}
+.b-hero .cap{font-size:12.5px;font-weight:600;color:rgba(247,248,244,.74);letter-spacing:.3px;position:relative}
+.b-hero .amt{font-size:46px;line-height:1.06;font-weight:700;letter-spacing:-2.2px;margin:6px 0 0;position:relative}
+.b-hero .amt i{font-style:normal;font-size:24px;font-weight:600;letter-spacing:-.4px;margin-right:3px;color:var(--ink-700)}
+.b-hero .chips{display:flex;gap:8px;margin-top:16px;position:relative}
+.b-chip{flex:1;display:grid;gap:2px;padding:9px 11px;border-radius:14px;background:color-mix(in srgb,var(--surface) 62%,transparent);
+  border:1px solid var(--line);backdrop-filter:blur(6px)}
+.b-chip span{font-size:11px;color:var(--ink-500);letter-spacing:.2px}
+.b-chip b{font-size:15px;font-weight:650;letter-spacing:-.3px}
+.b-chip b.up{color:var(--accent)}
+.b-sec{margin:24px 16px 10px;display:flex;align-items:baseline;justify-content:space-between}
+.b-sec h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.3px}
+.b-sec span{font-size:12px;color:var(--ink-400)}
+.b-cards{display:flex;flex-direction:column;gap:10px;padding:0 16px;position:relative;z-index:5}
+.b-daycap{display:flex;justify-content:space-between;padding:0 6px 0;font-size:11.5px;letter-spacing:.4px;color:var(--ink-400)}
+.b-daycap b{color:var(--ink-500);font-weight:600}
+.b-card{
+  border-radius:22px;background:color-mix(in srgb,var(--surface) 88%,transparent);
+  border:1px solid var(--line-strong);box-shadow:var(--shadow-2);overflow:hidden;
+}
+.b-row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:60px}
+.b-row+.b-row{box-shadow:inset 0 .5px 0 var(--line)}
+.b-cat{width:36px;height:36px;flex:none;border-radius:13px;display:grid;place-items:center;
+  background:var(--green-50);color:var(--accent)}
+.b-row .txt{flex:1;display:grid;gap:2px;min-width:0}
+.b-row .txt b{font-size:16px;font-weight:550;letter-spacing:-.2px}
+.b-row .txt small{font-size:12px;color:var(--ink-400);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-row .num{font-size:16px;font-weight:600;letter-spacing:-.2px}
+.b-row .num.up{color:var(--accent)}
+.b-tabwrap{position:absolute;left:0;right:0;bottom:0;height:104px;z-index:40;pointer-events:none}
+.b-tabbar{
+  position:absolute;left:14px;right:14px;bottom:14px;height:64px;border-radius:32px;pointer-events:auto;
+  display:flex;align-items:center;gap:2px;padding:0 8px;
+  background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);
+  border:1px solid var(--glass-line);
+  box-shadow:0 18px 44px -18px rgba(18,28,20,.55),inset 0 1px 0 var(--sheen);
+}
+.b-tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;text-decoration:none;
+  color:var(--ink-400);font-size:9.5px;letter-spacing:.3px;border-radius:22px}
+.b-tabbar a.on{color:var(--accent)}
+.b-tabbar .fab{flex:none;width:54px;height:54px;border-radius:27px;display:grid;place-items:center;margin:0 4px;
+  background:var(--accent-fill);color:var(--accent-on);
+  box-shadow:0 10px 24px -8px rgba(60,84,62,.65),inset 0 1px 0 rgba(255,255,255,.28)}
+.b-tabwrap .fade{position:absolute;left:0;right:0;bottom:0;height:104px;
+  background:linear-gradient(to bottom,transparent,var(--paper-1) 78%);z-index:-1}
+
+/* B — record sheet */
+.b-behind{position:absolute;inset:0;filter:saturate(.9);opacity:.9}
+.b-scrim{position:absolute;inset:0;z-index:45;background:rgba(16,22,17,.32);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.b-sheet{
+  position:absolute;left:0;right:0;bottom:0;top:96px;z-index:50;border-radius:30px 30px 0 0;
+  background:var(--paper-0);border-top:1px solid var(--glass-line);
+  box-shadow:0 -20px 60px -24px rgba(14,20,15,.6),inset 0 1px 0 var(--sheen);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.b-grab{width:36px;height:5px;border-radius:3px;background:var(--ink-300);opacity:.5;margin:8px auto 0;flex:none}
+.b-sheet-head{display:flex;align-items:center;justify-content:space-between;padding:8px 20px 4px;flex:none}
+.b-sheet-head span{font-size:17px;font-weight:650;letter-spacing:-.3px}
+.b-sheet-head button{border:0;background:none;font-size:15px;color:var(--accent);padding:6px 0}
+.b-sheet-head button.pill{background:var(--accent-fill);color:var(--accent-on);font-weight:600;padding:7px 15px;border-radius:999px;font-size:14px}
+.b-pills{display:flex;gap:8px;margin:8px 20px 0;padding:3px;border-radius:999px;background:var(--paper-2);flex:none}
+.b-pills b{flex:1;text-align:center;padding:7px 0;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--ink-500)}
+.b-pills b.on{background:var(--surface);color:var(--ink-900);box-shadow:var(--shadow-1)}
+.b-amount{text-align:center;padding:14px 20px 4px;flex:none}
+.b-amount .cap{font-size:11.5px;letter-spacing:.6px;color:var(--ink-400);text-transform:uppercase}
+.b-amount .big{font-size:46px;font-weight:700;letter-spacing:-2px;line-height:1.1;margin-top:2px}
+.b-amount .big i{font-style:normal;font-size:24px;font-weight:600;margin-right:2px;color:var(--ink-700)}
+.b-catgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 18px 0;flex:none}
+.b-ctile{display:grid;justify-items:center;gap:5px;padding:8px 0 7px;border-radius:16px;background:var(--surface);
+  border:1px solid var(--line);transition:transform .18s}
+.b-ctile .ci{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--paper-2);color:var(--ink-500)}
+.b-ctile small{font-size:11px;color:var(--ink-500)}
+.b-ctile.on{background:var(--accent-soft);border-color:var(--green-200)}
+.b-ctile.on .ci{background:var(--accent-fill);color:var(--accent-on)}
+.b-ctile.on small{color:var(--accent);font-weight:600}
+.b-metarow{display:flex;gap:8px;padding:12px 18px 0;flex:none}
+.b-metarow .cell{flex:1;display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:14px;
+  background:var(--surface);border:1px solid var(--line);font-size:13.5px;color:var(--ink-700)}
+.b-metarow .cell span{color:var(--ink-400);font-size:12.5px}
+.b-keypad{margin-top:auto;padding:10px 18px 0;background:var(--paper-2);border-top:1px solid var(--line);flex:none}
+.b-keypad .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.b-keypad .grid b{height:46px;display:grid;place-items:center;background:var(--surface);border-radius:14px;
+  font-size:22px;font-weight:450;box-shadow:0 1px 0 rgba(20,24,18,.08)}
+.b-keypad .grid b.fn{background:transparent;font-size:14px;font-weight:600;color:var(--ink-500)}
+.b-save{margin:10px 0 0;height:52px;border-radius:18px;background:var(--accent-fill);color:var(--accent-on);
+  display:grid;place-items:center;font-size:16px;font-weight:600;letter-spacing:.2px;box-shadow:0 10px 24px -10px rgba(60,84,62,.7)}
+.b-keypad .safe{height:calc(24px + env(safe-area-inset-bottom,10px))}
+
+/* B — stats */
+.b-donutcard{position:relative;z-index:5;margin:16px 16px 0;border-radius:26px;padding:18px 18px 16px;
+  display:flex;align-items:center;gap:14px}
+.b-donutcard .left{flex:1}
+.b-donutcard .cap{font-size:12px;font-weight:600;color:rgba(247,248,244,.72)}
+.b-donutcard .amt{font-size:32px;font-weight:700;letter-spacing:-1.4px;margin-top:4px;color:#F8F9F5}
+.b-donutcard .sub{font-size:12px;color:rgba(247,248,244,.62);margin-top:6px}
+.b-donutcard .donut{color:#DCE8D3}
+.b-donutcard .donut ring{stroke:rgba(255,255,255,.16)}
+.b-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:12px}
+.b-legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;background:#DCE8D3}
+.b-legend em{font-style:normal;font-size:11px;color:rgba(247,248,244,.72)}
+.b-rank{margin:14px 16px 0;border-radius:24px;background:color-mix(in srgb,var(--surface) 88%,transparent);
+  border:1px solid var(--line-strong);box-shadow:var(--shadow-2);padding:8px 4px}
+.b-rank-row{padding:11px 14px 13px}
+.b-rank-row+.b-rank-row{box-shadow:inset 0 .5px 0 var(--line)}
+.b-rank-top{display:flex;align-items:baseline;justify-content:space-between}
+.b-rank-top b{font-size:15.5px;font-weight:600;letter-spacing:-.2px}
+.b-rank-top .n{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.b-rank-top .n s{text-decoration:none;font-size:11.5px;color:var(--ink-400);font-weight:500;margin-left:6px}
+.b-line{height:6px;border-radius:3px;background:var(--paper-2);margin-top:9px;overflow:hidden}
+.b-line i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+
+/* B — settings */
+.b-set-cards{display:flex;flex-direction:column;gap:14px;padding:0 16px;position:relative;z-index:5}
+.b-set-card{border-radius:24px;background:color-mix(in srgb,var(--surface) 90%,transparent);
+  border:1px solid var(--line-strong);box-shadow:var(--shadow-2);overflow:hidden}
+.b-set-cap{padding:16px 18px 2px;font-size:11.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--ink-400)}
+.b-srow{display:flex;align-items:center;gap:13px;padding:14px 16px;min-height:58px}
+.b-srow+.b-srow{box-shadow:inset 0 .5px 0 var(--line)}
+.b-srow .si{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent)}
+.b-srow .st{flex:1;display:grid;gap:2px}
+.b-srow .st b{font-size:16px;font-weight:500;letter-spacing:-.2px}
+.b-srow .st small{font-size:12px;color:var(--ink-400)}
+.b-srow .chev{color:var(--ink-300)}
+
+/* ============================================================
+   DIRECTION C — 账簿纸本 / Editorial Ledger
+   Read: paper, rules, ink. Zero shadow, zero blur, zero cards.
+   Serif numerals carry the brand. Green is the only ink accent.
+   ============================================================ */
+.c{background:var(--paper-1);--c-rule:rgba(28,31,26,.13);--c-rule-strong:rgba(28,31,26,.28);--c-rule-soft:rgba(28,31,26,.07)}
+html[data-theme="dark"] .c{--c-rule:rgba(255,255,255,.11);--c-rule-strong:rgba(255,255,255,.24);--c-rule-soft:rgba(255,255,255,.06)}
+.c .status{background:transparent}
+.c-mast{padding:6px 20px 0;flex:none}
+.c-mast .wordmark{display:flex;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid var(--c-rule-strong)}
+.c-mast .wordmark .m{width:18px;height:18px;border-radius:4px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,"New York",Georgia,serif;font-size:12px;line-height:1}
+.c-mast .wordmark b{font-size:9.5px;font-weight:700;letter-spacing:2.6px;color:var(--ink-700)}
+.c-mast .wordmark span{margin-left:auto;font-size:9.5px;letter-spacing:1.6px;color:var(--ink-400);text-transform:uppercase}
+.c-title-row{display:flex;align-items:flex-end;justify-content:space-between;padding:13px 0 0}
+.c-title{font-size:31px;font-weight:600;letter-spacing:-.9px;margin:0;line-height:1.1}
+.c-month{text-align:right;font-size:11px;letter-spacing:1.6px;color:var(--ink-400);text-transform:uppercase}
+.c-month b{display:block;font-family:ui-serif,"New York",Georgia,serif;font-size:17px;font-weight:500;letter-spacing:.4px;color:var(--ink-700);text-transform:none;margin-top:2px}
+.c-hero{flex:none;margin:16px 20px 0;padding-bottom:13px;border-bottom:1.5px solid var(--c-rule-strong)}
+.c-hero .cap{font-size:9.5px;letter-spacing:1.9px;color:var(--ink-400);text-transform:uppercase}
+.c-hero .amt{font-family:ui-serif,"New York",Georgia,serif;font-size:43px;line-height:1.06;font-weight:500;letter-spacing:-1.2px;margin-top:5px}
+.c-hero .amt i{font-style:normal;font-size:20px;letter-spacing:0;margin-right:3px;color:var(--ink-500)}
+.c-hero .meta{display:flex;gap:22px;margin-top:11px}
+.c-hero .meta div{display:grid;gap:2px}
+.c-hero .meta span{font-size:9.5px;letter-spacing:1.1px;color:var(--ink-400);text-transform:uppercase}
+.c-hero .meta b{font-family:ui-serif,"New York",Georgia,serif;font-size:14.5px;font-weight:600;letter-spacing:-.1px}
+.c-hero .meta b.up{color:var(--accent)}
+.c-ledger{flex:1;padding-top:4px}
+.c-dayhead{display:flex;align-items:baseline;justify-content:space-between;padding:15px 20px 7px}
+.c-dayhead b{font-size:10px;font-weight:600;letter-spacing:1.7px;text-transform:uppercase;color:var(--ink-500)}
+.c-dayhead span{font-family:ui-serif,"New York",Georgia,serif;font-size:12.5px;color:var(--ink-400);letter-spacing:.2px}
+.c-item{display:flex;align-items:baseline;gap:12px;padding:10px 20px;border-bottom:1px solid var(--c-rule-soft)}
+.c-item .nm{flex:1;min-width:0}
+.c-item .nm b{display:block;font-size:15px;font-weight:500;letter-spacing:-.1px}
+.c-item .nm small{display:block;font-size:11.5px;color:var(--ink-400);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-item .n{font-family:ui-serif,"New York",Georgia,serif;font-size:16px;font-weight:500;letter-spacing:-.1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-item .n.up{color:var(--accent)}
+.c-nav{position:absolute;left:0;right:0;bottom:0;height:78px;padding-bottom:22px;background:var(--paper-1);
+  border-top:1px solid var(--c-rule-strong);display:flex;z-index:40}
+.c-nav a{flex:1;display:grid;place-items:center;text-decoration:none;color:var(--ink-400);font-size:11px;letter-spacing:1.1px;position:relative}
+.c-nav a.on{color:var(--accent)}
+.c-nav a.on::after{content:"";position:absolute;bottom:16px;left:50%;transform:translateX(-50%);height:1.5px;width:18px;background:var(--accent);border-radius:1px}
+
+/* C — record */
+.c-rec-head{display:flex;align-items:center;justify-content:space-between;padding:2px 20px 10px;flex:none;
+  border-bottom:1px solid var(--c-rule)}
+.c-rec-head span{font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:var(--ink-400)}
+.c-rec-head b{font-size:15px;font-weight:600;letter-spacing:-.2px}
+.c-rec-head button{border:0;background:none;font-size:12px;letter-spacing:.6px;color:var(--ink-500);padding:4px 0}
+.c-rec-head button.pri{color:var(--accent);font-weight:600}
+.c-types{display:flex;gap:24px;padding:16px 20px 0;flex:none}
+.c-types b{font-size:12px;letter-spacing:1.6px;padding-bottom:6px;color:var(--ink-400);border-bottom:1.5px solid transparent}
+.c-types b.on{color:var(--ink-900);border-bottom-color:var(--accent)}
+.c-amount{border-bottom:1px solid var(--c-rule-strong);margin:2px 20px 0;padding:18px 0 10px;display:flex;align-items:flex-end;justify-content:space-between;flex:none}
+.c-amount .cap{font-size:9.5px;letter-spacing:1.9px;text-transform:uppercase;color:var(--ink-400);padding-bottom:7px}
+.c-amount .big{font-family:ui-serif,"New York",Georgia,serif;font-size:44px;line-height:1;font-weight:500;letter-spacing:-1.4px}
+.c-amount .big i{font-style:normal;font-size:21px;margin-right:2px;color:var(--ink-500)}
+.c-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:16px 20px 0;flex:none}
+.c-chip{border:1px solid var(--c-rule);padding:9px 0;text-align:center;font-size:12.5px;letter-spacing:.3px;color:var(--ink-700);border-radius:3px}
+.c-chip.on{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--accent-on);font-weight:600}
+.c-fields{margin-top:18px;flex:none}
+.c-frow{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin:0 20px;padding:11px 0;border-bottom:1px solid var(--c-rule)}
+.c-frow label{font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--ink-400)}
+.c-frow .v{font-family:ui-serif,"New York",Georgia,serif;font-size:14.5px;color:var(--ink-700);letter-spacing:.2px}
+.c-frow .v.ph{color:var(--ink-300)}
+.c-note{font-size:11px;line-height:1.6;color:var(--ink-400);margin:12px 20px 0;letter-spacing:.2px;flex:none}
+.c-keypad{margin-top:auto;border-top:1px solid var(--c-rule-strong);flex:none;background:var(--paper-0)}
+.c-keypad .grid{display:grid;grid-template-columns:repeat(3,1fr)}
+.c-keypad .grid b{height:54px;display:grid;place-items:center;font-family:ui-serif,"New York",Georgia,serif;font-size:23px;font-weight:400;
+  border-right:1px solid var(--c-rule-soft);border-bottom:1px solid var(--c-rule-soft)}
+.c-keypad .grid b:nth-child(3n){border-right:0}
+.c-keypad .grid b.fn{font-family:-apple-system,sans-serif;font-size:12px;letter-spacing:.8px;color:var(--ink-500)}
+.c-commit{height:58px;display:grid;place-items:center;background:var(--accent-fill);color:var(--accent-on);font-size:13px;letter-spacing:1.4px;font-weight:600}
+.c-commit-safe{height:26px;background:var(--accent-fill)}
+
+/* C — stats */
+.c-table{margin:18px 20px 0;flex:none}
+.c-tr{display:grid;grid-template-columns:1fr 92px 52px;align-items:baseline;gap:10px;padding:11px 0 0}
+.c-thead{border-bottom:1px solid var(--c-rule-strong);padding-bottom:7px}
+.c-thead span{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-400)}
+.c-tr .cat{font-size:14.5px;font-weight:500;letter-spacing:-.1px}
+.c-tr .amt{text-align:right;font-family:ui-serif,"New York",Georgia,serif;font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.1px}
+.c-tr .pct{text-align:right;font-size:11px;color:var(--ink-400);font-variant-numeric:tabular-nums}
+.c-rulebar{grid-column:1 / -1;height:2px;background:var(--c-rule-soft);margin:8px 0 13px;border-radius:1px;overflow:hidden}
+.c-rulebar i{display:block;height:100%;background:var(--accent);border-radius:1px}
+.c-footnote{font-size:11px;line-height:1.65;color:var(--ink-400);margin:16px 20px 0;letter-spacing:.2px}
+
+/* C — settings */
+.c-sec{margin:22px 20px 0}
+.c-sec>.cap{font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:var(--ink-400);padding-bottom:8px;border-bottom:1px solid var(--c-rule-strong)}
+.c-srow{display:flex;align-items:baseline;gap:12px;padding:13px 0;border-bottom:1px solid var(--c-rule-soft)}
+.c-srow .st{flex:1;display:grid;gap:2px}
+.c-srow .st b{font-size:15px;font-weight:500;letter-spacing:-.1px}
+.c-srow .st small{font-size:11.5px;color:var(--ink-400)}
+.c-srow .val{font-size:12.5px;color:var(--ink-400);letter-spacing:.6px}
+
+/* ---------- board footer ---------- */
+.board-foot{max-width:1640px;margin:0 auto;padding:0 40px 90px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.foot-card{background:var(--paper-0);border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px}
+.foot-card h3{margin:0 0 8px;font-size:13px;letter-spacing:.4px}
+.foot-card p{margin:0;font-size:12px;line-height:1.7;color:var(--ink-500)}
+.foot-card b{color:var(--ink-700)}
+body.iso .dir{display:none}
+body.iso .dir.only{display:flex}
+body.hide-rec .unit[data-screen="record"],body.hide-stats .unit[data-screen="stats"],body.hide-set .unit[data-screen="settings"]{display:none}
+body.nochrome .board-head,body.nochrome .board-foot{display:none}
+body.nochrome .board{padding:22px 26px 26px;max-width:none}
+body.nochrome .dir-head{border-bottom:0;padding-bottom:4px;align-items:center}
+body.nochrome .traits{max-width:520px}
+body.nochrome .board{gap:34px}
+body.nochrome .unit-label{letter-spacing:1.4px}
+body.rowmode .dir-row{flex-direction:row;flex-wrap:nowrap}
+body.rowmode .unit-label{font-size:10.5px;letter-spacing:.9px}
+body.rowmode .unit-label b{color:var(--ink-900)}
+</style>
+</head>
+<body>
+<!-- ===================== board chrome ===================== -->
+<header class="board-head">
+  <div class="bh-brand">
+    <div class="bh-mark">C</div>
+    <div>
+      <div class="bh-title">Caelum Ledger · Phase 1.3 视觉方向</div>
+      <div class="bh-sub">3 个方向 × 4 屏 · 默认 390 × 844（iPhone 12）· 可切 375 × 812（12 mini / SE）</div>
+    </div>
+  </div>
+  <div class="seg-ctl" id="themeCtl">
+    <button data-theme="light" aria-pressed="true">浅色</button>
+    <button data-theme="dark" aria-pressed="false">深色</button>
+  </div>
+  <div class="seg-ctl" id="widthCtl">
+    <button data-w="375" aria-pressed="false">375 mini</button>
+    <button data-w="390" aria-pressed="true">390 · iPhone 12</button>
+  </div>
+  <div class="seg-ctl" id="focusCtl">
+    <button data-focus="all" aria-pressed="true">全部</button>
+    <button data-focus="a" aria-pressed="false">A</button>
+    <button data-focus="b" aria-pressed="false">B</button>
+    <button data-focus="c" aria-pressed="false">C</button>
+  </div>
+  <span class="bh-hint">设计原型 · 未接入真实数据</span>
+</header>
+
+<main class="board" id="board"></main>
+
+<footer class="board-foot" id="boardFoot">
+  <div class="foot-card">
+    <h3>A · 原生秩序</h3>
+    <p>系统原生结构：分组卡片列表 + 不透明内容区，磨砂只出现在导航栏。绿色只做强调色。<b>风险最低</b>，iOS 18 与 iOS 27 观感一致。</p>
+  </div>
+  <div class="foot-card">
+    <h3>B · 悬浮材质</h3>
+    <p>克制版 Liquid Glass：材质只用在主卡片、悬浮胶囊导航、底部 Sheet 三处，正文卡片保持接近不透明。<b>最新观感</b>，但需真机验证模糊性能。</p>
+  </div>
+  <div class="foot-card">
+    <h3>C · 账簿纸本</h3>
+    <p>零阴影、零模糊、零卡片：靠纸色、细线与衬线数字建立「账本」身份。绿色即墨色。<b>品牌辨识度最高</b>，但离系统原生观感最远。</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   1. 图标（内联 SVG，1.7 线性，24 网格）
+   ============================================================ */
+var ICONS = {
+  bowl: '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 7.2c0-1 1-1.4 1-2.4M14 7.2c0-1 1-1.4 1-2.4"/>',
+  bus: '<rect x="4.5" y="4" width="15" height="12.5" rx="3"/><path d="M4.5 10h15M8 16.5v2M16 16.5v2"/>',
+  bag: '<path d="M5.6 8.5h12.8L19.4 20H4.6z"/><path d="M9 8.5V6.4a3 3 0 0 1 6 0v2.1"/>',
+  house: '<path d="M3.8 11.2 12 4.4l8.2 6.8V20a.8.8 0 0 1-.8.8h-4.6V14H9.2v6.8H4.6a.8.8 0 0 1-.8-.8z"/>',
+  film: '<rect x="4" y="5" width="16" height="14" rx="3.5"/><path d="M10.2 9.4l5 2.6-5 2.6z"/>',
+  cross: '<circle cx="12" cy="12" r="8.2"/><path d="M12 8.4v7.2M8.4 12h7.2"/>',
+  basket: '<path d="M4.6 9h14.8L18 20H6z"/><path d="M9 9 10.6 4.6M15 9 13.4 4.6M9.6 12.2v4.4M14.4 12.2v4.4"/>',
+  dots: '<circle cx="6.2" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="17.8" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  book: '<path d="M4.2 6.2A2.6 2.6 0 0 1 6.8 3.6H19v14.2H6.8a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M8.2 7.6h7.4M8.2 11h5"/>',
+  chart: '<path d="M4 19.6h16"/><path d="M7 19.4V13M12 19.4V8.6M17 19.4V5.2"/>',
+  plus: '<path d="M12 5.4v13.2M5.4 12h13.2"/>',
+  gear: '<path d="M4.4 8.2h15.2M4.4 15.8h15.2"/><circle cx="9.2" cy="8.2" r="2.1"/><circle cx="15.2" cy="15.8" r="2.1"/>',
+  chev: '<path d="M9.6 5.8 15.8 12l-6.2 6.2"/>',
+  up: '<path d="M12 19V5.4"/><path d="M6.4 11l5.6-5.6L17.6 11"/>',
+  down: '<path d="M12 5v13.6"/><path d="M6.4 13l5.6 5.6L17.6 13"/>',
+  table: '<rect x="4" y="5" width="16" height="14" rx="2.4"/><path d="M4 9.6h16M10 9.6v9.4"/>',
+  shield: '<path d="M12 3.4 19 6v5.4c0 4.2-2.9 7.4-7 9.2-4.1-1.8-7-5-7-9.2V6z"/>',
+  info: '<circle cx="12" cy="12" r="8.2"/><path d="M12 11v5.2M12 7.8h.01"/>',
+  calendar: '<rect x="4" y="5.6" width="16" height="14.4" rx="2.6"/><path d="M4 10h16M8.4 3.6v3.4M15.6 3.6v3.4"/>',
+  note: '<path d="M6 4.4h9.2L18.6 8v11.6H6z"/><path d="M9 12h6.4M9 15.4h4.2"/>',
+  wallet: '<path d="M4.4 8.4A2.4 2.4 0 0 1 6.8 6h11.4v12.4a1.8 1.8 0 0 1-1.8 1.8H6.8a2.4 2.4 0 0 1-2.4-2.4z"/><path d="M4.4 10.2h15.2"/>'
+};
+
+function icon(name, size, strokeWidth) {
+  return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+    (strokeWidth || 1.7) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+}
+
+/* ============================================================
+   2. 状态栏 / 数据
+   ============================================================ */
+function statusBar() {
+  var s = '<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor" aria-hidden="true">' +
+    '<rect x="0" y="7.6" width="3" height="4.4" rx="1"/><rect x="5" y="5.2" width="3" height="6.8" rx="1"/>' +
+    '<rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>';
+  var w = '<svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M1.4 4.4a9.6 9.6 0 0 1 13.2 0M3.8 6.9a6.2 6.2 0 0 1 8.4 0M6.2 9.4a2.9 2.9 0 0 1 3.6 0"/></svg>';
+  var b = '<svg width="25" height="12" viewBox="0 0 25 12" fill="none" aria-hidden="true">' +
+    '<rect x="0.6" y="0.6" width="20.8" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/>' +
+    '<rect x="2.4" y="2.4" width="15.4" height="7.2" rx="2" fill="currentColor"/>' +
+    '<path d="M23.1 4.2v3.6c1.1-.3 1.6-1 1.6-1.8s-.5-1.5-1.6-1.8z" fill="currentColor" fill-opacity=".45"/></svg>';
+  return '<div class="status"><span>9:41</span><span class="s-icons">' + s + w + b + '</span></div>';
+}
+
+var DATA = (function () {
+  var groups = [
+    { d: '12月13日', w: '周六', items: [
+      { c: '餐饮', i: 'bowl', n: '午餐 · 牛肉面', a: 2800, t: 'e' },
+      { c: '交通', i: 'bus', n: '地铁 · 通勤', a: 600, t: 'e' } ] },
+    { d: '12月12日', w: '周五', items: [
+      { c: '购物', i: 'bag', n: '超市采购', a: 18640, t: 'e' },
+      { c: '居住', i: 'house', n: '水电燃气', a: 32000, t: 'e' } ] },
+    { d: '12月11日', w: '周四', items: [
+      { c: '收入', i: 'wallet', n: '十二月工资', a: 1200000, t: 'i' },
+      { c: '娱乐', i: 'film', n: '电影 · 两张', a: 9800, t: 'e' } ] },
+    { d: '12月10日', w: '周三', items: [
+      { c: '餐饮', i: 'bowl', n: '手冲咖啡', a: 3200, t: 'e' } ] },
+    { d: '12月09日', w: '周二', items: [
+      { c: '医疗', i: 'cross', n: '药店 · 常备药', a: 5650, t: 'e' } ] },
+    { d: '12月08日', w: '周一', items: [
+      { c: '购物', i: 'bag', n: '冬季外套', a: 53400, t: 'e' } ] },
+    { d: '12月07日', w: '周日', items: [
+      { c: '居住', i: 'house', n: '十二月房租', a: 154000, t: 'e' } ] },
+    { d: '12月05日', w: '周五', items: [
+      { c: '餐饮', i: 'bowl', n: '朋友聚餐', a: 12860, t: 'e' } ] },
+    { d: '12月04日', w: '周四', items: [
+      { c: '交通', i: 'bus', n: '打车 · 雨', a: 12600, t: 'e' } ] },
+    { d: '12月03日', w: '周三', items: [
+      { c: '餐饮', i: 'bowl', n: '外卖 · 晚饭', a: 9600, t: 'e' } ] },
+    { d: '12月02日', w: '周二', items: [
+      { c: '日用', i: 'basket', n: '洗护补给', a: 18200, t: 'e' } ] },
+    { d: '12月01日', w: '周一', items: [
+      { c: '收入', i: 'wallet', n: '兼职 · 排版', a: 80000, t: 'i' } ] }
+  ];
+  var income = 0, expense = 0, byCat = {}, cats = [];
+  groups.forEach(function (g) {
+    g.exp = 0; g.inc = 0;
+    g.items.forEach(function (it) {
+      if (it.t === 'i') { income += it.a; g.inc += it.a; }
+      else { expense += it.a; g.exp += it.a; byCat[it.c] = (byCat[it.c] || 0) + it.a; }
+    });
+  });
+  Object.keys(byCat).forEach(function (name) { cats.push({ name: name, amount: byCat[name] }); });
+  cats.sort(function (x, y) { return y.amount - x.amount; });
+  return {
+    groups: groups, income: income, expense: expense, balance: income - expense,
+    cats: cats, count: groups.reduce(function (n, g) { return n + g.items.length; }, 0)
+  };
+})();
+
+function fmt(fenValue) {
+  return (fenValue / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function signed(fenValue, type) {
+  return (type === 'i' ? '+' : '−') + '¥' + fmt(fenValue);
+}
+function pct(part, whole) {
+  return whole === 0 ? '0' : String(Math.round(part / whole * 1000) / 10);
+}
+
+/* ============================================================
+   3. DIRECTION A — 原生秩序
+   ============================================================ */
+function aBrand() {
+  return '<div class="a-brand"><span class="a-mark">C</span><b>CAELUM</b></div>';
+}
+function aNav(active) {
+  var items = [
+    { k: 'book', l: '账本' }, { k: 'chart', l: '统计' },
+    { k: 'plus', l: '记一笔', plus: true }, { k: 'gear', l: '设置' }
+  ];
+  return '<div class="a-tabbar">' + items.map(function (it) {
+    var on = it.k === active ? ' on' : '';
+    if (it.plus) {
+      return '<a class="plus" href="#"><span class="pill">' + icon('plus', 18, 2.1) + '</span><span>记一笔</span></a>';
+    }
+    return '<a class="' + (it.k === active ? 'on' : '') + '" href="#">' + icon(it.k, 25, 1.6) + '<span>' + it.l + '</span></a>';
+  }).join('') + '</div>';
+}
+function aMonth() {
+  return '<div class="a-month"><button aria-label="上个月">‹</button><span>2026年12月</span><button aria-label="下个月">›</button></div>';
+}
+function aHero() {
+  return '<div class="a-hero">' +
+    '<div class="cap">本月支出</div>' +
+    '<div class="amt tnum"><i>¥</i>' + fmt(DATA.expense) + '</div>' +
+    '<div class="rule"></div>' +
+    '<div class="split">' +
+      '<div><span>收入</span><b class="up tnum">¥' + fmt(DATA.income) + '</b></div>' +
+      '<div><span>结余</span><b class="tnum">¥' + fmt(DATA.balance) + '</b></div>' +
+    '</div></div>';
+}
+function aGroups(limit) {
+  var out = '';
+  DATA.groups.slice(0, limit || DATA.groups.length).forEach(function (g) {
+    out += '<div class="a-day"><div class="dh"><b>' + g.d + ' · ' + g.w + '</b><span>' +
+      (g.exp ? '−¥' + fmt(g.exp) : '+' + '¥' + fmt(g.inc)) + '</span></div>' +
+      '<div class="a-list">' + g.items.map(function (it) {
+        return '<div class="a-row"><div class="a-cat">' + icon(it.i, 18, 1.8) + '</div>' +
+          '<div class="txt"><b>' + it.c + '</b><small>' + it.n + '</small></div>' +
+          '<div class="num tnum' + (it.t === 'i' ? ' up' : '') + '">' + signed(it.a, it.t) + '</div></div>';
+      }).join('') + '</div></div>';
+  });
+  return out;
+}
+function aLedger() {
+  return '<div class="phone a"><div class="screen">' + statusBar() +
+    '<div class="a-nav">' + aBrand() + aMonth() + '</div>' +
+    '<div class="scroll"><h1 class="a-title">账本</h1>' + aHero() +
+      '<div class="a-sec-head"><h2>收支明细</h2><span>' + DATA.count + ' 笔</span></div>' +
+      aGroups(3) +
+    '</div><div class="a-fade"></div>' + aNav('book') + '<div class="home-ind"></div></div></div>';
+}
+function aRecordCats() {
+  var cats = [
+    { n: '餐饮', i: 'bowl', on: true }, { n: '交通', i: 'bus' }, { n: '购物', i: 'bag' }, { n: '居住', i: 'house' },
+    { n: '娱乐', i: 'film' }, { n: '医疗', i: 'cross' }, { n: '日用', i: 'basket' }, { n: '其他', i: 'dots' }
+  ];
+  return '<div class="a-cats">' + cats.map(function (c) {
+    return '<div class="a-cat-tile' + (c.on ? ' on' : '') + '"><span class="ci">' + icon(c.i, 19, 1.75) + '</span><small>' + c.n + '</small></div>';
+  }).join('') + '</div>';
+}
+function aKeypad() {
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'];
+  return '<div class="a-keypad"><div class="grid">' + keys.map(function (k) {
+    if (k === 'del') return '<b class="fn">⌫</b>';
+    return '<b' + (k === '.' ? ' class="fn"' : '') + '>' + k + '</b>';
+  }).join('') + '</div><div class="a-save">保存账单</div><div class="safe"></div></div>';
+}
+function aRecord() {
+  return '<div class="phone a"><div class="screen">' + statusBar() +
+    '<div class="a-rec-nav"><button class="mute">取消</button><span>记一笔</span><span></span></div>' +
+    '<div class="scroll">' +
+      '<div class="a-seg"><b class="on">支出</b><b>收入</b></div>' +
+      '<div class="a-amount"><div class="cap">金额（元）</div><div class="big tnum"><i>¥</i>128.00</div></div>' +
+      '<div class="a-field-label">选择分类</div>' + aRecordCats() +
+      '<div class="a-fields">' +
+        '<div class="a-field"><label>日期</label><span class="val">' + icon('calendar', 15, 1.8) + '2026年12月13日</span></div>' +
+        '<div class="a-field"><label>备注</label><span class="val">午餐 · 牛肉面</span></div>' +
+      '</div>' +
+    '</div>' + aKeypad() + '</div></div>';
+}
+function aRankRow(item, max) {
+  return '<div class="a-rank-row"><div class="a-rank-top"><b>' + item.name + '</b>' +
+    '<span class="n">¥' + fmt(item.amount) + '<s>' + pct(item.amount, DATA.expense) + '%</s></span></div>' +
+    '<div class="a-bar"><i style="width:' + Math.max(3, item.amount / max * 100) + '%"></i></div></div>';
+}
+function aStats() {
+  var max = DATA.cats[0].amount;
+  return '<div class="phone a"><div class="screen">' + statusBar() +
+    '<div class="a-nav">' + aBrand() + aMonth() + '</div>' +
+    '<div class="scroll"><h1 class="a-title">统计</h1>' +
+      '<div class="a-stats-card"><div class="a-3col">' +
+        '<div><span>总支出</span><b class="tnum">¥' + fmt(DATA.expense) + '</b></div>' +
+        '<div><span>总收入</span><b class="up tnum">¥' + fmt(DATA.income) + '</b></div>' +
+        '<div><span>结余</span><b class="tnum">¥' + fmt(DATA.balance) + '</b></div>' +
+      '</div></div>' +
+      '<div class="a-sec-head" style="margin:22px 0 0"><h2>支出分类</h2><span>' + DATA.cats.length + ' 类</span></div>' +
+      '<div class="a-rank">' + DATA.cats.map(function (c) { return aRankRow(c, max); }).join('') + '</div>' +
+    '</div><div class="a-fade"></div>' + aNav('chart') + '<div class="home-ind"></div></div></div>';
+}
+function aSetRow(ic, title, sub, chev) {
+  return '<div class="a-srow"><span class="si">' + icon(ic, 17, 1.85) + '</span>' +
+    '<div class="st"><b>' + title + '</b><small>' + sub + '</small></div>' +
+    (chev === false ? '' : '<span class="chev">' + icon('chev', 15, 2) + '</span>') + '</div>';
+}
+function aSettings() {
+  return '<div class="phone a"><div class="screen">' + statusBar() +
+    '<div class="a-nav">' + aBrand() + '</div>' +
+    '<div class="scroll"><h1 class="a-title">设置</h1>' +
+      '<div style="height:20px"></div>' +
+      '<div class="a-group"><div class="gh">数据管理</div><div class="a-list">' +
+        aSetRow('up', '备份账本', '导出完整 JSON 数据') +
+        aSetRow('down', '恢复账本', '从 JSON 备份文件恢复') +
+        aSetRow('table', '导出 CSV', '用 Excel 或 Numbers 打开') +
+      '</div></div>' +
+      '<div class="a-group"><div class="gh">关于</div><div class="a-list">' +
+        aSetRow('info', 'Caelum Ledger', '云岫账本 · v0.1.0', false) +
+        aSetRow('shield', '隐私说明', '账单只保存在当前设备', false) +
+      '</div></div>' +
+      '<p class="a-foot">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p>' +
+    '</div><div class="a-fade"></div>' + aNav('gear') + '<div class="home-ind"></div></div></div>';
+}
+
+/* ============================================================
+   4. DIRECTION B — 悬浮材质
+   ============================================================ */
+function bBrandPill() {
+  return '<div class="b-float-brand"><span class="m">C</span><b>CAELUM</b></div>';
+}
+function bMonthPill() {
+  return '<div class="b-float-month"><button aria-label="上个月">‹</button><b>2026年12月</b><button aria-label="下个月">›</button></div>';
+}
+function bHero() {
+  return '<div class="b-hero"><div class="cap">本月支出</div>' +
+    '<div class="amt tnum"><i>¥</i>' + fmt(DATA.expense) + '</div>' +
+    '<div class="chips">' +
+      '<div class="b-chip"><span>收入</span><b class="up tnum">¥' + fmt(DATA.income) + '</b></div>' +
+      '<div class="b-chip"><span>结余</span><b class="tnum">¥' + fmt(DATA.balance) + '</b></div>' +
+    '</div></div>';
+}
+function bCards(limit) {
+  var out = '';
+  DATA.groups.slice(0, limit || DATA.groups.length).forEach(function (g) {
+    out += '<div class="b-daycap"><b>' + g.d + ' · ' + g.w + '</b><span>' + (g.exp ? '−¥' + fmt(g.exp) : '+¥' + fmt(g.inc)) + '</span></div>';
+    out += '<div class="b-card">' + g.items.map(function (it) {
+      return '<div class="b-row"><div class="b-cat">' + icon(it.i, 19, 1.8) + '</div>' +
+        '<div class="txt"><b>' + it.c + '</b><small>' + it.n + '</small></div>' +
+        '<div class="num tnum' + (it.t === 'i' ? ' up' : '') + '">' + signed(it.a, it.t) + '</div></div>';
+    }).join('') + '</div>';
+  });
+  return out;
+}
+function bTabbar(active) {
+  var items = [{ k: 'book', l: '账本' }, { k: 'chart', l: '统计' }, { k: 'plus' }, { k: 'gear', l: '设置' }];
+  return '<div class="b-tabwrap"><div class="fade"></div><div class="b-tabbar">' + items.map(function (it) {
+    if (it.k === 'plus') return '<a class="fab" href="#" aria-label="记一笔">' + icon('plus', 24, 2.2) + '</a>';
+    return '<a class="' + (it.k === active ? 'on' : '') + '" href="#">' + icon(it.k, 24, 1.7) + '<span>' + it.l + '</span></a>';
+  }).join('') + '</div></div>';
+}
+function bLedgerShell(active) {
+  return '<div class="b-grain"></div>' + statusBar() + bBrandPill() + bMonthPill() +
+    '<div class="scroll"><h1 class="b-title">账本</h1>' + bHero() +
+      '<div class="b-sec"><h2>收支明细</h2><span>' + DATA.count + ' 笔</span></div>' +
+      '<div class="b-cards">' + bCards(3) + '</div>' +
+    '</div>' + bTabbar(active || 'book');
+}
+function bLedger() {
+  return '<div class="phone b"><div class="screen">' + bLedgerShell('book') + '<div class="home-ind"></div></div></div>';
+}
+function bSheet() {
+  var cats = [
+    { n: '餐饮', i: 'bowl', on: true }, { n: '交通', i: 'bus' }, { n: '购物', i: 'bag' }, { n: '居住', i: 'house' },
+    { n: '娱乐', i: 'film' }, { n: '医疗', i: 'cross' }, { n: '日用', i: 'basket' }, { n: '其他', i: 'dots' }
+  ];
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'];
+  return '<div class="b-sheet">' +
+    '<div class="b-grab"></div>' +
+    '<div class="b-sheet-head"><button>取消</button><span>记一笔</span><button class="pill">保存</button></div>' +
+    '<div class="b-pills"><b class="on">支出</b><b>收入</b></div>' +
+    '<div class="b-amount"><div class="cap">金额（元）</div><div class="big tnum"><i>¥</i>128.00</div></div>' +
+    '<div class="b-catgrid">' + cats.map(function (c) {
+      return '<div class="b-ctile' + (c.on ? ' on' : '') + '"><span class="ci">' + icon(c.i, 19, 1.8) + '</span><small>' + c.n + '</small></div>';
+    }).join('') + '</div>' +
+    '<div class="b-metarow">' +
+      '<div class="cell">' + icon('calendar', 15, 1.9) + '<span>12月13日</span></div>' +
+      '<div class="cell">' + icon('note', 15, 1.9) + '<span>午餐 · 牛肉面</span></div>' +
+    '</div>' +
+    '<div class="b-keypad"><div class="grid">' + keys.map(function (k) {
+      if (k === 'del') return '<b class="fn">⌫</b>';
+      return '<b' + (k === '.' ? ' class="fn"' : '') + '>' + k + '</b>';
+    }).join('') + '</div><div class="b-save">保存账单</div><div class="safe"></div></div>' +
+  '</div>';
+}
+function bRecord() {
+  return '<div class="phone b"><div class="screen">' +
+    '<div class="b-behind">' + bLedgerShell('book') + '</div>' +
+    '<div class="b-scrim"></div>' + bSheet() +
+    '<div class="home-ind" style="z-index:60"></div></div></div>';
+}
+function bDonut() {
+  var r = 41, circ = 2 * Math.PI * r, acc = 0, total = DATA.expense;
+  var s = '<svg width="108" height="108" viewBox="0 0 108 108" style="transform:rotate(-90deg)">' +
+    '<circle cx="54" cy="54" r="' + r + '" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="12"/>';
+  DATA.cats.forEach(function (c, i) {
+    var len = c.amount / total * circ;
+    if (len < 1) return;
+    s += '<circle cx="54" cy="54" r="' + r + '" fill="none" stroke="currentColor" stroke-width="12" ' +
+      'style="opacity:' + Math.max(0.22, 0.95 - i * 0.13).toFixed(2) + '" stroke-dasharray="' + len.toFixed(2) + ' ' +
+      (circ - len).toFixed(2) + '" stroke-dashoffset="' + (-acc).toFixed(2) + '"/>';
+    acc += len;
+  });
+  s += '</svg>';
+  return '<div class="donut" style="position:relative;flex:none">' + s +
+    '<div style="position:absolute;inset:0;display:grid;place-items:center">' +
+    '<span style="font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:rgba(247,248,244,.68)">12月</span></div></div>';
+}
+function bStats() {
+  var max = DATA.cats[0].amount;
+  var legend = DATA.cats.slice(0, 3).map(function (c, i) {
+    return '<span><i style="background:var(--accent);opacity:' + (0.95 - i * 0.13).toFixed(2) + '"></i><em>' + c.name + '</em></span>';
+  }).join('');
+  return '<div class="phone b"><div class="screen"><div class="b-grain"></div>' + statusBar() + bBrandPill() + bMonthPill() +
+    '<div class="scroll"><h1 class="b-title">统计</h1>' +
+      '<div class="b-donutcard"><div class="left">' +
+        '<div class="cap">本月支出</div><div class="amt tnum">¥' + fmt(DATA.expense) + '</div>' +
+        '<div class="sub">共 ' + DATA.count + ' 笔 · 收入 ¥' + fmt(DATA.income) + '</div>' +
+        '<div class="b-legend">' + legend + '</div>' +
+      '</div>' + bDonut() + '</div>' +
+      '<div class="b-sec"><h2>支出分类</h2><span>' + DATA.cats.length + ' 类</span></div>' +
+      '<div class="b-rank">' + DATA.cats.map(function (c) {
+        return '<div class="b-rank-row"><div class="b-rank-top"><b>' + c.name + '</b>' +
+          '<span class="n">¥' + fmt(c.amount) + '<s>' + pct(c.amount, DATA.expense) + '%</s></span></div>' +
+          '<div class="b-line"><i style="width:' + Math.max(3, c.amount / max * 100) + '%"></i></div></div>';
+      }).join('') + '</div>' +
+    '</div>' + bTabbar('chart') + '<div class="home-ind"></div></div></div>';
+}
+function bSetRow(ic, title, sub, chev) {
+  return '<div class="b-srow"><span class="si">' + icon(ic, 18, 1.8) + '</span>' +
+    '<div class="st"><b>' + title + '</b><small>' + sub + '</small></div>' +
+    (chev === false ? '' : '<span class="chev">' + icon('chev', 15, 2) + '</span>') + '</div>';
+}
+function bSettings() {
+  return '<div class="phone b"><div class="screen"><div class="b-grain"></div>' + statusBar() + bBrandPill() +
+    '<div class="scroll"><h1 class="b-title">设置</h1>' +
+      '<div style="height:18px"></div>' +
+      '<div class="b-set-cards">' +
+        '<div class="b-set-card"><div class="b-set-cap">数据管理</div>' +
+          bSetRow('up', '备份账本', '导出完整 JSON 数据') +
+          bSetRow('down', '恢复账本', '从 JSON 备份文件恢复') +
+          bSetRow('table', '导出 CSV', '用 Excel 或 Numbers 打开') +
+        '</div>' +
+        '<div class="b-set-card"><div class="b-set-cap">关于</div>' +
+          bSetRow('info', 'Caelum Ledger', '云岫账本 · v0.1.0', false) +
+          bSetRow('shield', '隐私说明', '账单只保存在当前设备', false) +
+        '</div>' +
+        '<p class="a-foot" style="margin:2px 6px 0">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p>' +
+      '</div>' +
+    '</div>' + bTabbar('gear') + '<div class="home-ind"></div></div></div>';
+}
+
+/* ============================================================
+   5. DIRECTION C — 账簿纸本
+   ============================================================ */
+function cNav(active) {
+  var items = [{ k: 'book', l: '账本' }, { k: 'record', l: '记账' }, { k: 'chart', l: '统计' }, { k: 'gear', l: '设置' }];
+  return '<div class="c-nav">' + items.map(function (it) {
+    return '<a class="' + (it.k === active ? 'on' : '') + '" href="#">' + it.l + '</a>';
+  }).join('') + '</div>';
+}
+function cMast(title, month) {
+  return '<div class="c-mast">' +
+    '<div class="wordmark"><span class="m">C</span><b>CAELUM LEDGER</b><span>本地存储</span></div>' +
+    '<div class="c-title-row"><h1 class="c-title">' + title + '</h1>' +
+    (month ? '<div class="c-month">Month<b>' + month + '</b></div>' : '') + '</div></div>';
+}
+function cHero() {
+  return '<div class="c-hero"><div class="cap">本月支出 / Spending</div>' +
+    '<div class="amt tnum"><i>¥</i>' + fmt(DATA.expense) + '</div>' +
+    '<div class="meta">' +
+      '<div><span>收入</span><b class="up tnum">+¥' + fmt(DATA.income) + '</b></div>' +
+      '<div><span>结余</span><b class="tnum">¥' + fmt(DATA.balance) + '</b></div>' +
+      '<div><span>笔数</span><b class="tnum">' + DATA.count + '</b></div>' +
+    '</div></div>';
+}
+function cItems(limit) {
+  var out = '';
+  DATA.groups.slice(0, limit || DATA.groups.length).forEach(function (g) {
+    out += '<div class="c-dayhead"><b>' + g.d + ' · ' + g.w + '</b><span>' + (g.exp ? '−' + fmt(g.exp) : '+' + fmt(g.inc)) + '</span></div>';
+    out += g.items.map(function (it) {
+      return '<div class="c-item"><div class="nm"><b>' + it.c + '</b><small>' + it.n + '</small></div>' +
+        '<div class="n' + (it.t === 'i' ? ' up' : '') + '">' + (it.t === 'i' ? '+' : '−') + fmt(it.a) + '</div></div>';
+    }).join('');
+  });
+  return out;
+}
+function cLedger() {
+  return '<div class="phone c"><div class="screen">' + statusBar() +
+    cMast('账本', '2026 · 12') + cHero() +
+    '<div class="scroll"><div class="c-ledger">' + cItems(4) + '</div></div>' +
+    cNav('book') + '<div class="home-ind"></div></div></div>';
+}
+function cRecord() {
+  var chips = [
+    { n: '餐饮', on: true }, { n: '交通' }, { n: '购物' }, { n: '居住' },
+    { n: '娱乐' }, { n: '医疗' }, { n: '日用' }, { n: '其他' }
+  ];
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'];
+  return '<div class="phone c"><div class="screen">' + statusBar() +
+    '<div class="c-rec-head"><button>取消</button><b>记一笔</b><span></span></div>' +
+    '<div class="c-types"><b class="on">支出</b><b>收入</b></div>' +
+    '<div class="c-amount"><div class="cap">金额 / Amount</div><div class="big tnum"><i>¥</i>128.00</div></div>' +
+    '<div class="c-chips">' + chips.map(function (c) {
+      return '<div class="c-chip' + (c.on ? ' on' : '') + '">' + c.n + '</div>';
+    }).join('') + '</div>' +
+    '<div class="c-fields">' +
+      '<div class="c-frow"><label>日期 / Date</label><span class="v">2026 · 12 · 13</span></div>' +
+      '<div class="c-frow"><label>备注 / Note</label><span class="v">午餐 · 牛肉面</span></div>' +
+    '</div>' +
+    '<p class="c-note">记入 12 月账本 · 保存后可在账本页修改或删除。</p>' +
+    '<div class="c-keypad"><div class="grid">' + keys.map(function (k) {
+      if (k === 'del') return '<b class="fn">删除</b>';
+      return '<b' + (k === '.' ? ' class="fn"' : '') + '>' + k + '</b>';
+    }).join('') + '</div><div class="c-commit">保存账单</div><div class="c-commit-safe"></div></div>' +
+    '</div></div>';
+}
+function cStats() {
+  var max = DATA.cats[0].amount;
+  return '<div class="phone c"><div class="screen">' + statusBar() +
+    cMast('统计', '2026 · 12') + cHero() +
+    '<div class="scroll"><div class="c-table">' +
+      '<div class="c-tr c-thead"><span>分类 / Category</span><span class="amt">金额</span><span class="pct">占比</span></div>' +
+      DATA.cats.map(function (c) {
+        var p = pct(c.amount, DATA.expense);
+        return '<div class="c-tr"><span class="cat">' + c.name + '</span>' +
+          '<span class="amt tnum">' + fmt(c.amount) + '</span><span class="pct">' + p + '%</span>' +
+          '<span class="c-rulebar"><i style="width:' + Math.max(2, c.amount / max * 100) + '%"></i></span></div>';
+      }).join('') +
+    '</div><p class="c-footnote">本月共 ' + DATA.count + ' 笔收支，支出占收支总额 ' + pct(DATA.expense, DATA.expense + DATA.income) +
+      '%。分类占比按支出金额计算，收入不计入分类排行。</p></div>' +
+    cNav('chart') + '<div class="home-ind"></div></div></div>';
+}
+function cSetRow(title, sub, value) {
+  return '<div class="c-srow"><div class="st"><b>' + title + '</b><small>' + sub + '</small></div>' +
+    '<span class="val">' + (value || '›') + '</span></div>';
+}
+function cSettings() {
+  return '<div class="phone c"><div class="screen">' + statusBar() +
+    cMast('设置') +
+    '<div class="scroll">' +
+      '<div class="c-sec"><div class="cap">数据管理 / Data</div>' +
+        cSetRow('备份账本', '导出完整 JSON 数据', '›') +
+        cSetRow('恢复账本', '从 JSON 备份文件恢复', '›') +
+        cSetRow('导出 CSV', '用 Excel 或 Numbers 打开', '›') +
+      '</div>' +
+      '<div class="c-sec"><div class="cap">关于 / About</div>' +
+        cSetRow('Caelum Ledger', '云岫账本 · v0.1.0', '0.1.0') +
+        cSetRow('隐私说明', '账单只保存在当前设备', '本地') +
+      '</div>' +
+      '<p class="c-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。本应用不连接任何服务器。</p>' +
+    '</div>' + cNav('gear') + '<div class="home-ind"></div></div></div>';
+}
+
+/* ============================================================
+   6. 渲染
+   ============================================================ */
+var DIRECTIONS = [
+  {
+    key: 'a', name: '原生秩序', en: 'Native Order',
+    desc: '把 iOS 18 的系统语言用到底：分组卡片、发丝线、固定导航栏，磨砂只出现在导航层。绿色只承担强调职责，不做背景。滚动与转场沿用系统惯性，不做额外装饰。',
+    traits: ['不透明内容层', '分组卡片 14pt', '固定 TabBar', '绿色仅作强调', '零学习成本'],
+    screens: [['ledger', '账本', aLedger], ['record', '记账', aRecord], ['stats', '统计', aStats], ['settings', '设置', aSettings]]
+  },
+  {
+    key: 'b', name: '悬浮材质', en: 'Floating Material',
+    desc: '克制版 Liquid Glass：材质只给三处——主卡片、悬浮胶囊导航、底部 Sheet，正文卡片保持接近不透明，保证任何角度都能读。大圆角、悬浮层、轻回弹动效。',
+    traits: ['材质仅三处', '悬浮胶囊导航', 'Sheet 记账', '大圆角 22-30', '回弹动效'],
+    screens: [['ledger', '账本', bLedger], ['record', '记账', bRecord], ['stats', '统计', bStats], ['settings', '设置', bSettings]]
+  },
+  {
+    key: 'c', name: '账簿纸本', en: 'Editorial Ledger',
+    desc: '回到账本本身：纸色、细线、衬线数字。没有卡片、没有阴影、没有模糊，层级靠字号与留白建立。绿色就是墨色。最像一本印刷账簿，也最不像模板。',
+    traits: ['零卡片零阴影', '衬线数字', '细线分区', '文字导航', '品牌辨识度最高'],
+    screens: [['ledger', '账本', cLedger], ['record', '记账', cRecord], ['stats', '统计', cStats], ['settings', '设置', cSettings]]
+  }
+];
+
+function unitHTML(dir, def) {
+  return '<div class="unit" data-screen="' + def[0] + '"><div class="device">' + def[2]() + '</div>' +
+    '<div class="unit-label"><b>' + dir.key.toUpperCase() + '</b> · ' + def[1] + '</div></div>';
+}
+function dirHTML(dir) {
+  return '<section class="dir dir-' + dir.key + '" id="dir-' + dir.key + '">' +
+    '<div class="dir-head"><div class="dir-key">' + dir.key.toUpperCase() + '</div>' +
+      '<div><h2 class="dir-name">' + dir.name + '<span>' + dir.en + '</span></h2>' +
+      '<p class="dir-desc">' + dir.desc + '</p></div>' +
+      '<div class="traits">' + dir.traits.map(function (t) { return '<span class="trait">' + t + '</span>'; }).join('') + '</div>' +
+    '</div>' +
+    '<div class="phones">' + dir.screens.map(function (s) { return unitHTML(dir, s); }).join('') + '</div>' +
+  '</section>';
+}
+function rowHTML(keepScreen) {
+  return '<section class="dir dir-row">' + DIRECTIONS.map(function (dir) {
+    var def = dir.screens.filter(function (s) { return s[0] === keepScreen; })[0] || dir.screens[0];
+    return '<div class="unit" data-screen="' + def[0] + '"><div class="device">' + def[2]() + '</div>' +
+      '<div class="unit-label"><b>' + dir.key.toUpperCase() + '</b> · ' + dir.name + ' — ' + def[1] + '</div></div>';
+  }).join('') + '</section>';
+}
+function renderBoard() {
+  var row = params.get('layout') === 'row';
+  var single = (params.get('screens') || '').split(',').filter(Boolean)[0] || 'ledger';
+  document.getElementById('board').innerHTML = row ? rowHTML(single) : DIRECTIONS.map(dirHTML).join('');
+  if (row) document.body.classList.add('rowmode');
+}
+
+/* ============================================================
+   7. 控件与 URL 参数（便于截图）
+   ============================================================ */
+var params = new URLSearchParams(location.search);
+renderBoard();
+
+function applyWidth(w) {
+  var size = String(w) === '375' ? { w: '375px', h: '812px' } : { w: '390px', h: '844px' };
+  document.documentElement.style.setProperty('--pw', size.w);
+  document.documentElement.style.setProperty('--ph', size.h);
+  var active = String(w) === '375' ? '375' : '390';
+  Array.prototype.forEach.call(document.querySelectorAll('#widthCtl button'), function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-w') === active));
+  });
+}
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  Array.prototype.forEach.call(document.querySelectorAll('#themeCtl button'), function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-theme') === theme));
+  });
+}
+function applyFocus(focus) {
+  var iso = focus && focus !== 'all';
+  document.body.classList.toggle('iso', !!iso);
+  Array.prototype.forEach.call(document.querySelectorAll('.dir'), function (d) {
+    d.classList.toggle('only', iso && d.id === 'dir-' + focus);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#focusCtl button'), function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-focus') === focus));
+  });
+}
+function applyScreens(list) {
+  var all = ['ledger', 'record', 'stats', 'settings'];
+  var keep = !list || !list.length ? all : list;
+  document.body.classList.toggle('hide-rec', keep.indexOf('record') === -1);
+  document.body.classList.toggle('hide-stats', keep.indexOf('stats') === -1);
+  document.body.classList.toggle('hide-set', keep.indexOf('settings') === -1);
+  document.body.classList.toggle('only-ledger', keep.length === 1 && keep[0] === 'ledger');
+  Array.prototype.forEach.call(document.querySelectorAll('.unit'), function (u) {
+    u.style.display = keep.indexOf(u.getAttribute('data-screen')) === -1 ? 'none' : '';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.dir-head'), function (h) {
+    h.style.marginBottom = keep.length === 1 ? '0px' : '';
+  });
+}
+
+applyTheme(params.get('theme') === 'dark' ? 'dark' : 'light');
+applyWidth(params.get('w') || '390');
+applyFocus(params.get('focus') || 'all');
+applyScreens((params.get('screens') || '').split(',').filter(Boolean));
+if (params.get('chrome') === '0') document.body.classList.add('nochrome');
+
+document.getElementById('themeCtl').addEventListener('click', function (e) {
+  var t = e.target.closest('button');
+  if (!t) return;
+  applyTheme(t.getAttribute('data-theme'));
+});
+document.getElementById('widthCtl').addEventListener('click', function (e) {
+  var t = e.target.closest('button');
+  if (!t) return;
+  applyWidth(t.getAttribute('data-w'));
+});
+document.getElementById('focusCtl').addEventListener('click', function (e) {
+  var t = e.target.closest('button');
+  if (!t) return;
+  applyFocus(t.getAttribute('data-focus'));
+});
+</script>
+</body>
+</html>

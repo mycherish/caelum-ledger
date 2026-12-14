@@ -1,0 +1,332 @@
+/* ============================================================================
+   Caelum Ledger — Design Tokens v1.0  (Phase 1.3, Direction B「悬浮材质」)
+   ----------------------------------------------------------------------------
+   这份文件是唯一事实来源。后续实现时直接放入 src/styles/tokens.css，
+   由 base.css + 各组件引用；不要在组件里写死颜色/尺寸。
+   命名：--cl-<类别>-<序号>。所有语义 token 都必须在深色块里重新赋值。
+   浏览器基线：iOS 18 Safari / iOS 26 / iOS 27 Safari（无私有 API）。
+   ============================================================================ */
+
+/* ─────────────────────────────  1. 原始色板  ───────────────────────────── */
+:root {
+  /* 纸面（米白，品牌底色） */
+  --cl-paper-0: #FBFAF7;
+  --cl-paper-1: #F6F6F3;
+  --cl-paper-2: #F1F0EA;
+  --cl-paper-3: #E8E7DF;
+
+  /* 墨色（中性文字，已按 WCAG AA 校准） */
+  --cl-ink-1: #1C1F1A;   /* 15.4:1 */
+  --cl-ink-2: #3A3E36;   /* 10.1:1 */
+  --cl-ink-3: #5A5F55;   /*  6.1:1 */
+  --cl-ink-4: #6E7367;   /*  4.5:1 —— 最小可用信息文字 */
+  --cl-ink-disabled: #989D91; /* 仅装饰/禁用，不承载信息 */
+
+  /* 品牌绿（深绿 → 浅苔绿） */
+  --cl-green-50: #F2F5EF;
+  --cl-green-100: #E4EADE;
+  --cl-green-200: #CBD8C2;
+  --cl-green-300: #A9BD9E;
+  --cl-green-500: #718A72;
+  --cl-green-600: #5F7862;
+  --cl-green-700: #526B54;   /* 品牌主色 */
+  --cl-green-800: #3E5342;
+  --cl-green-900: #2E3D31;
+
+  /* 语义色 —— #9A4F43 同时满足：在 --cl-bg 上 5.43:1、在 --cl-surface 上 5.88:1、
+     在 --cl-danger-soft 上 5.03:1（旧的 #A45C4F 在 danger-soft 上只有 4.26:1） */
+  --cl-danger: #9A4F43;
+  --cl-danger-soft: #F7EBE7;
+  --cl-warn: #7A6134;
+  --cl-warn-soft: #F6EFE0;
+}
+
+/* ─────────────────────────  2. 语义层（浅色）  ─────────────────────────── */
+:root {
+  /* 背景与表面 */
+  --cl-bg: var(--cl-paper-1);
+  --cl-bg-elevated: var(--cl-paper-0);
+  --cl-surface: #FFFFFF;
+  --cl-surface-translucent: rgba(255, 255, 255, .88);
+  --cl-fill-1: var(--cl-paper-2);
+  --cl-fill-2: var(--cl-paper-3);
+  --cl-line: #E6E5DC;
+  --cl-line-strong: #D6D6C9;
+
+  /* 文字 */
+  --cl-text-1: var(--cl-ink-1);
+  --cl-text-2: var(--cl-ink-2);
+  --cl-text-3: var(--cl-ink-3);
+  --cl-text-4: var(--cl-ink-4);
+  --cl-text-disabled: var(--cl-ink-disabled);
+  --cl-text-on-material: #F7F8F4;                    /* 5.97:1 on material */
+  --cl-text-on-material-2: rgba(247, 248, 244, .82); /* 4.66:1 on material —— AA 下限 */
+
+  /* 强调 */
+  --cl-accent: var(--cl-green-700);
+  --cl-accent-fill: var(--cl-green-700);
+  --cl-accent-fill-pressed: var(--cl-green-800);
+  --cl-on-accent: var(--cl-paper-1);
+  --cl-accent-soft: var(--cl-green-50);
+  --cl-accent-soft-border: var(--cl-green-200);
+
+  /* 收支语义（金额用色，不用红绿交通灯） */
+  --cl-amount-expense: var(--cl-text-1);
+  --cl-amount-income: var(--cl-accent);
+
+  /* 材质：深绿主卡（半透明实色，不加模糊） */
+  --cl-material-green: rgba(62, 84, 65, .90);
+  --cl-material-green-border: rgba(255, 255, 255, .16);
+  --cl-material-green-sheen: rgba(255, 255, 255, .18);
+
+  /* 材质：悬浮玻璃（仅这些元素允许 backdrop-filter） */
+  --cl-glass-bg: rgba(255, 255, 255, .58);
+  --cl-glass-border: rgba(255, 255, 255, .72);
+  --cl-glass-sheen: rgba(255, 255, 255, .72);
+  --cl-glass-shadow: 0 18px 44px -18px rgba(18, 28, 20, .55);
+  --cl-blur-float: 26px;
+  --cl-blur-nav: 20px;
+  --cl-saturate: 180%;
+
+  /* 遮罩（只压暗，不模糊） */
+  --cl-scrim: rgba(16, 22, 17, .32);
+
+  /* 阴影 */
+  --cl-shadow-1: 0 1px 2px rgba(20, 24, 18, .05);
+  --cl-shadow-2: 0 6px 20px -8px rgba(20, 24, 18, .22);
+  --cl-shadow-3: 0 18px 44px -16px rgba(20, 24, 18, .32);
+  --cl-shadow-sheet: 0 -20px 60px -24px rgba(14, 20, 15, .55);
+}
+
+/* ─────────────────────────  3. 语义层（深色）  ─────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cl-bg: #151714;
+    --cl-bg-elevated: #191C18;
+    --cl-surface: #1E211D;
+    --cl-surface-translucent: rgba(30, 33, 29, .90);
+    --cl-fill-1: #262A24;
+    --cl-fill-2: #2C312B;
+    --cl-line: rgba(255, 255, 255, .085);
+    --cl-line-strong: rgba(255, 255, 255, .16);
+
+    --cl-text-1: #ECEEE8;   /* 15.4:1 */
+    --cl-text-2: #C9CDC3;   /* 11.2:1 */
+    --cl-text-3: #A6AC9F;   /*  7.1:1 */
+    --cl-text-4: #8F9587;   /*  5.9:1 */
+    --cl-text-disabled: #6E7468;
+    --cl-text-on-material: #F7F8F4;
+    --cl-text-on-material-2: rgba(247, 248, 244, .72);
+
+    --cl-accent: var(--cl-green-700);          /* #A9C0A1，9.2:1 */
+    --cl-accent-fill: #567055;          /* #F4F8F1 on it = 5.08:1 */
+    --cl-accent-fill-pressed: #61805F;
+    --cl-on-accent: #F4F8F1;
+    --cl-accent-soft: #1F2A21;
+    --cl-accent-soft-border: #2F4032;
+
+    --cl-amount-expense: var(--cl-text-1);
+    --cl-amount-income: var(--cl-accent);
+
+    --cl-material-green: rgba(74, 98, 78, .62);
+    --cl-material-green-border: rgba(255, 255, 255, .13);
+    --cl-material-green-sheen: rgba(255, 255, 255, .14);
+
+    --cl-glass-bg: rgba(34, 38, 33, .58);
+    --cl-glass-border: rgba(255, 255, 255, .11);
+    --cl-glass-sheen: rgba(255, 255, 255, .14);
+    --cl-glass-shadow: 0 18px 44px -18px rgba(0, 0, 0, .8);
+
+    --cl-scrim: rgba(0, 0, 0, .45);
+
+    --cl-shadow-1: 0 1px 2px rgba(0, 0, 0, .40);
+    --cl-shadow-2: 0 6px 20px -8px rgba(0, 0, 0, .55);
+    --cl-shadow-3: 0 18px 44px -16px rgba(0, 0, 0, .70);
+    --cl-shadow-sheet: 0 -20px 60px -24px rgba(0, 0, 0, .8);
+  }
+}
+
+/* 深色块里的绿色阶需要单独提亮（文字用浅苔绿，实心块用较深绿） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cl-green-50: #1B241C;
+    --cl-green-100: #233025;
+    --cl-green-200: #2F4032;
+    --cl-green-300: #455A47;
+    --cl-green-500: #93AB8C;
+    --cl-green-600: #A5BB9D;
+    --cl-green-700: #A9C0A1;
+    --cl-green-800: #C4D4BD;
+    --cl-green-900: #DCE7D7;
+
+    --cl-danger: #D99182;
+    --cl-danger-soft: #392B28;
+    --cl-warn: #D8B778;
+    --cl-warn-soft: #332C1E;
+  }
+}
+
+/* ─────────────────────────────  4. 字体  ──────────────────────────────── */
+:root {
+  --cl-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+                  "Helvetica Neue", Arial, sans-serif;
+  --cl-font-num: inherit; /* 金额沿用系统字体，只开等宽数字 */
+  --cl-weight-regular: 400;
+  --cl-weight-medium: 500;
+  --cl-weight-semibold: 600;
+  --cl-weight-bold: 700;
+
+  /* 字阶：size / line-height / letter-spacing / weight */
+  --cl-fs-large-title: 34px;  --cl-lh-large-title: 41px;  --cl-ls-large-title: -0.9px;
+  --cl-fs-title-1: 28px;      --cl-lh-title-1: 34px;      --cl-ls-title-1: -0.6px;
+  --cl-fs-title-2: 22px;      --cl-lh-title-2: 28px;      --cl-ls-title-2: -0.5px;
+  --cl-fs-title-3: 20px;      --cl-lh-title-3: 25px;      --cl-ls-title-3: -0.4px;
+  --cl-fs-headline: 17px;     --cl-lh-headline: 22px;     --cl-ls-headline: -0.2px;
+  --cl-fs-body: 17px;         --cl-lh-body: 24px;         --cl-ls-body: 0;
+  --cl-fs-subhead: 15px;      --cl-lh-subhead: 20px;      --cl-ls-subhead: 0;
+  --cl-fs-footnote: 13px;     --cl-lh-footnote: 18px;     --cl-ls-footnote: 0;
+  --cl-fs-caption: 12px;      --cl-lh-caption: 16px;      --cl-ls-caption: 0;
+  --cl-fs-caption-2: 11px;    --cl-lh-caption-2: 14px;    --cl-ls-caption-2: 0.3px;
+
+  /* 金额专用 */
+  --cl-fs-money-xl: 44px;     --cl-lh-money-xl: 1.08;     --cl-ls-money-xl: -2px;
+  --cl-fs-money-l: 32px;      --cl-lh-money-l: 1.12;      --cl-ls-money-l: -1.4px;
+  --cl-fs-money-m: 17px;      --cl-lh-money-m: 22px;      --cl-ls-money-m: -0.2px;
+  --cl-fs-money-s: 15px;      --cl-lh-money-s: 20px;      --cl-ls-money-s: -0.1px;
+
+  --cl-num-variant: tabular-nums;
+  --cl-num-feature: "tnum" 1;
+}
+
+/* ─────────────────────────  5. 间距 / 圆角 / 尺寸  ─────────────────────── */
+:root {
+  --cl-space-1: 4px;
+  --cl-space-2: 8px;
+  --cl-space-3: 12px;
+  --cl-space-4: 16px;
+  --cl-space-5: 20px;
+  --cl-space-6: 24px;
+  --cl-space-7: 32px;
+  --cl-space-8: 40px;
+  --cl-space-9: 48px;
+
+  --cl-radius-xs: 8px;
+  --cl-radius-sm: 12px;
+  --cl-radius-md: 16px;
+  --cl-radius-lg: 22px;
+  --cl-radius-xl: 26px;
+  --cl-radius-sheet: 30px;
+  --cl-radius-pill: 999px;
+
+  --cl-hairline: 0.5px;
+  --cl-hit-min: 44px;
+  --cl-nav-height: 44px;
+  --cl-tabbar-height: 64px;
+  --cl-tabbar-inset: 14px;
+  --cl-fab-size: 54px;
+  --cl-sheet-top: 99px;        /* 375 紧凑档用 96px */
+  --cl-grabber-w: 36px;
+  --cl-grabber-h: 5px;
+
+  /* 组件级 token（05-components §14.1 提出的缺口，v1.1 已补齐） */
+  --cl-key-height: 48px;
+  --cl-key-height-compact: 44px;
+  --cl-button-height: 52px;
+  --cl-radius-row-icon: 13px;
+  --cl-toast-duration: 2000ms;
+  --cl-toast-inset: 120px;
+  --cl-content-top: 115px;
+  --cl-content-bottom: 124px;
+  --cl-hero-min-height: 180px;
+
+  /* 页面栅格 */
+  --cl-page-max: 680px;
+  --cl-page-gutter: 16px;          /* ≤389pt */
+  --cl-row-height: 60px;
+  --cl-row-icon: 36px;
+
+  /* 安全区（带兜底） */
+  --cl-safe-top: env(safe-area-inset-top, 0px);
+  --cl-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --cl-safe-left: env(safe-area-inset-left, 0px);
+  --cl-safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* 390pt 起页面边距升到 20pt（iPhone 12 及以上） */
+@media (min-width: 390px) {
+  :root { --cl-page-gutter: 20px; --cl-row-height: 62px; }
+}
+@media (min-width: 430px) {
+  :root { --cl-page-gutter: 22px; --cl-row-height: 64px; }
+}
+
+/* ─────────────────────────────  6. 动效  ──────────────────────────────── */
+:root {
+  --cl-dur-press: 120ms;
+  --cl-dur-state: 200ms;
+  --cl-dur-view: 320ms;
+  --cl-dur-sheet: 420ms;
+  --cl-ease-press: cubic-bezier(.2, 0, 0, 1);
+  --cl-ease-standard: cubic-bezier(.22, 1, .36, 1);
+  --cl-ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --cl-press-scale: 0.97;
+
+  --cl-z-nav: 20;
+  --cl-z-tabbar: 40;
+  --cl-z-scrim: 45;
+  --cl-z-sheet: 50;
+  --cl-z-toast: 60;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --cl-dur-press: 0ms;
+    --cl-dur-state: 0ms;
+    --cl-dur-view: 0ms;
+    --cl-dur-sheet: 0ms;
+    --cl-press-scale: 1;
+  }
+}
+
+/* ───────────────────  7. 玻璃降级（无 backdrop-filter）  ───────────────── */
+/* iOS 18+ 均支持 backdrop-filter；以下为极老 WebView / 关闭模糊时的兜底。
+   注意：iOS 不支持 prefers-reduced-transparency，降级必须靠这条能力检测
+   + 应用内「降低透明度」开关（写 documentElement 上的 .cl-solid-material）。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --cl-glass-bg: rgba(255, 255, 255, .96);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --cl-glass-bg: rgba(30, 33, 29, .96); }
+  }
+}
+
+/* 应用内「降低透明度」开关：所有材质转为实色 */
+html.cl-solid-material {
+  --cl-glass-bg: #FFFFFF;
+  --cl-material-green: #4A5F4C;
+}
+@media (prefers-color-scheme: dark) {
+  html.cl-solid-material {
+    --cl-glass-bg: #1E211D;
+    --cl-material-green: #2A372C;
+  }
+}
+
+/* ─────────────────────────  8. 基础重置（供参考）  ─────────────────────── */
+/*
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cl-bg);
+    color: var(--cl-text-1);
+    font-family: var(--cl-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  .cl-money {
+    font-variant-numeric: var(--cl-num-variant);
+    font-feature-settings: var(--cl-num-feature);
+  }
+*/

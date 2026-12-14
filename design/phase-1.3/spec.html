@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Caelum Ledger · Phase 1.3 设计规范（方向 B 悬浮材质）</title>
+<style>
+/* ============================================================
+   Phase 1.3 FINAL SPEC — Direction B "Floating Material"
+   数值来自 design/phase-1.3/tokens.css；本文件是它的可视化验收稿。
+   材质预算：模糊面积 9.5%（390×844），远低于 25% 上限。
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+
+/* ---------- tokens (light) ---------- */
+[data-theme="light"]{
+  --cl-bg:#F6F6F3; --cl-bg-elevated:#FBFAF7; --cl-surface:#FFFFFF;
+  --cl-fill-1:#F1F0EA; --cl-fill-2:#E8E7DF;
+  --cl-line:#E6E5DC; --cl-line-strong:#D6D6C9;
+  --cl-text-1:#1C1F1A; --cl-text-2:#3A3E36; --cl-text-3:#5A5F55; --cl-text-4:#6E7367;
+  --cl-text-disabled:#989D91;
+  --cl-text-on-material:#F7F8F4; --cl-text-on-material-2:rgba(247,248,244,.82);
+  --cl-accent:#526B54; --cl-accent-fill:#526B54; --cl-on-accent:#F6F6F3;
+  --cl-accent-soft:#F2F5EF; --cl-accent-soft-border:#CBD8C2;
+  --cl-material-green:rgba(62,84,65,.90);
+  --cl-material-green-border:rgba(255,255,255,.16);
+  --cl-material-green-sheen:rgba(255,255,255,.18);
+  --cl-glass-bg:rgba(255,255,255,.58); --cl-glass-border:rgba(255,255,255,.72);
+  --cl-glass-sheen:rgba(255,255,255,.72); --cl-glass-shadow:0 18px 44px -18px rgba(18,28,20,.55);
+  --cl-scrim:rgba(16,22,17,.32);
+  --cl-danger:#9A4F43; --cl-danger-soft:#F7EBE7;
+  --cl-shadow-1:0 1px 2px rgba(20,24,18,.05);
+  --cl-shadow-2:0 6px 20px -8px rgba(20,24,18,.22);
+  --cl-shadow-3:0 18px 44px -16px rgba(20,24,18,.32);
+  --cl-shadow-sheet:0 -20px 60px -24px rgba(14,20,15,.55);
+  --cl-device:#1B1E1A; --cl-device-line:#3A3E36; --cl-indicator:rgba(28,31,26,.82);
+  --cl-board:#EDECE6; --cl-board-ink:#1C1F1A; --cl-board-muted:#6E7367; --cl-board-line:#D6D6C9;
+  --cl-skeleton:linear-gradient(90deg,#ECEBE4 25%,#F4F3EE 37%,#ECEBE4 63%);
+  --cl-skeleton-bg:#ECEBE4;
+}
+/* ---------- tokens (dark) ---------- */
+[data-theme="dark"]{
+  --cl-bg:#151714; --cl-bg-elevated:#191C18; --cl-surface:#1E211D;
+  --cl-fill-1:#262A24; --cl-fill-2:#2C312B;
+  --cl-line:rgba(255,255,255,.085); --cl-line-strong:rgba(255,255,255,.16);
+  --cl-text-1:#ECEEE8; --cl-text-2:#C9CDC3; --cl-text-3:#A6AC9F; --cl-text-4:#8F9587;
+  --cl-text-disabled:#6E7468;
+  --cl-text-on-material:#F7F8F4; --cl-text-on-material-2:rgba(247,248,244,.72);
+  --cl-accent:#A9C0A1; --cl-accent-fill:#567055; --cl-on-accent:#F4F8F1;
+  --cl-accent-soft:#1F2A21; --cl-accent-soft-border:#2F4032;
+  --cl-material-green:rgba(74,98,78,.62);
+  --cl-material-green-border:rgba(255,255,255,.13);
+  --cl-material-green-sheen:rgba(255,255,255,.14);
+  --cl-glass-bg:rgba(34,38,33,.58); --cl-glass-border:rgba(255,255,255,.11);
+  --cl-glass-sheen:rgba(255,255,255,.14); --cl-glass-shadow:0 18px 44px -18px rgba(0,0,0,.8);
+  --cl-scrim:rgba(0,0,0,.45);
+  --cl-danger:#D99182; --cl-danger-soft:#392B28;
+  --cl-shadow-1:0 1px 2px rgba(0,0,0,.40);
+  --cl-shadow-2:0 6px 20px -8px rgba(0,0,0,.55);
+  --cl-shadow-3:0 18px 44px -16px rgba(0,0,0,.70);
+  --cl-shadow-sheet:0 -20px 60px -24px rgba(0,0,0,.8);
+  --cl-device:#000; --cl-device-line:#2A2E29; --cl-indicator:rgba(255,255,255,.5);
+  --cl-board:#0E100D; --cl-board-ink:#ECEEE8; --cl-board-muted:#8F9587; --cl-board-line:rgba(255,255,255,.16);
+  --cl-skeleton-bg:#242821;
+  --cl-skeleton:linear-gradient(90deg,#242821 25%,#2E332B 37%,#242821 63%);
+}
+
+/* ---------- shared tokens ---------- */
+:root{
+  --cl-font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  --cl-fs-xl:34px; --cl-lh-xl:41px; --cl-ls-xl:-0.9px;
+  --cl-fs-t2:22px; --cl-lh-t2:28px; --cl-ls-t2:-0.5px;
+  --cl-fs-t3:20px; --cl-lh-t3:25px; --cl-ls-t3:-0.4px;
+  --cl-fs-head:17px; --cl-lh-head:22px;
+  --cl-fs-body:17px; --cl-lh-body:24px;
+  --cl-fs-sub:15px; --cl-lh-sub:20px;
+  --cl-fs-foot:13px; --cl-lh-foot:18px;
+  --cl-fs-cap:12px; --cl-lh-cap:16px;
+  --cl-fs-cap2:11px; --cl-lh-cap2:14px;
+  --cl-fs-money-xl:44px; --cl-ls-money-xl:-2px;
+  --cl-fs-money-l:32px; --cl-ls-money-l:-1.4px;
+  --cl-fs-money-m:17px; --cl-ls-money-m:-0.2px;
+  --cl-r-md:16px; --cl-r-lg:22px; --cl-r-xl:26px; --cl-r-sheet:30px; --cl-r-pill:999px;
+  --cl-blur-float:26px; --cl-saturate:180%;
+  --cl-dur-press:120ms; --cl-dur-state:200ms; --cl-dur-sheet:420ms;
+  --cl-ease-press:cubic-bezier(.2,0,0,1); --cl-ease-standard:cubic-bezier(.22,1,.36,1);
+  --cl-ease-sheet:cubic-bezier(.32,.72,0,1);
+  /* canvas */
+  --pw:390px; --ph:844px; --gutter:20px;
+}
+body{
+  margin:0; background:var(--cl-board); color:var(--cl-board-ink);
+  font-family:var(--cl-font-sans); -webkit-font-smoothing:antialiased;
+  font-synthesis:none; text-rendering:optimizeLegibility;
+}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+/* ---------- board chrome ---------- */
+.b-head{position:sticky;top:0;z-index:90;display:flex;align-items:center;gap:16px;
+  padding:14px 28px;background:color-mix(in srgb,var(--cl-board) 90%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);
+  border-bottom:1px solid var(--cl-board-line)}
+.b-brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.b-mark{width:32px;height:32px;border-radius:10px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,Georgia,serif;font-size:20px;line-height:1}
+.b-title{font-size:13px;font-weight:700;letter-spacing:.2px}
+.b-sub{font-size:11px;color:var(--cl-board-muted);margin-top:2px}
+.seg{display:flex;gap:2px;padding:3px;background:var(--cl-fill-1);border-radius:999px}
+.seg button{border:0;background:none;color:var(--cl-board-muted);font:inherit;font-size:12px;font-weight:600;
+  padding:6px 12px;border-radius:999px;cursor:pointer;letter-spacing:.3px}
+.seg button[aria-pressed="true"]{background:var(--cl-surface);color:var(--cl-text-1);box-shadow:var(--cl-shadow-1)}
+
+.b-board{padding:36px 32px 80px;display:flex;flex-direction:column;gap:56px;max-width:2020px;margin:0 auto}
+.sec{}
+.sec-head{display:flex;align-items:flex-end;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--cl-board-line);margin-bottom:24px}
+.sec-idx{font-size:12px;font-weight:700;letter-spacing:1.4px;color:var(--cl-board-muted);padding-bottom:4px}
+.sec-title{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:0}
+.sec-desc{font-size:12.5px;color:var(--cl-board-muted);margin:6px 0 0;line-height:1.6;max-width:760px}
+.sec-note{margin-left:auto;font-size:11px;color:var(--cl-board-muted);letter-spacing:.3px;text-align:right;max-width:280px;line-height:1.5}
+.row{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.cell{display:flex;flex-direction:column;gap:10px;align-items:center}
+.cell-cap{font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--cl-board-muted)}
+.cell-cap b{color:var(--cl-board-ink);font-weight:700}
+
+/* ---------- device frames ---------- */
+.frame{width:calc(var(--pw) + 20px);height:calc(var(--ph) + 20px);padding:10px;border-radius:56px;
+  background:var(--cl-device);box-shadow:0 0 0 1px var(--cl-device-line),var(--cl-shadow-3);flex:none}
+.phone{position:relative;width:var(--pw);height:var(--ph);border-radius:46px;overflow:hidden;
+  background:var(--cl-bg);color:var(--cl-text-1);isolation:isolate}
+.phone::after{content:"";position:absolute;inset:0;border-radius:46px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);pointer-events:none;z-index:80}
+.statusbar{position:absolute;top:0;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px 0 28px;font-size:14px;font-weight:600;letter-spacing:.2px;z-index:30}
+.home-ind{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;
+  background:var(--cl-indicator);z-index:70;pointer-events:none}
+.ico{display:block;flex:none}
+
+/* ---------- B: floating header ---------- */
+.glass{background:var(--cl-glass-bg);
+  -webkit-backdrop-filter:blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
+  backdrop-filter:blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
+  border:1px solid var(--cl-glass-border);box-shadow:var(--cl-glass-shadow),inset 0 1px 0 var(--cl-glass-sheen)}
+.s-header{position:absolute;top:52px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;z-index:25}
+.brand-pill{display:flex;align-items:center;gap:8px;padding:6px 13px 6px 7px;border-radius:var(--cl-r-pill)}
+.brand-pill .m{width:24px;height:24px;border-radius:8px;background:#526B54;color:#F6F6F3;display:grid;place-items:center;
+  font-family:ui-serif,Georgia,serif;font-size:15px;line-height:1}
+.brand-pill b{font-size:10px;font-weight:750;letter-spacing:1.5px;color:var(--cl-text-2)}
+.month-pill{display:flex;align-items:center;padding:2px;border-radius:var(--cl-r-pill)}
+/* 视觉 26×26，命中区 44×44：用 ::after 扩大 */
+.month-pill button{position:relative;width:26px;height:26px;border:0;background:none;color:var(--cl-text-3);
+  font-size:14px;line-height:1;display:grid;place-items:center;border-radius:50%;cursor:pointer}
+.month-pill button::after{content:"";position:absolute;inset:-9px}
+.month-pill b{font-size:12.5px;font-weight:600;letter-spacing:.2px;padding:0 4px;white-space:nowrap}
+
+/* ---------- B: content ---------- */
+.s-scroll{position:absolute;top:44px;left:0;right:0;bottom:0;overflow:hidden;
+  padding-top:115px;padding-bottom:124px}
+.s-title{font-size:34px;font-weight:700;letter-spacing:-.9px;line-height:1.14;margin:0 var(--gutter) 14px}
+.hero{margin:0 var(--gutter);position:relative;border-radius:var(--cl-r-xl);padding:20px 20px 18px;
+  min-height:180px;display:flex;flex-direction:column;justify-content:center;
+  background:var(--cl-material-green);border:1px solid var(--cl-material-green-border);
+  box-shadow:0 18px 44px -26px rgba(30,48,34,.7),inset 0 1px 0 var(--cl-material-green-sheen)}
+[data-theme="dark"] .hero{box-shadow:0 18px 44px -26px rgba(0,0,0,.8),inset 0 1px 0 var(--cl-material-green-sheen)}
+.hero .cap{font-size:12.5px;font-weight:600;letter-spacing:.3px;color:var(--cl-text-on-material-2)}
+.hero .amt{margin-top:4px;font-size:var(--cl-fs-money-xl);line-height:1.06;font-weight:700;
+  letter-spacing:var(--cl-ls-money-xl);color:var(--cl-text-on-material);white-space:nowrap}
+.hero .amt i{font-style:normal;font-size:23px;font-weight:600;letter-spacing:-.3px;margin-right:3px;
+  color:var(--cl-text-on-material-2)}
+.hero .chips{display:flex;gap:8px;margin-top:16px}
+.chip{flex:1;padding:9px 11px;border-radius:14px;background:rgba(255,255,255,.13);
+  border:1px solid rgba(255,255,255,.16);display:grid;gap:2px}
+.chip span{font-size:11px;letter-spacing:.2px;color:var(--cl-text-on-material-2)}
+.chip b{font-size:15px;font-weight:650;letter-spacing:-.3px;color:var(--cl-text-on-material)}
+.chip b.up{color:#D9E7CE}
+[data-theme="dark"] .chip b.up{color:#CFE0C4}
+
+.s-sec{display:flex;align-items:baseline;justify-content:space-between;margin:24px var(--gutter) 10px}
+.s-sec h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.3px}
+.s-sec span{font-size:12px;color:var(--cl-text-4)}
+.daycap{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px 6px;
+  font-size:11.5px;letter-spacing:.4px;color:var(--cl-text-4)}
+[data-theme="light"] .daycap{color:var(--cl-text-3)}
+.daycap b{font-weight:600;color:var(--cl-text-3)}
+.daycap .sum{font-variant-numeric:tabular-nums;font-size:12px;color:var(--cl-text-3)}
+.card{margin:0 var(--gutter) 10px;border-radius:var(--cl-r-lg);
+  background:var(--cl-surface);border:1px solid var(--cl-line-strong);box-shadow:var(--cl-shadow-2);overflow:hidden}
+[data-theme="dark"] .card{background:var(--cl-surface);box-shadow:0 6px 18px -10px rgba(0,0,0,.55)}
+.row-item{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:60px}
+.row-item+.row-item{box-shadow:inset 0 .5px 0 var(--cl-line)}
+.row-ico{width:36px;height:36px;flex:none;border-radius:13px;background:var(--cl-accent-soft);
+  color:var(--cl-accent);display:grid;place-items:center}
+[data-theme="dark"] .row-ico{background:#1F2A21}
+.row-main{flex:1;min-width:0;display:grid;gap:2px}
+.row-main b{font-size:16px;font-weight:550;letter-spacing:-.2px}
+.row-main small{font-size:12px;color:var(--cl-text-4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-amt{font-size:16px;font-weight:600;letter-spacing:-.2px;white-space:nowrap;color:var(--cl-text-1)}
+.row-amt.up{color:var(--cl-accent)}
+
+/* ---------- B: floating tab bar ---------- */
+.tabwrap{position:absolute;left:0;right:0;bottom:0;height:144px;z-index:45;pointer-events:none}
+.tabwrap .fade{position:absolute;left:0;right:0;bottom:0;height:144px;
+  background:linear-gradient(to bottom,transparent,var(--cl-bg) 74%)}
+.tabbar{position:absolute;left:14px;right:14px;bottom:48px;height:64px;border-radius:32px;pointer-events:auto;
+  display:flex;align-items:center;gap:2px;padding:0 8px;
+  background:var(--cl-glass-bg);
+  -webkit-backdrop-filter:blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
+  backdrop-filter:blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
+  border:1px solid var(--cl-glass-border);
+  box-shadow:var(--cl-glass-shadow),inset 0 1px 0 var(--cl-glass-sheen)}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:44px;padding:6px 0;text-decoration:none;color:var(--cl-text-4);font-size:9.5px;letter-spacing:.3px}
+.tabbar a.on{color:var(--cl-accent)}
+[data-theme="light"] .tabbar a{color:#7C8175}
+[data-theme="light"] .tabbar a.on{color:var(--cl-accent)}
+.tabbar .fab{flex:none;width:54px;height:54px;border-radius:27px;display:grid;place-items:center;margin:0 4px;
+  background:var(--cl-accent-fill);color:var(--cl-on-accent);
+  box-shadow:0 10px 24px -8px rgba(60,84,62,.65),inset 0 1px 0 rgba(255,255,255,.26)}
+
+/* ---------- B: record sheet ---------- */
+.behind{position:absolute;inset:0}
+.scrim{position:absolute;inset:0;z-index:50;background:var(--cl-scrim)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:var(--sheet-top,99px);z-index:55;border-radius:var(--cl-r-sheet) var(--cl-r-sheet) 0 0;
+  background:var(--cl-bg-elevated);border-top:1px solid var(--cl-line-strong);
+  box-shadow:var(--cl-shadow-sheet),inset 0 1px 0 var(--cl-glass-sheen);
+  display:flex;flex-direction:column;overflow:hidden}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--cl-text-4);opacity:.45;margin:8px auto 0;flex:none}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:4px 20px 0;flex:none}
+.sheet-head span{font-size:17px;font-weight:650;letter-spacing:-.3px}
+.sheet-head button{border:0;background:none;font:inherit;font-size:15px;color:var(--cl-accent);padding:10px 2px;min-height:44px}
+.seg2{display:flex;gap:8px;margin:8px 20px 0;padding:3px;border-radius:var(--cl-r-pill);background:var(--cl-fill-1);flex:none}
+.seg2 b{flex:1;text-align:center;padding:8px 0;border-radius:var(--cl-r-pill);font-size:13.5px;font-weight:600;color:var(--cl-text-3)}
+.seg2 b.on{background:var(--cl-surface);color:var(--cl-text-1);box-shadow:var(--cl-shadow-1)}
+.amount{text-align:center;padding:10px 20px 2px;flex:none}
+.amount .cap{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--cl-text-4)}
+.amount .big{font-size:46px;font-weight:700;letter-spacing:-2px;line-height:1.06;margin-top:2px;color:var(--cl-text-1)}
+.amount .big i{font-style:normal;font-size:24px;font-weight:600;letter-spacing:-.4px;margin-right:2px;color:var(--cl-text-3)}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 18px 0;flex:none}
+.ctile{display:grid;justify-items:center;gap:4px;padding:7px 0 6px;border-radius:var(--cl-r-md);
+  background:var(--cl-surface);border:1px solid var(--cl-line);min-height:58px}
+.ctile .ci{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;
+  background:var(--cl-fill-1);color:var(--cl-text-3)}
+.ctile small{font-size:11px;color:var(--cl-text-3)}
+.ctile.on{background:var(--cl-accent-soft);border-color:var(--cl-accent-soft-border)}
+.ctile.on .ci{background:var(--cl-accent-fill);color:var(--cl-on-accent)}
+.ctile.on small{color:var(--cl-accent);font-weight:600}
+.metas{display:flex;gap:8px;padding:12px 18px 0;flex:none}
+.metas .cell2{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 11px;border-radius:14px;
+  background:var(--cl-surface);border:1px solid var(--cl-line);font-size:13.5px;color:var(--cl-text-2)}
+.metas .cell2 span{color:var(--cl-text-4);font-size:12.5px}
+.error-inline{margin:10px 20px 0;padding:9px 12px;border-radius:12px;background:var(--cl-danger-soft);
+  color:var(--cl-danger);font-size:12.5px;line-height:1.5;flex:none}
+.dock{margin-top:auto;padding:10px 18px 0;background:var(--cl-bg-elevated);border-top:1px solid var(--cl-line);flex:none}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.keypad b{height:43px;display:grid;place-items:center;background:var(--cl-surface);border-radius:14px;
+  font-size:22px;font-weight:450;box-shadow:0 1px 0 rgba(20,24,18,.08);cursor:pointer}
+[data-theme="dark"] .keypad b{box-shadow:0 1px 0 rgba(0,0,0,.4)}
+.keypad b.fn{background:transparent;font-size:14px;font-weight:600;color:var(--cl-text-3)}
+.primary{margin:10px 0 0;height:52px;border-radius:18px;background:var(--cl-accent-fill);color:var(--cl-on-accent);
+  display:grid;place-items:center;font-size:16px;font-weight:600;letter-spacing:.2px;
+  box-shadow:0 10px 24px -10px rgba(60,84,62,.7)}
+.primary.disabled{background:var(--cl-fill-2);color:var(--cl-text-disabled);box-shadow:none}
+.primary.loading{background:var(--cl-accent-fill);opacity:.72}
+.safe-bottom{height:32px}   /* 模拟带 Home Indicator 的安全区；实现用 calc(16px + env(safe-area-inset-bottom)) */
+
+/* ---------- B: stats ---------- */
+.stat-hero{margin:0 var(--gutter);border-radius:var(--cl-r-xl);padding:18px;display:flex;align-items:center;gap:14px;
+  background:var(--cl-material-green);border:1px solid var(--cl-material-green-border);
+  box-shadow:0 18px 44px -26px rgba(30,48,34,.7),inset 0 1px 0 var(--cl-material-green-sheen)}
+.stat-hero .left{flex:1;min-width:0}
+.stat-hero .cap{font-size:12px;font-weight:600;color:var(--cl-text-on-material-2)}
+.stat-hero .amt{margin-top:4px;font-size:var(--cl-fs-money-l);letter-spacing:var(--cl-ls-money-l);font-weight:700;
+  color:var(--cl-text-on-material);white-space:nowrap}
+.stat-hero .sub{margin-top:6px;font-size:12px;color:var(--cl-text-on-material-2)}
+.donut{position:relative;flex:none;color:#DCE8D3}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:12px}
+.legend span{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--cl-text-on-material-2)}
+.legend i{width:7px;height:7px;border-radius:2px;background:#DCE8D3}
+.rank{margin:0 var(--gutter);border-radius:var(--cl-r-lg);background:var(--cl-surface);
+  border:1px solid var(--cl-line-strong);box-shadow:var(--cl-shadow-2);padding:6px 4px}
+.rank-row{padding:11px 14px 13px}
+.rank-row+.rank-row{box-shadow:inset 0 .5px 0 var(--cl-line)}
+.rank-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.rank-top b{font-size:15.5px;font-weight:600;letter-spacing:-.2px}
+.rank-top .n{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.rank-top .n s{text-decoration:none;font-size:11.5px;color:var(--cl-text-4);font-weight:500;margin-left:6px}
+.bar{height:6px;border-radius:3px;background:var(--cl-fill-1);margin-top:9px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--cl-accent)}
+
+/* ---------- B: settings ---------- */
+.setcard{margin:0 var(--gutter) 11px;border-radius:var(--cl-r-lg);background:var(--cl-surface);
+  border:1px solid var(--cl-line-strong);box-shadow:var(--cl-shadow-2);overflow:hidden}
+.setcap{padding:12px 16px 0;font-size:11.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--cl-text-4)}
+.srow{display:flex;align-items:center;gap:13px;padding:11px 16px;min-height:52px}
+.srow+.srow{box-shadow:inset 0 .5px 0 var(--cl-line)}
+.srow .si{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;
+  background:var(--cl-accent-soft);color:var(--cl-accent)}
+.srow .st{flex:1;display:grid;gap:2px}
+.srow .st b{font-size:16px;font-weight:500;letter-spacing:-.2px}
+.srow .st small{font-size:12px;color:var(--cl-text-4)}
+.srow .chev{color:var(--cl-text-disabled)}
+.foot-note{padding:2px 22px 0;font-size:12px;line-height:1.55;color:var(--cl-text-4)}
+
+/* 应用内「降低透明度」开启后的实色变体（iOS 无法用媒体查询检测） */
+.phone.solid{--cl-glass-bg:#FFFFFF;--cl-material-green:#4A5F4C;--cl-glass-border:#E6E5DC}
+[data-theme="dark"] .phone.solid{--cl-glass-bg:#1E211D;--cl-material-green:#2A372C;--cl-glass-border:rgba(255,255,255,.16)}
+
+/* 开关（设置页「降低透明度」） */
+.switch{width:51px;height:31px;border-radius:999px;background:var(--cl-fill-2);position:relative;flex:none;
+  transition:background var(--cl-dur-state) var(--cl-ease-standard)}
+.switch i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.22);transition:left var(--cl-dur-state) var(--cl-ease-standard)}
+.switch.on{background:var(--cl-accent-fill)}
+.switch.on i{left:22px}
+.srow.danger .si{background:var(--cl-danger-soft);color:var(--cl-danger)}
+.srow.danger .st b{color:var(--cl-danger)}
+.srow.danger .st small{color:var(--cl-text-4)}
+
+/* ---------- states ---------- */
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:34px 34px 20px;gap:10px}
+.empty .mark{width:72px;height:72px;border-radius:24px;display:grid;place-items:center;
+  background:var(--cl-accent-soft);color:var(--cl-accent);border:1px solid var(--cl-accent-soft-border)}
+.empty b{font-size:19px;font-weight:650;letter-spacing:-.3px}
+.empty p{margin:0;font-size:13.5px;line-height:1.6;color:var(--cl-text-4);max-width:240px}
+.empty .cta{margin-top:8px;height:48px;padding:0 22px;border-radius:15px;background:var(--cl-accent-fill);
+  color:var(--cl-on-accent);font-size:15px;font-weight:600;display:grid;place-items:center;letter-spacing:.2px}
+.errorbox{margin:0 var(--gutter);border-radius:var(--cl-r-lg);padding:18px;background:var(--cl-surface);
+  border:1px solid var(--cl-line-strong);box-shadow:var(--cl-shadow-2);display:grid;gap:10px}
+.errorbox .t{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;color:var(--cl-text-1)}
+.errorbox .t .badge{width:26px;height:26px;border-radius:9px;background:var(--cl-danger-soft);color:var(--cl-danger);
+  display:grid;place-items:center;flex:none}
+.errorbox p{margin:0;font-size:13px;line-height:1.6;color:var(--cl-text-3)}
+.errorbox .acts{display:flex;gap:8px;margin-top:2px}
+.btn-ghost{height:44px;padding:0 18px;border-radius:14px;background:var(--cl-fill-1);color:var(--cl-text-1);
+  border:0;font:inherit;font-size:14px;font-weight:600}
+.btn-soft{height:44px;padding:0 18px;border-radius:14px;background:var(--cl-accent-soft);color:var(--cl-accent);
+  border:1px solid var(--cl-accent-soft-border);font:inherit;font-size:14px;font-weight:600}
+.skel{background:var(--cl-skeleton-bg);border-radius:10px;position:relative;overflow:hidden}
+.skel::after{content:"";position:absolute;inset:0;background:var(--cl-skeleton);background-size:400% 100%;
+  animation:shimmer 1.4s ease-in-out infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.skel-card{margin:0 var(--gutter) 10px;border-radius:var(--cl-r-lg);background:var(--cl-surface);
+  border:1px solid var(--cl-line);padding:14px;display:flex;align-items:center;gap:12px}
+.skel-dot{width:36px;height:36px;border-radius:13px;flex:none}
+.skel-lines{flex:1;display:grid;gap:6px}
+.skel-l1{height:12px;width:38%}
+.skel-l2{height:10px;width:62%}
+.skel-amt{height:14px;width:52px}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;z-index:65;
+  display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;
+  background:rgba(24,28,23,.92);color:#F6F6F3;font-size:13px;letter-spacing:.2px;
+  box-shadow:0 12px 30px -12px rgba(0,0,0,.5)}
+[data-theme="dark"] .toast{background:rgba(240,242,236,.94);color:#1B1E1A}
+.banner{position:absolute;left:14px;right:14px;top:52px;z-index:60;display:flex;align-items:center;gap:9px;
+  padding:9px 13px;border-radius:16px;font-size:12.5px;line-height:1.4;
+  background:var(--cl-glass-bg);border:1px solid var(--cl-glass-border);box-shadow:var(--cl-glass-shadow);
+  -webkit-backdrop-filter:blur(var(--cl-blur-nav)) saturate(var(--cl-sat,180%));
+  backdrop-filter:blur(var(--cl-blur-nav)) saturate(var(--cl-sat,180%))}
+.banner .dot{width:7px;height:7px;border-radius:50%;background:var(--cl-text-4);flex:none}
+.banner b{font-weight:600}
+.banner .act{margin-left:auto;color:var(--cl-accent);font-weight:600;font-size:12px}
+.banner.offline{background:var(--cl-fill-1);border-color:var(--cl-line-strong);box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.banner.update{border-color:var(--cl-accent-soft-border)}
+.progress{height:6px;border-radius:3px;background:var(--cl-fill-2);overflow:hidden;margin-top:4px}
+.progress i{display:block;height:100%;width:62%;background:var(--cl-accent);border-radius:3px}
+.spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--cl-line-strong);
+  border-top-color:var(--cl-accent);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dim{opacity:.55}
+
+/* ---------- annotations ---------- */
+.anno{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:8px}
+.anno-card{background:var(--cl-surface);border:1px solid var(--cl-board-line);border-radius:14px;padding:14px 15px}
+.anno-card h4{margin:0 0 6px;font-size:12.5px;letter-spacing:.3px}
+.anno-card p{margin:0;font-size:11.5px;line-height:1.65;color:var(--cl-board-muted)}
+.anno-card b{color:var(--cl-board-ink)}
+table.spec{border-collapse:collapse;width:100%;font-size:12px}
+table.spec th,table.spec td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--cl-board-line);vertical-align:top}
+table.spec th{font-weight:600;color:var(--cl-board-muted);font-size:11px;letter-spacing:.5px;text-transform:uppercase}
+table.spec td b{color:var(--cl-board-ink)}
+.b-foot{max-width:2020px;margin:0 auto;padding:0 32px 80px;font-size:12px;color:var(--cl-board-muted);line-height:1.7}
+</style>
+</head>
+<body>
+<main class="b-board" id="board"></main>
+
+<script>
+/* ============================ 图标 ============================ */
+var ICONS = {
+  bowl:'<path d="M3.6 11h16.8a8.4 8.4 0 0 1-16.8 0z"/><path d="M9.2 7.4c0-1 1-1.4 1-2.4M14.2 7.4c0-1 1-1.4 1-2.4"/>',
+  bus:'<rect x="4.6" y="4.2" width="14.8" height="12.4" rx="3"/><path d="M4.6 10.2h14.8M8.2 16.6v2M15.8 16.6v2"/>',
+  bag:'<path d="M5.8 8.6h12.4L19.2 20H4.8z"/><path d="M9.2 8.6V6.5a2.8 2.8 0 0 1 5.6 0v2.1"/>',
+  house:'<path d="M3.9 11.2 12 4.5l8.1 6.7V20a.8.8 0 0 1-.8.8h-4.5V14H9.2v6.8H4.7a.8.8 0 0 1-.8-.8z"/>',
+  film:'<rect x="4.2" y="5.2" width="15.6" height="13.6" rx="3.4"/><path d="M10.3 9.5l5 2.5-5 2.5z"/>',
+  cross:'<circle cx="12" cy="12" r="8"/><path d="M12 8.6v6.8M8.6 12h6.8"/>',
+  basket:'<path d="M4.9 9.2h14.2L17.8 20H6.2z"/><path d="M9.2 9.2 10.7 4.8M14.8 9.2 13.3 4.8M9.8 12.4v4.2M14.2 12.4v4.2"/>',
+  dots:'<circle cx="6.3" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="17.7" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  book:'<path d="M4.4 6.3A2.6 2.6 0 0 1 7 3.7h11.8v14.1H7A2.6 2.6 0 0 0 4.4 20.4z"/><path d="M8.4 7.7h7.2M8.4 11h4.8"/>',
+  chart:'<path d="M4.2 19.6h15.6"/><path d="M7.2 19.4V13M12 19.4V8.8M16.8 19.4V5.4"/>',
+  plus:'<path d="M12 5.6v12.8M5.6 12h12.8"/>',
+  gear:'<path d="M4.6 8.4h14.8M4.6 15.6h14.8"/><circle cx="9.4" cy="8.4" r="2.1"/><circle cx="14.8" cy="15.6" r="2.1"/>',
+  chev:'<path d="M9.8 5.9 15.9 12l-6.1 6.1"/>',
+  up:'<path d="M12 19.2V5.6"/><path d="M6.6 11l5.4-5.4L17.4 11"/>',
+  down:'<path d="M12 4.8v13.6"/><path d="M6.6 13l5.4 5.4L17.4 13"/>',
+  table:'<rect x="4.2" y="5.2" width="15.6" height="13.6" rx="2.4"/><path d="M4.2 9.7h15.6M10.2 9.7v9.1"/>',
+  shield:'<path d="M12 3.6 18.8 6.2v5.3c0 4.1-2.8 7.3-6.8 9-4-1.7-6.8-4.9-6.8-9V6.2z"/>',
+  info:'<circle cx="12" cy="12" r="8"/><path d="M12 11.1v5.1M12 8h.01"/>',
+  calendar:'<rect x="4.2" y="5.8" width="15.6" height="14" rx="2.6"/><path d="M4.2 10.1h15.6M8.5 3.8v3.4M15.5 3.8v3.4"/>',
+  note:'<path d="M6.2 4.6h8.8l3.8 3.7v11.1H6.2z"/><path d="M9 12h6.2M9 15.3h4.2"/>',
+  wallet:'<path d="M4.6 8.6a2.4 2.4 0 0 1 2.4-2.4h11.2v12.2a1.8 1.8 0 0 1-1.8 1.8H7a2.4 2.4 0 0 1-2.4-2.4z"/><path d="M4.6 10.3h15.2"/>',
+  check:'<path d="M4.8 12.6 9.6 17.4 19.2 6.6"/>',
+  warn:'<path d="M12 4.6 21 19.8H3z"/><path d="M12 9.8v4.6M12 17.2h.01"/>',
+  cloud:'<path d="M7.2 18.2h9.4a3.7 3.7 0 0 0 .4-7.4 5.2 5.2 0 0 0-10-1.2 3.9 3.9 0 0 0 .2 8.6z"/>',
+  refresh:'<path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1"/><path d="M19.6 4.4v4.4h-4.4"/>'
+};
+function icon(name,size,sw){
+  return '<svg class="ico" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+
+    (sw||1.7)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[name]+'</svg>';
+}
+
+/* ============================ 状态栏 ============================ */
+function statusbar(){
+  var s='<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor" aria-hidden="true"><rect x="0" y="7.6" width="3" height="4.4" rx="1"/><rect x="5" y="5.2" width="3" height="6.8" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>';
+  var w='<svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1.4 4.4a9.6 9.6 0 0 1 13.2 0M3.8 6.9a6.2 6.2 0 0 1 8.4 0M6.2 9.4a2.9 2.9 0 0 1 3.6 0"/></svg>';
+  var b='<svg width="25" height="12" viewBox="0 0 25 12" fill="none" aria-hidden="true"><rect x=".6" y=".6" width="20.8" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.4" y="2.4" width="15.4" height="7.2" rx="2" fill="currentColor"/><path d="M23.1 4.2v3.6c1.1-.3 1.6-1 1.6-1.8s-.5-1.5-1.6-1.8z" fill="currentColor" fill-opacity=".45"/></svg>';
+  return '<div class="statusbar"><span>9:41</span><span style="display:flex;align-items:center;gap:5px;opacity:.95">'+s+w+b+'</span></div>';
+}
+
+/* ============================ 数据 ============================ */
+var DATA = (function(){
+  var groups=[
+    {d:'12月13日',w:'周六',items:[{c:'餐饮',i:'bowl',n:'午餐 · 牛肉面',a:2800,t:'e'},{c:'交通',i:'bus',n:'地铁 · 通勤',a:600,t:'e'}]},
+    {d:'12月12日',w:'周五',items:[{c:'购物',i:'bag',n:'超市采购',a:18640,t:'e'},{c:'居住',i:'house',n:'水电燃气',a:32000,t:'e'}]},
+    {d:'12月11日',w:'周四',items:[{c:'收入',i:'wallet',n:'十二月工资',a:1200000,t:'i'},{c:'娱乐',i:'film',n:'电影 · 两张',a:9800,t:'e'}]},
+    {d:'12月10日',w:'周三',items:[{c:'餐饮',i:'bowl',n:'手冲咖啡',a:3200,t:'e'}]},
+    {d:'12月09日',w:'周二',items:[{c:'医疗',i:'cross',n:'药店 · 常备药',a:5650,t:'e'}]},
+    {d:'12月08日',w:'周一',items:[{c:'购物',i:'bag',n:'冬季外套',a:53400,t:'e'}]},
+    {d:'12月07日',w:'周日',items:[{c:'居住',i:'house',n:'十二月房租',a:154000,t:'e'}]}
+  ];
+  var income=0,expense=0,byCat={},cats=[];
+  groups.forEach(function(g){
+    g.exp=0;g.inc=0;
+    g.items.forEach(function(it){
+      if(it.t==='i'){income+=it.a;g.inc+=it.a;}
+      else{expense+=it.a;g.exp+=it.a;byCat[it.c]=(byCat[it.c]||0)+it.a;}
+    });
+  });
+  Object.keys(byCat).forEach(function(n){cats.push({name:n,amount:byCat[n]});});
+  cats.sort(function(a,b){return b.amount-a.amount;});
+  return {groups:groups,income:income,expense:expense,balance:income-expense,cats:cats,
+    count:groups.reduce(function(n,g){return n+g.items.length;},0)};
+})();
+function fmt(v){return (v/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function pct(a,b){return b===0?'0':String(Math.round(a/b*1000)/10);}
+
+/* ============================ 公共块 ============================ */
+function headerPills(){
+  return '<div class="s-header"><div class="brand-pill glass"><span class="m">C</span><b>CAELUM</b></div>'+
+    '<div class="month-pill glass"><button aria-label="上个月">‹</button><b>2026年12月</b><button aria-label="下个月">›</button></div></div>';
+}
+function tabbar(active){
+  var items=[{k:'book',l:'账本'},{k:'chart',l:'统计'},{k:'plus'},{k:'gear',l:'设置'}];
+  return '<div class="tabwrap"><div class="fade"></div><div class="tabbar">'+items.map(function(it){
+    if(it.k==='plus') return '<a class="fab" href="#" aria-label="记一笔">'+icon('plus',24,2.2)+'</a>';
+    return '<a class="'+(it.k===active?'on':'')+'" href="#">'+icon(it.k,23,1.7)+'<span>'+it.l+'</span></a>';
+  }).join('')+'</div></div>';
+}
+function hero(){
+  return '<div class="hero"><div class="cap">本月支出</div>'+
+    '<div class="amt num"><i>¥</i>'+fmt(DATA.expense)+'</div>'+
+    '<div class="chips">'+
+      '<div class="chip"><span>收入</span><b class="up num">¥'+fmt(DATA.income)+'</b></div>'+
+      '<div class="chip"><span>结余</span><b class="num">¥'+fmt(DATA.balance)+'</b></div>'+
+    '</div></div>';
+}
+function heroZero(){
+  return '<div class="hero"><div class="cap">本月支出</div>'+
+    '<div class="amt num"><i>¥</i>0.00</div>'+
+    '<div class="chips"><div class="chip"><span>收入</span><b class="up num">¥0.00</b></div>'+
+    '<div class="chip"><span>结余</span><b class="num">¥0.00</b></div></div></div>';
+}
+function secHead(title,meta){
+  return '<div class="s-sec"><h2>'+title+'</h2><span>'+meta+'</span></div>';
+}
+function dayGroups(limit){
+  var out='';
+  DATA.groups.slice(0,limit||DATA.groups.length).forEach(function(g){
+    out+='<div class="daycap"><b>'+g.d+' · '+g.w+'</b><span class="sum">'+(g.exp?'−¥'+fmt(g.exp):'+¥'+fmt(g.inc))+'</span></div>';
+    out+='<div class="card">'+g.items.map(function(it){
+      return '<div class="row-item"><div class="row-ico">'+icon(it.i,18,1.8)+'</div>'+
+        '<div class="row-main"><b>'+it.c+'</b><small>'+it.n+'</small></div>'+
+        '<div class="row-amt num'+(it.t==='i'?' up':'')+'">'+(it.t==='i'?'+':'−')+'¥'+fmt(it.a)+'</div></div>';
+    }).join('')+'</div>';
+  });
+  return out;
+}
+</script>
+<style>
+/* 补充：状态与 Sheet 追加规则 */
+.s-scroll.with-banner{padding-top:157px}
+.phone .sheet.auto{top:auto;height:auto;max-height:82%}
+.confirm-head{padding:6px 20px 0}
+.confirm-eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--cl-text-4);margin:0}
+.confirm-title{margin:5px 0 7px;font-size:20px;font-weight:700;letter-spacing:-.4px}
+.confirm-copy{margin:0;font-size:13px;line-height:1.6;color:var(--cl-text-3)}
+.counts{margin:16px 0 14px;padding:12px 13px;border-radius:14px;background:var(--cl-fill-1);display:grid;gap:8px}
+.counts div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12.5px;color:var(--cl-text-3)}
+.counts b{font-size:13.5px;font-weight:600;color:var(--cl-text-1);font-variant-numeric:tabular-nums}
+.warnbox{margin:0 0 12px;padding:10px 11px;border-radius:12px;background:var(--cl-danger-soft);color:var(--cl-danger);
+  font-size:12px;line-height:1.55;display:flex;gap:8px;align-items:flex-start}
+.checkrow{display:flex;align-items:flex-start;gap:9px;margin:0 0 14px;font-size:12.5px;line-height:1.5;color:var(--cl-text-2)}
+.checkbox{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--cl-line-strong);flex:none;margin-top:1px;
+  display:grid;place-items:center;background:var(--cl-surface)}
+.checkbox.on{background:var(--cl-accent-fill);border-color:var(--cl-accent-fill);color:var(--cl-on-accent)}
+.acts{display:flex;gap:10px;margin:0 0 14px}
+.btn-cancel{flex:1;height:48px;border-radius:15px;background:var(--cl-fill-1);color:var(--cl-text-1);border:0;
+  font:inherit;font-size:15px;font-weight:600;display:grid;place-items:center}
+.btn-danger{flex:1;height:48px;border-radius:15px;background:var(--cl-danger);color:#fff;border:0;
+  font:inherit;font-size:15px;font-weight:600;display:grid;place-items:center}
+.btn-danger.disabled,.btn-cancel.disabled{opacity:.42}
+.btn-primary-solid{flex:1;height:48px;border-radius:15px;background:var(--cl-accent-fill);color:var(--cl-on-accent);
+  border:0;font:inherit;font-size:15px;font-weight:600;display:grid;place-items:center}
+.fill-gap{flex:1}
+</style>
+
+<script>
+/* ============================ 页面骨架 ============================ */
+function phone(inner, cls){
+  return '<div class="phone'+(cls?' '+cls:'')+'">'+inner+'<div class="home-ind"></div></div>';
+}
+function skelHero(){
+  return '<div class="skel" style="margin:0 var(--gutter);height:148px;border-radius:26px"></div>';
+}
+function skelCards(n){
+  var out='';
+  for(var i=0;i<n;i++){
+    out+='<div class="skel-card"><div class="skel skel-dot"></div><div class="skel-lines">'+
+      '<div class="skel skel-l1"></div><div class="skel skel-l2"></div></div><div class="skel skel-amt"></div></div>';
+  }
+  return out;
+}
+function emptyLedger(){
+  return '<div class="empty"><div class="mark">'+icon('book',30,1.5)+'</div>'+
+    '<b>还没有账单</b><p>记下第一笔收支，这个月才有开始。</p>'+
+    '<div class="cta">'+icon('plus',17,2.4)+' 记一笔</div></div>';
+}
+function emptyStats(){
+  return '<div class="empty" style="padding-top:26px"><div class="mark">'+icon('chart',30,1.5)+'</div>'+
+    '<b>本月还没有支出</b><p>有支出后，这里会按分类排出占比。</p></div>';
+}
+function errorLedger(){
+  return '<div class="errorbox"><div class="t"><span class="badge">'+icon('warn',15,2)+'</span>账本打不开</div>'+
+    '<p>本机数据库没有成功初始化。你的账单没有丢失，先不要清理浏览器数据。</p>'+
+    '<div class="acts" style="margin:0"><button class="btn-soft">重试</button><button class="btn-ghost">刷新页面</button></div></div>';
+}
+function offlineBanner(){
+  return '<div class="banner offline" style="top:96px"><span class="dot"></span><span><b>离线模式</b> · 数据仍完整保存在本机</span></div>';
+}
+function updateBanner(){
+  return '<div class="banner update" style="top:auto;bottom:120px;background:var(--cl-surface);border-color:var(--cl-line-strong)"><span style="color:var(--cl-accent)">'+icon('refresh',15,2)+'</span>'+
+    '<span>新版本已就绪</span><span class="act">更新</span></div>';
+}
+function toast(text){
+  return '<div class="toast">'+icon('check',14,2.6)+'<span>'+text+'</span></div>';
+}
+
+/* ============================ 账本 ============================ */
+function ledgerInner(o){
+  o=o||{};
+  var h=statusbar()+headerPills();
+  if(o.banner) h+=offlineBanner();
+  h+='<div class="s-scroll'+(o.banner?' with-banner':'')+'"><h1 class="s-title">账本</h1>';
+  if(o.loading){ h+=skelHero()+secHead('收支明细','载入中')+skelCards(3); }
+  else if(o.empty){ h+=heroZero()+emptyLedger(); }
+  else if(o.error){ h+=errorLedger(); }
+  else { h+=hero()+secHead('收支明细',DATA.count+' 笔')+dayGroups(o.groups||3); }
+  h+='</div>'+tabbar('book');
+  if(o.update) h+=updateBanner();
+  return h;
+}
+function pageLedger(o){ return phone(ledgerInner(o)); }
+
+/* ============================ 记账 Sheet ============================ */
+function catsGrid(active){
+  var cats=[
+    {n:'餐饮',i:'bowl'},{n:'交通',i:'bus'},{n:'购物',i:'bag'},{n:'居住',i:'house'},
+    {n:'娱乐',i:'film'},{n:'医疗',i:'cross'},{n:'日用',i:'basket'},{n:'其他',i:'dots'}
+  ];
+  return '<div class="cats">'+cats.map(function(c,i){
+    var on=(active===undefined?0:active)===i;
+    return '<div class="ctile'+(on?' on':'')+'"><span class="ci">'+icon(c.i,18,1.8)+'</span><small>'+c.n+'</small></div>';
+  }).join('')+'</div>';
+}
+function keypad(){
+  var keys=['1','2','3','4','5','6','7','8','9','.','0','del'];
+  return '<div class="keypad">'+keys.map(function(k){
+    if(k==='del') return '<b class="fn">⌫</b>';
+    return '<b'+(k==='.'?' class="fn"':'')+'>'+k+'</b>';
+  }).join('')+'</div>';
+}
+function recordSheet(state){
+  var isSaving=state==='saving';
+  var invalid=state==='validation';
+  var missing=state==='missing';
+  var isEdit=state==='edit';
+  var amount= invalid? '0.00':'128.00';
+  var right= isEdit
+    ? '<button style="color:var(--cl-danger)">删除</button>'
+    : '<span style="width:44px"></span>';
+  var s='<div class="sheet"><div class="grab"></div>'+
+    '<div class="sheet-head"><button>取消</button><span>'+((missing||isEdit)?'编辑账单':'记一笔')+'</span>'+right+'</div>';
+  if(missing){
+    s+='<div style="padding:8px 20px 0"><div class="errorbox" style="margin:0;box-shadow:none;border-color:var(--cl-line)">'+
+      '<div class="t"><span class="badge">'+icon('warn',15,2)+'</span>账单不存在</div>'+
+      '<p>这笔账单可能已被删除，或链接来自其他设备。</p>'+
+      '<div class="acts" style="margin:0"><button class="btn-soft" style="flex:1">返回账本</button></div></div></div>'+
+      '<div class="dock"><div class="primary">返回账本</div><div class="safe-bottom"></div></div></div>';
+    return s;
+  }
+  s+='<div class="seg2"><b class="on">支出</b><b>收入</b></div>'+
+    '<div class="amount"><div class="cap">金额（元）</div><div class="big num"><i>¥</i>'+amount+'</div></div>';
+  if(invalid) s+='<div class="error-inline">金额必须大于 0，请输入有效数字。</div>';
+  s+=catsGrid(0);
+  s+='<div class="metas"><div class="cell2">'+icon('calendar',15,1.9)+'<span>2026年12月13日</span></div>'+
+    '<div class="cell2">'+icon('note',15,1.9)+'<span>午餐 · 牛肉面</span></div></div>';
+  s+='<div class="dock">'+keypad()+
+    '<div class="primary'+(isSaving?' loading':'')+(invalid?' disabled':'')+'">'+
+      (isSaving?'<span style="display:flex;align-items:center;gap:9px"><span class="spinner"></span>保存中…</span>':(isEdit?'保存修改':'保存账单'))+'</div>'+
+    '<div class="safe-bottom"></div></div></div>';
+  return s;
+}
+function pageRecord(state){
+  var behind='<div class="behind">'+ledgerInner({groups:2})+'</div>';
+  return '<div class="phone">'+behind+'<div class="scrim"></div>'+recordSheet(state)+'</div>';
+}
+
+/* ============================ 统计 ============================ */
+function donut(empty){
+  var r=41,circ=2*Math.PI*r,acc=0,total=DATA.expense||1;
+  var svg='<svg width="104" height="104" viewBox="0 0 104 104" style="transform:rotate(-90deg)">'+
+    '<circle cx="52" cy="52" r="'+r+'" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="12"/>';
+  if(!empty) DATA.cats.forEach(function(c,i){
+    var len=c.amount/total*circ;
+    if(len<1) return;
+    svg+='<circle cx="52" cy="52" r="'+r+'" fill="none" stroke="currentColor" stroke-width="12" style="opacity:'+
+      Math.max(.22,.95-i*.13).toFixed(2)+'" stroke-dasharray="'+len.toFixed(2)+' '+(circ-len).toFixed(2)+
+      '" stroke-dashoffset="'+(-acc).toFixed(2)+'"/>';
+    acc+=len;
+  });
+  svg+='</svg>';
+  return '<div class="donut">'+svg+'<div style="position:absolute;inset:0;display:grid;place-items:center">'+
+    '<span style="font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:rgba(247,248,244,.66)">12月</span></div></div>';
+}
+function statHero(empty){
+  if(empty){
+    return '<div class="stat-hero"><div class="left"><div class="cap">本月支出</div>'+
+      '<div class="amt num">¥0.00</div><div class="sub">还没有支出记录</div></div>'+donut(true)+'</div>';
+  }
+  var legend=DATA.cats.slice(0,3).map(function(c,i){
+    return '<span><i style="opacity:'+(0.95-i*.13).toFixed(2)+'"></i>'+c.name+'</span>';
+  }).join('');
+  return '<div class="stat-hero"><div class="left"><div class="cap">本月支出</div>'+
+    '<div class="amt num">¥'+fmt(DATA.expense)+'</div>'+
+    '<div class="sub">共 '+DATA.count+' 笔 · 收入 ¥'+fmt(DATA.income)+'</div>'+
+    '<div class="legend">'+legend+'</div></div>'+donut()+'</div>';
+}
+function statsInner(o){
+  o=o||{};
+  var max=DATA.cats.length?DATA.cats[0].amount:1;
+  var h=statusbar()+headerPills()+'<div class="s-scroll"><h1 class="s-title">统计</h1>';
+  h+=o.empty?statHero(true):statHero(false);
+  h+='<div style="height:22px"></div>';
+  if(o.empty){ h+=emptyStats(); }
+  else{
+    h+=secHead('支出分类',DATA.cats.length+' 类')+
+      '<div class="rank">'+DATA.cats.map(function(c){
+        return '<div class="rank-row"><div class="rank-top"><b>'+c.name+'</b>'+
+          '<span class="n">¥'+fmt(c.amount)+'<s>'+pct(c.amount,DATA.expense)+'%</s></span></div>'+
+          '<div class="bar"><i style="width:'+Math.max(3,c.amount/max*100)+'%"></i></div></div>';
+      }).join('')+'</div>';
+  }
+  h+='</div>'+tabbar('chart');
+  return h;
+}
+function pageStats(o){ return phone(statsInner(o)); }
+
+/* ============================ 设置 ============================ */
+function srow(ic,t,s,chev){
+  return '<div class="srow"><span class="si">'+icon(ic,18,1.8)+'</span><div class="st"><b>'+t+'</b><small>'+s+'</small></div>'+
+    (chev===false?'':'<span class="chev">'+icon('chev',15,2)+'</span>')+'</div>';
+}
+function settingsInner(o){
+  o=o||{};
+  var h=statusbar()+headerPills()+'<div class="s-scroll"><h1 class="s-title">设置</h1><div style="height:4px"></div>';
+  h+='<div class="setcard"><div class="setcap">数据管理</div>'+
+    srow('up','备份账本','导出完整 JSON 数据')+
+    srow('down','恢复账本','从 JSON 备份文件恢复')+
+    srow('table','导出 CSV','用 Excel 或 Numbers 打开')+'</div>';
+  h+='<div class="setcard"><div class="setcap">显示</div>'+
+    '<div class="srow"><span class="si">'+icon('shield',18,1.8)+'</span>'+
+    '<div class="st"><b>降低透明度</b><small>关闭玻璃与半透明，改用实色</small></div>'+
+    '<span class="switch'+(o.solid?' on':'')+'"><i></i></span></div>'+
+    '</div>';
+  h+='<div class="setcard"><div class="setcap">关于</div>'+
+    srow('info','Caelum Ledger','云岫账本 · v0.1.0',false)+
+    srow('shield','隐私说明','账单只保存在当前设备',false)+'</div>';
+  h+='<p class="foot-note">你的数据属于你。建议每月导出一次备份，避免浏览器数据被清理。本应用不连接任何服务器。</p>';
+  h+='</div>'+tabbar('gear');
+  if(o.toast) h+=toast(o.toast);
+  return h;
+}
+function confirmSheet(state){
+  var eyebrow='RESTORE BACKUP', title='恢复账本？';
+  var copy='恢复会覆盖当前账本，不做合并；分类与设置会一起被替换。';
+  var counts='<div class="counts"><div><span>备份账单</span><b>15 笔</b></div>'+
+    '<div><span>备份分类</span><b>13 个</b></div><div><span>当前账单</span><b>23 笔</b></div></div>';
+  var extra='', actions='';
+  if(state==='restoring'){
+    extra='<div class="progress"><i></i></div>'+
+      '<p style="margin:8px 0 14px;font-size:12px;color:var(--cl-text-4)">正在写入数据库，请勿关闭页面。</p>';
+    actions='<button class="btn-cancel disabled">取消</button><button class="btn-primary-solid disabled">恢复中…</button>';
+  }else if(state==='error'){
+    extra='<div class="warnbox" style="margin-bottom:12px">'+icon('warn',15,2)+
+      '<span>恢复失败：数据库写入未完成，<b>原账本已保留</b>。请检查文件后重试。</span></div>';
+    actions='<button class="btn-cancel">取消</button><button class="btn-danger">重试</button>';
+  }else if(state==='empty-backup'){
+    extra='<div class="warnbox">'+icon('warn',15,2)+
+      '<span>此备份不包含任何账单。恢复后将<b>清空当前账本</b>，且无法撤销。</span></div>'+
+      '<div class="checkrow"><span class="checkbox"></span><span>我确认要清空当前账本</span></div>';
+    actions='<button class="btn-cancel">取消</button><button class="btn-danger disabled">确认恢复</button>';
+  }else{
+    actions='<button class="btn-cancel">取消</button><button class="btn-danger">确认恢复</button>';
+  }
+  return '<div class="sheet auto"><div class="grab"></div>'+
+    '<div class="confirm-head"><p class="confirm-eyebrow">'+eyebrow+'</p>'+
+    '<h2 class="confirm-title">'+title+'</h2><p class="confirm-copy">'+copy+'</p></div>'+
+    '<div style="padding:0 20px">'+counts+extra+'<div class="acts">'+actions+'</div></div>'+
+    '<div class="safe-bottom"></div></div>';
+}
+function pageSettings(state){
+  if(!state||state==='normal') return phone(settingsInner({}));
+  if(state==='toast') return phone(settingsInner({toast:'备份文件已生成'}));
+  if(state==='solid') return phone(settingsInner({solid:true}), 'solid');
+  return phone('<div class="behind">'+settingsInner({})+'</div><div class="scrim"></div>'+confirmSheet(state));
+}
+
+/* ============================ 设计板 ============================ */
+function cell(cap, inner, w){
+  var h=w===430?932:w===375?812:844;
+  var g=w===375?16:w===430?22:20;
+  return '<div class="cell" style="--pw:'+w+'px;--ph:'+h+'px;--gutter:'+g+'px;--sheet-top:'+(w===375?96:99)+'px">'+
+    '<div class="frame">'+inner+'</div><div class="cell-cap">'+cap+'</div></div>';
+}
+function section(id,title,desc,note,theme,cells){
+  return '<section class="sec" id="s'+id+'" data-theme="'+theme+'">'+
+    '<div class="sec-head"><div class="sec-idx">'+id+'</div><div><h2 class="sec-title">'+title+'</h2>'+
+    '<p class="sec-desc">'+desc+'</p></div>'+(note?'<div class="sec-note">'+note+'</div>':'')+'</div>'+
+    '<div class="row">'+cells.join('')+'</div></section>';
+}
+function overview(){
+  var sw=[['--cl-bg','#F6F6F3','页面底'],['--cl-surface','#FFFFFF','卡片'],['--cl-material-green','rgba(62,84,65,.90)','主卡'],
+    ['--cl-accent','#526B54','品牌绿'],['--cl-text-1','#1C1F1A','主文字'],['--cl-text-4','#6E7367','辅助'],
+    ['--cl-line','#E6E5DC','分隔线'],['--cl-danger','#A45C4F','破坏性']];
+  var chips=sw.map(function(s){
+    return '<div style="display:flex;align-items:center;gap:8px"><span style="width:29px;height:29px;border-radius:9px;border:1px solid var(--cl-board-line);background:'+s[1]+'"></span>'+
+      '<div><div style="font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cl-board-ink)">'+s[0].replace('--cl-','')+'</div>'+
+      '<div style="font-size:10.5px;color:var(--cl-board-muted)">'+s[2]+'</div></div></div>';
+  }).join('');
+  return '<section class="sec" id="s01" data-theme="light">'+
+    '<div class="sec-head"><div class="sec-idx">01</div><div><h2 class="sec-title">方向 B · 悬浮材质 — 定稿基线</h2>'+
+    '<p class="sec-desc">克制版 Liquid Glass：材质只给「悬浮导航」与「深绿主卡」两类元素；正文永远坐在不透明表面上。'+
+    '记账是底部 Sheet，保存只有底部大按钮；统计只有分类排行；首页按日分组并显示当天支出合计。</p></div></div>'+
+    '<div class="anno" style="margin-bottom:22px">'+
+      '<div class="anno-card"><h4>模糊面积 9.5%</h4><p>390×844 下仅悬浮导航（7.0%）+ 两个胶囊（2.4%）使用 backdrop-filter，远低于 25% 上限；<b>正文背后零模糊</b>。</p></div>'+
+      '<div class="anno-card"><h4>正文 17px · 触控 44pt</h4><p>基准字号 17px（现状 9–13px），金额全部等宽数字；所有可点击元素命中区 ≥44×44pt。</p></div>'+
+      '<div class="anno-card"><h4>三档宽度</h4><p>390×844 主设计、430×932 大屏、375×812 紧凑档；边距 16/20/22 随宽度提升。</p></div>'+
+      '<div class="anno-card"><h4>双主题</h4><p>深色不是反色：靠表面明度 #151714 → #1E211D → #262A24 建立层次，品牌绿提亮为 #A9C0A1 作文字色。</p></div>'+
+    '</div>'+
+    '<div class="anno" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">'+chips+'</div>'+
+    '<div style="margin-top:20px"><table class="spec"><thead><tr><th>材质</th><th>元素</th><th>backdrop-filter</th><th>面积（390×844）</th></tr></thead><tbody>'+
+      '<tr><td><b>悬浮玻璃</b></td><td>底部胶囊导航</td><td>blur(26) saturate(180%)</td><td>362×64 → <b>7.0%</b></td></tr>'+
+      '<tr><td><b>悬浮玻璃</b></td><td>品牌胶囊 + 月份胶囊</td><td>blur(26) saturate(180%)</td><td>≈2.4%</td></tr>'+
+      '<tr><td><b>深绿主卡</b></td><td>本月支出 / 统计主卡</td><td><b>无</b>（半透明实色）</td><td>16.3%（不计入模糊）</td></tr>'+
+      '<tr><td><b>不透明</b></td><td>账单卡片、列表、表单</td><td>无</td><td>—</td></tr>'+
+      '<tr><td><b>遮罩</b></td><td>Sheet 背后的压暗层</td><td><b>无</b>（只压暗）</td><td>—</td></tr>'+
+    '</tbody></table></div></section>';
+}
+
+var SECTIONS=[];
+SECTIONS.push(overview());
+SECTIONS.push(section('02','四页 · 浅色 · 390 × 844','iPhone 12 / 13 / 14 基准尺寸。账本按日分组并显示当天支出合计；记账为底部 Sheet + 底部大保存按钮；统计只保留分类排行；设置沿用卡片分组。','--', 'light',[
+  cell('<b>账本</b> · 首页', pageLedger(), 390),
+  cell('<b>记账</b> · Sheet', pageRecord('normal'), 390),
+  cell('<b>统计</b> · 分类排行', pageStats(), 390),
+  cell('<b>设置</b> · 数据管理', pageSettings('normal'), 390)
+]));
+SECTIONS.push(section('03','四页 · 深色 · 390 × 844','深色主题逐页验收：材质透明度、深绿主卡上的奶油色数字、卡片与背景的明度差、分隔线可见性。','对比度：主文字 15.4:1 / 辅助 7.1:1 / 绿字 9.2:1','dark',[
+  cell('账本', pageLedger(), 390),
+  cell('记账', pageRecord('normal'), 390),
+  cell('统计', pageStats(), 390),
+  cell('设置', pageSettings('normal'), 390)
+]));
+SECTIONS.push(section('04','状态矩阵 A · 账本与记账','所有状态都必须有主行动与明确下一步；禁止用 alert / confirm 原生弹窗。','浅色 · 390','light',[
+  cell('账本 · 空状态', pageLedger({empty:true}), 390),
+  cell('账本 · 加载中（骨架）', pageLedger({loading:true}), 390),
+  cell('账本 · 错误（数据库）', pageLedger({error:true}), 390),
+  cell('账本 · 离线提示', pageLedger({banner:true}), 390),
+  cell('记账 · 校验错误（保存禁用）', pageRecord('validation'), 390),
+  cell('记账 · 保存中', pageRecord('saving'), 390),
+  cell('记账 · 编辑态（右上删除 + 二次确认）', pageRecord('edit'), 390),
+  cell('记账 · 账单不存在', pageRecord('missing'), 390)
+]));
+SECTIONS.push(section('05','状态矩阵 B · 统计与设置','恢复是破坏性操作：必须二次确认、显示数量对比、失败保留原账本、空备份需勾选确认。','浅色 · 390','light',[
+  cell('统计 · 空状态', pageStats({empty:true}), 390),
+  cell('设置 · 备份成功 Toast', pageSettings('toast'), 390),
+  cell('设置 · 恢复确认', pageSettings('confirm'), 390),
+  cell('设置 · 恢复中', pageSettings('restoring'), 390),
+  cell('设置 · 恢复失败（已回滚）', pageSettings('error'), 390),
+  cell('设置 · 空备份警告', pageSettings('empty-backup'), 390),
+  cell('设置 · 降低透明度开启（实色降级）', pageSettings('solid'), 390),
+  cell('账本 · 新版本就绪', pageLedger({update:true}), 390)
+]));
+SECTIONS.push(section('06','大屏 · 430 × 932','iPhone Pro Max / 16 Plus：边距升到 22pt，行高 64pt，主卡数字不变但呼吸更大；不允许出现「拉伸」的卡片。','浅色 · 430','light',[
+  cell('账本', pageLedger(), 430),
+  cell('记账', pageRecord('normal'), 430),
+  cell('统计', pageStats(), 430),
+  cell('设置', pageSettings('normal'), 430)
+]));
+SECTIONS.push(section('07','紧凑档 · 375 × 812','iPhone 12 mini / SE 宽度：边距 16pt，正文仍 17px，不允许出现横向滚动或需要滚动的记账表单。','浅色 · 375','light',[
+  cell('账本', pageLedger(), 375),
+  cell('记账', pageRecord('normal'), 375),
+  cell('设置', pageSettings('normal'), 375)
+]));
+
+document.getElementById('board').innerHTML = SECTIONS.join('');
+
+var params=new URLSearchParams(location.search);
+var only=(params.get('s')||'').split(',').filter(Boolean);
+if(only.length){
+  Array.prototype.forEach.call(document.querySelectorAll('.sec'),function(el){
+    if(only.indexOf(el.id.replace('s',''))===-1) el.style.display='none';
+  });
+}
+if(params.get('chrome')==='0'){
+  document.querySelector('.b-head').style.display='none';
+  document.querySelector('.b-board').style.padding='16px 20px 24px';
+}
+</script>
+</body>
+</html>
