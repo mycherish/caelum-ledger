@@ -1,0 +1,116 @@
+/* ============================================================================
+   layout.css — 应用壳与页面骨架（Phase 1.4.2）
+   ----------------------------------------------------------------------------
+   壳结构：.cl-app（100dvh，无文档滚动）→ .cl-scroll（唯一纵向滚动容器）
+          → .cl-page（左右边距 + 上下内容预留）。
+   悬浮顶栏 / 悬浮 TabBar 固定定位在壳之上（见各自组件）。
+   所有尺寸只引用 tokens，不写死像素、不写死颜色。
+   ============================================================================ */
+
+/* 旧 base.css 里有 body{min-height:100vh}，会让 iOS 地址栏伸缩时出现整页弹性滚动；
+   壳自己管高度，body 不再参与高度计算（这条优先级高于旧规则，无需 !important）。 */
+html body { min-height: 0; }
+
+.cl-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh; /* 老 WebView 兜底，紧跟一行 dvh 覆盖 */
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--cl-bg);
+  color: var(--cl-text-1);
+}
+
+/* 唯一滚动容器：只在这里滚，页面内部不再各自 overflow-y */
+.cl-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+.cl-page {
+  width: 100%;
+  max-width: var(--cl-page-max);
+  margin-inline: auto;
+  /* 上下预留按公式算，而不是固定值：上沿与悬浮顶栏共用 --cl-topbar-inset，
+     避免安全区在「顶栏定位」和「内容 padding」两处被重复叠加（1.4.3a 真机优化）。
+     刘海机型 / 灵动岛机型得到「安全区 + 44 + 12」，桌面（safe-area 为 0）得到 4 + 44 + 12。 */
+  padding-block: calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap))
+    calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
+  padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left)) max(var(--cl-page-gutter), var(--cl-safe-right));
+}
+
+/* 记账页（/record）在 1.4.4 改成 BottomSheet 之前仍按全屏页呈现：
+   壳只保留安全区，导航与顶栏让位给页面自己的三段式布局。 */
+.cl-app--bare {
+  padding-top: var(--cl-safe-top);
+}
+
+.cl-app--bare .cl-scroll {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.cl-page--bare {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 0;
+  padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left)) max(var(--cl-page-gutter), var(--cl-safe-right));
+}
+
+/* 底部渐隐：让内容「滚进」TabBar 而不是被硬切，渐变不是模糊、不占模糊预算 */
+.cl-tabbar-fade {
+  position: fixed;
+  z-index: calc(var(--cl-z-tabbar) - 1);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin-inline: auto;
+  max-width: var(--cl-page-max);
+  height: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
+  background: linear-gradient(to top, var(--cl-bg) 78%, transparent);
+  pointer-events: none;
+}
+
+/* 全局瞬时反馈挂载区（Toast / 更新提示），单个容器统一管层级与避让 */
+.cl-overlay-host {
+  position: fixed;
+  z-index: var(--cl-z-toast);
+  left: 0;
+  right: 0;
+  bottom: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-2));
+  display: flex;
+  justify-content: center;
+  padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left)) max(var(--cl-page-gutter), var(--cl-safe-right));
+  pointer-events: none;
+}
+
+.cl-app--bare .cl-overlay-host {
+  top: calc(var(--cl-safe-top) + var(--cl-space-3));
+  bottom: auto;
+}
+
+/* Sheet 打开期间锁住背景滚动（BottomSheet 负责加/移除类名） */
+html.cl-sheet-open,
+html.cl-sheet-open body { overflow: hidden; }
+html.cl-sheet-open .cl-scroll { overflow: hidden; }
+
+.cl-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

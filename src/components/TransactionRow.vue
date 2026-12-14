@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { formatFen } from '../domain/money'
+import { signedFen } from '../views/ledger-summary'
+import type { TransactionType } from '../domain/types'
+
+/**
+ * 账单行：分类标识 + 分类名 + 备注 + 金额。
+ * 整行是唯一的编辑入口（点击打开记账 Sheet）；删除在 1.4.4 已迁移到编辑态头部，
+ * 列表行不再提供删除按钮（避免误触与重复入口）。
+ */
+const props = defineProps<{
+  id: string
+  /** 分类名 */
+  name: string
+  /** 分类图标字符（现有数据是单个汉字） */
+  icon: string
+  note: string
+  /** 金额（分，正整数） */
+  amount: number
+  type: TransactionType
+}>()
+
+const emit = defineEmits<{
+  edit: [id: string]
+}>()
+
+const hasNote = computed(() => props.note.trim().length > 0)
+const noteLabel = computed(() => (hasNote.value ? props.note.trim() : '无备注'))
+const typeLabel = computed(() => (props.type === 'income' ? '收入' : '支出'))
+const amountText = computed(() => signedFen(props.amount, props.type))
+const rowAria = computed(() => `编辑：${props.name}，${noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
+</script>
+
+<template>
+  <div class="cl-row-item" role="listitem">
+    <button class="cl-row-main" type="button" :aria-label="rowAria" @click="emit('edit', id)">
+      <span class="cl-row-icon" aria-hidden="true">{{ icon }}</span>
+      <span class="cl-row-text" aria-hidden="true">
+        <b class="cl-row-title">{{ name }}</b>
+        <small v-if="hasNote" class="cl-row-note" :title="note">{{ note }}</small>
+      </span>
+      <span class="cl-row-amount cl-money" :class="`cl-row-amount--${type}`" aria-hidden="true">
+        {{ amountText }}
+      </span>
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.cl-row-item {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+/* 行分隔线：0.5px、左缩 64（16 内边距 + 36 图标 + 12 间距），最后一行不画 */
+.cl-row-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--cl-space-4) + var(--cl-row-icon) + var(--cl-space-3));
+  height: var(--cl-hairline);
+  background: var(--cl-line);
+}
+
+.cl-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--cl-space-3);
+  min-width: 0;
+  min-height: var(--cl-row-height);
+  padding: var(--cl-space-2) var(--cl-space-2) var(--cl-space-2) var(--cl-space-4);
+  text-align: left;
+  color: var(--cl-text-1);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.cl-row-main:active {
+  background: var(--cl-fill-1);
+}
+
+.cl-row-main:focus-visible {
+  outline-offset: -2px;
+}
+
+.cl-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--cl-row-icon);
+  height: var(--cl-row-icon);
+  border-radius: var(--cl-radius-row-icon);
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+  font-size: var(--cl-fs-subhead);
+  line-height: 1;
+}
+
+.cl-row-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--cl-space-1);
+  min-width: 0;
+}
+
+.cl-row-title {
+  overflow: hidden;
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
+  letter-spacing: var(--cl-ls-headline);
+  font-weight: var(--cl-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-row-note {
+  overflow: hidden;
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  color: var(--cl-text-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-row-amount {
+  flex: none;
+  font-size: var(--cl-fs-money-m);
+  line-height: var(--cl-lh-money-m);
+  font-weight: var(--cl-weight-semibold);
+  font-variant-numeric: var(--cl-num-variant);
+  font-feature-settings: var(--cl-num-feature);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.cl-row-amount--expense {
+  color: var(--cl-amount-expense);
+}
+
+.cl-row-amount--income {
+  color: var(--cl-amount-income);
+}
+
+</style>

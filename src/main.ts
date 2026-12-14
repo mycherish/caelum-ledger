@@ -13,8 +13,15 @@ const redirect = decodeGitHubPagesRedirect(window.location)
 if (redirect) window.history.replaceState(null, '', redirect)
 
 const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes: [
-  { path: '/', component: LedgerView }, { path: '/record', component: RecordView },
-  { path: '/statistics', component: StatisticsView }, { path: '/settings', component: SettingsView }
+  {
+    path: '/',
+    component: LedgerView,
+    // 记账是浮在账本之上的 Modal：作为子路由渲染，账本页常驻、不丢滚动位置。
+    // URL 仍是 /record（保持深链与 404.html 还原逻辑不变），meta.overlay 供壳判断。
+    children: [{ path: 'record', component: RecordView, meta: { overlay: true } }],
+  },
+  { path: '/statistics', component: StatisticsView },
+  { path: '/settings', component: SettingsView }
 ] })
 initializeDatabase().then(() => createApp(App).use(router).mount('#app')).catch(error => {
   console.error(error)

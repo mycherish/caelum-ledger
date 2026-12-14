@@ -1,0 +1,559 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import BottomSheet from './BottomSheet.vue'
+import NumberPad from './NumberPad.vue'
+import RecordFormFields from './RecordFormFields.vue'
+import { useVisualViewport } from '../composables/useVisualViewport'
+import { localDate } from '../domain/date'
+import { createId } from '../domain/id'
+import { applyAmountKey, formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domain/money'
+import { ledgerRepository } from '../repositories/ledger'
+import { deleteRecord, saveRecord } from '../views/record-save'
+import type { Category, TransactionType } from '../domain/types'
+
+/**
+ * 记账 Modal（Phase 1.4.4a 起由底部 Sheet 改为近全屏 Modal；新增 / 编辑同源）：
+ * - editingId 为空 = 新建；有值 = 编辑（回填并保留原 id / createdAt）；
+ * - 删除确认是**同一个 Modal 内的 mode 切换**，不新建第二个弹层、不弹原生确认框；
+ * - 保存成功：关闭 Modal → 回账本 /（带 saved=1，由账本页显示 1.8s「已保存」）；
+ * - 有未保存修改时，所有关闭路径先出 footer 内 44 高「放弃这笔记录？」inline bar。
+ * - teleport 仅测试/嵌入场景置 false；生产必须走 BottomSheet 默认的 Teleport 到 body。
+ */
+const props = withDefaults(defineProps<{ editingId?: string; teleport?: boolean }>(), { teleport: true })
+const router = useRouter()
+const keyboard = useVisualViewport()
+
+type SheetMode = 'edit' | 'delete-confirm'
+
+const open = ref(true)
+const mode = ref<SheetMode>('edit')
+const loading = ref(true)
+const loadError = ref('')
+const saving = ref(false)
+const deleting = ref(false)
+const formError = ref('')
+const deleteError = ref('')
+const pendingClose = ref(false)
+const pendingNav = ref<{ path: string; query?: Record<string, string> } | null>(null)
+
+const categories = ref<Category[]>([])
+const type = ref<TransactionType>('expense')
+const amount = ref('')
+const categoryId = ref('')
+const date = ref(localDate())
+const note = ref('')
+const createdAt = ref(0)
+
+const deleteButtonRef = ref<HTMLButtonElement | null>(null)
+const cancelDeleteRef = ref<HTMLButtonElement | null>(null)
+
+const isEditing = computed(() => Boolean(props.editingId))
+const busy = computed(() => saving.value || deleting.value)
+const keyboardInset = computed(() => (keyboard.keyboardOpen.value ? keyboard.keyboardHeight.value : 0));
+
+const available = computed(() => categories.value.filter((item) => item.type === type.value && item.isActive))
+const missingCategory = computed<Category | null>(() => {
+  if (!isEditing.value || !categoryId.value) return null
+  if (available.value.some((item) => item.id === categoryId.value)) return null
+  return categories.value.find((item) => item.id === categoryId.value) ?? null
+})
+
+const amountFen = computed(() => parseYuan(amount.value))
+const amountError = computed(() => {
+  if (!amount.value) return ''
+  if (amountFen.value === null) return '金额格式不正确'
+  if (amountFen.value === 0 && !amount.value.endsWith('.')) return '金额必须大于 0'
+  return ''
+})
+const dateError = computed(() => {
+  if (!date.value) return '请选择日期'
+  if (date.value > localDate()) return '不能记录未来日期'
+  return ''
+})
+const canSave = computed(() => {
+  if (loading.value || Boolean(loadError.value) || busy.value) return false
+  return isValidAmountFen(amountFen.value) && Boolean(categoryId.value) && !dateError.value
+})
+const saveLabel = computed(() => {
+  if (saving.value) return '保存中…'
+  return isEditing.value ? '保存修改' : '保存账单'
+})
+const sheetTitle = computed(() => {
+  if (mode.value === 'delete-confirm') return '删除账单'
+  return isEditing.value ? '编辑账单' : '记一笔'
+})
+
+const categoryName = computed(() => {
+  const found = categories.value.find((item) => item.id === categoryId.value)
+  return found?.name ?? missingCategory.value?.name ?? '未分类'
+})
+const deleteSummary = computed(() => ({
+  amount: `¥${formatFen(amountFen.value ?? 0)}`,
+  category: categoryName.value,
+  date: date.value,
+}));
+
+/* ---- 未保存修改判定：与加载完成时的快照逐字段比较 ---- */
+interface DraftSnapshot { type: TransactionType; amount: string; categoryId: string; date: string; note: string }
+const initialDraft = ref<DraftSnapshot | null>(null)
+const currentDraft = computed<DraftSnapshot>(() => ({
+  type: type.value,
+  amount: amount.value,
+  categoryId: categoryId.value,
+  date: date.value,
+  note: note.value,
+}));
+const isDirty = computed(() => {
+  const initial = initialDraft.value
+  if (!initial) return amount.value.trim().length > 0 || note.value.trim().length > 0;
+  return JSON.stringify(initial) !== JSON.stringify(currentDraft.value)
+});
+
+function snapshotDraft() {
+  initialDraft.value = { ...currentDraft.value }
+}
+
+function firstCategoryId(nextType: TransactionType): string {
+  return categories.value.find((item) => item.type === nextType && item.isActive)?.id ?? ''
+}
+
+function friendlyError(message: string, action: '保存' | '删除'): string {
+  if (/quota/i.test(message)) return '存储空间不足，请清理浏览器数据后重试'
+  if (/readonly|read-only/i.test(message)) return '数据库只读，请关闭其它标签页后重试'
+  return message ? `${action}失败：${message}` : `${action}失败，请稍后重试`
+}
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    categories.value = await ledgerRepository.categories()
+    if (isEditing.value) {
+      const row = await ledgerRepository.get(props.editingId as string)
+      if (!row) {
+        loadError.value = '账单不存在或已被删除'
+        return
+      }
+      createdAt.value = row.createdAt
+      type.value = row.type
+      amount.value = formatFenInput(row.amount)
+      categoryId.value = row.categoryId
+      date.value = row.date
+      note.value = row.note;
+    } else {
+      categoryId.value = firstCategoryId(type.value)
+      date.value = localDate()
+    }
+    snapshotDraft()
+  } catch (error) {
+    console.error(error)
+    loadError.value = '账本暂时读不出来，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+function pressKey(key: string) {
+  if (busy.value) return
+  amount.value = applyAmountKey(amount.value, key)
+}
+
+function onTypeChange(next: TransactionType) {
+  if (busy.value || next === type.value) return
+  type.value = next
+  categoryId.value = firstCategoryId(next)
+}
+
+async function save() {
+  if (busy.value || !canSave.value) return
+  await saveRecord(
+    {
+      editingId: props.editingId ?? '',
+      type: type.value,
+      amount: amountFen.value as number,
+      categoryId: categoryId.value,
+      date: date.value,
+      note: note.value,
+      createdAt: createdAt.value,
+    },
+    {
+      createId,
+      save: ledgerRepository.save,
+      navigate: () => {
+        pendingNav.value = { path: '/', query: { saved: '1' } }
+        closeSheet()
+      },
+      setSaving: (value) => { saving.value = value },
+      setError: (message) => { formError.value = friendlyError(message, '保存') },
+    },
+  );
+}
+
+function enterDeleteMode() {
+  if (busy.value || !isEditing.value) return
+  deleteError.value = ''
+  mode.value = 'delete-confirm'
+  void nextTick(() => cancelDeleteRef.value?.focus())
+}
+
+function cancelDeleteMode() {
+  if (deleting.value) return
+  mode.value = 'edit'
+  deleteError.value = ''
+  void nextTick(() => deleteButtonRef.value?.focus())
+}
+
+async function confirmDelete() {
+  if (deleting.value || !props.editingId) return
+  const ok = await deleteRecord(props.editingId, {
+    remove: ledgerRepository.remove,
+    navigate: () => {
+      pendingNav.value = { path: '/' }
+      closeSheet()
+    },
+    setDeleting: (value) => { deleting.value = value },
+    setError: (message) => { deleteError.value = friendlyError(message, '删除') },
+  });
+  if (!ok) return
+}
+
+function closeSheet() {
+  if (!open.value) return
+  pendingClose.value = false
+  open.value = false
+}
+
+/* ---- 关闭请求：删除确认态先回编辑；有草稿先出「放弃」bar ---- */
+function onCloseRequest() {
+  if (busy.value) return
+  if (mode.value === 'delete-confirm') {
+    cancelDeleteMode()
+    return
+  }
+  if (isDirty.value) {
+    pendingClose.value = true
+    return
+  }
+  closeSheet()
+}
+
+function continueEditing() {
+  pendingClose.value = false
+}
+
+function discardDraft() {
+  pendingClose.value = false
+  closeSheet()
+}
+
+function onClosed() {
+  const target = pendingNav.value ?? { path: '/' }
+  pendingNav.value = null;
+  // 已被浏览器返回等外部导航带走时不再 push，避免多压一条历史记录
+  if (!router.currentRoute.value.meta.overlay) return
+  void router.push(target)
+}
+
+/** RecordView 的离场守卫调用：返回 false 表示已拦下（并弹出放弃确认）。 */
+function canLeaveRoute(): boolean {
+  if (busy.value) return false
+  if (!open.value) return true
+  if (mode.value === 'delete-confirm') {
+    cancelDeleteMode()
+    return false
+  }
+  if (!isDirty.value) return true
+  pendingClose.value = true
+  return false
+}
+
+defineExpose({ canLeaveRoute })
+
+watch(
+  () => keyboard.keyboardOpen.value,
+  (isOpen) => {
+    if (!isOpen) return
+    void nextTick(() => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement) active.scrollIntoView?.({ block: 'center' })
+    });
+  },
+);
+
+onMounted(load);
+</script>
+
+<template>
+  <BottomSheet
+    :open="open"
+    :title="sheetTitle"
+    variant="form"
+    :busy="busy"
+    :keyboard-inset="keyboardInset"
+    :teleport="teleport"
+    @close="onCloseRequest"
+    @closed="onClosed"
+  >
+    <template #actions>
+      <button
+        v-if="isEditing && !loadError && mode === 'edit'"
+        ref="deleteButtonRef"
+        class="cl-sheet-delete"
+        type="button"
+        aria-label="删除这笔账单"
+        :disabled="busy"
+        @click="enterDeleteMode"
+      >删除</button>
+    </template>
+
+    <!-- 删除确认态：同一个 Sheet 内切换，不新建第二个 Sheet -->
+    <div v-if="mode === 'delete-confirm'" class="cl-delete-confirm">
+      <span class="cl-delete-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7h16" />
+          <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
+          <path d="M6.5 7l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12" />
+          <path d="M10 11v6M14 11v6" />
+        </svg>
+      </span>
+      <p class="cl-delete-lead">确定删除这笔账单吗？</p>
+      <dl class="cl-delete-summary">
+        <div><dt>金额</dt><dd class="cl-money">{{ deleteSummary.amount }}</dd></div>
+        <div><dt>分类</dt><dd>{{ deleteSummary.category }}</dd></div>
+        <div><dt>日期</dt><dd>{{ deleteSummary.date }}</dd></div>
+      </dl>
+      <p class="cl-delete-warning">删除后无法恢复。</p>
+      <p v-if="deleteError" class="cl-form-error" role="alert">{{ deleteError }}</p>
+    </div>
+
+    <template v-else>
+      <p v-if="formError" class="cl-inline-error cl-form-banner" role="alert">{{ formError }}</p>
+
+      <div v-if="loading" class="cl-sheet-skeleton" aria-busy="true" aria-label="账单载入中">
+        <span class="cl-skeleton cl-skeleton--hero" />
+        <span class="cl-skeleton cl-skeleton--row" />
+        <span class="cl-skeleton cl-skeleton--row" />
+      </div>
+
+      <div v-else-if="loadError" class="cl-sheet-error" role="alert">
+        <p>{{ loadError }}</p>
+      </div>
+
+      <RecordFormFields
+        v-else
+        :type="type"
+        :amount="amount"
+        :amount-error="amountError"
+        :categories="available"
+        :category-id="categoryId"
+        :missing-category="missingCategory"
+        :date="date"
+        :date-error="dateError"
+        :note="note"
+        :disabled="busy"
+        @update:type="onTypeChange"
+        @update:category-id="categoryId = $event"
+        @update:date="date = $event"
+        @update:note="note = $event"
+      />
+    </template>
+
+    <template #footer>
+      <!-- 有未保存修改时的放弃确认条（44 高 inline bar，不是嵌套 Sheet） -->
+      <div v-if="pendingClose" class="cl-discard-bar" role="alert">
+        <span>放弃这笔记录？</span>
+        <button type="button" class="cl-discard-keep" @click="continueEditing">继续编辑</button>
+        <button type="button" class="cl-discard-confirm" @click="discardDraft">放弃</button>
+      </div>
+
+      <template v-else-if="mode === 'delete-confirm'">
+        <div class="cl-confirm-actions">
+          <button ref="cancelDeleteRef" type="button" class="cl-button cl-button--ghost" :disabled="deleting" @click="cancelDeleteMode">取消</button>
+          <button type="button" class="cl-button cl-button--danger" :disabled="deleting" @click="confirmDelete">
+            {{ deleting ? '删除中…' : '确认删除' }}
+          </button>
+        </div>
+      </template>
+
+      <template v-else-if="loadError">
+        <button type="button" class="cl-button cl-button--primary" @click="closeSheet">返回账本</button>
+      </template>
+
+      <template v-else>
+        <NumberPad v-show="!keyboard.keyboardOpen.value" :disabled="busy" @key="pressKey" />
+        <button type="button" class="cl-button cl-button--primary cl-save-button" :disabled="!canSave || busy" @click="save">
+          {{ saveLabel }}
+        </button>
+      </template>
+    </template>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.cl-form-banner {
+  margin-bottom: var(--cl-space-3);
+}
+
+/* 头部右侧删除：44×44 命中区 */
+.cl-sheet-delete {
+  display: inline-flex;
+  align-items: center;
+  /* 文字贴右：与左侧「取消」的文字左沿形成 20px 对称内缩，而不是在 44px 命中区里居中 */
+  justify-content: flex-end;
+  min-width: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  margin-inline-end: calc(var(--cl-space-1) * -1);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-danger);
+  font-size: var(--cl-fs-body);
+  line-height: var(--cl-lh-body);
+  font-weight: var(--cl-weight-medium);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+} 
+
+.cl-sheet-delete:active {
+  background: var(--cl-danger-soft);
+}
+
+.cl-sheet-skeleton {
+  display: grid;
+  gap: var(--cl-space-3);
+}
+
+.cl-sheet-error p {
+  margin: 0;
+  color: var(--cl-text-2);
+  font-size: var(--cl-fs-body);
+  line-height: var(--cl-lh-body);
+}
+
+/* 删除确认态：危险图标 + 居中标题 + inset 摘要列表 */
+.cl-delete-confirm {
+  display: grid;
+  justify-items: center;
+  gap: var(--cl-space-4);
+  padding-block: var(--cl-space-3);
+  text-align: center;
+}
+
+.cl-delete-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-danger-soft);
+  color: var(--cl-danger);
+}
+
+.cl-delete-lead {
+  margin: 0;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-title-3);
+  line-height: var(--cl-lh-title-3);
+  font-weight: var(--cl-weight-semibold);
+}
+
+.cl-delete-summary {
+  inline-size: 100%;
+  margin: 0;
+  padding: 0 var(--cl-space-4);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-fill-1);
+  text-align: start;
+}
+
+.cl-delete-summary div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-3);
+  min-height: 48px;
+}
+
+.cl-delete-summary div + div {
+  border-block-start: var(--cl-hairline) solid var(--cl-line);
+}
+
+.cl-delete-summary dt {
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+
+.cl-delete-summary dd {
+  margin: 0;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  font-weight: var(--cl-weight-medium);
+  font-variant-numeric: var(--cl-num-variant);
+}
+
+.cl-delete-warning {
+  margin: 0;
+  color: var(--cl-danger);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+
+.cl-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--cl-space-2);
+}
+
+.cl-confirm-actions .cl-button {
+  width: 100%;
+}
+
+/* 放弃确认条：footer 内 44 高 inline bar */
+.cl-discard-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  min-height: var(--cl-hit-min);
+  padding: 0 var(--cl-space-3);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-warn-soft);
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+
+.cl-discard-bar span {
+  flex: 1 1 auto;
+}
+
+.cl-discard-keep,
+.cl-discard-confirm {
+  flex: none;
+  min-width: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  padding-inline: var(--cl-space-2);
+  border-radius: var(--cl-radius-xs);
+  font-size: var(--cl-fs-footnote);
+  font-weight: var(--cl-weight-medium);
+}
+
+.cl-discard-confirm {
+  color: var(--cl-danger);
+}
+
+.cl-save-button {
+  width: 100%;
+  /* 主操作按钮用 17pt 字阶，和 iOS 大面积 CTA 的排版一致 */
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
+}
+
+/* 桌面端：确认态摘要也不铺满 640px */
+@media (min-width: 640px) {
+  .cl-delete-confirm {
+    max-inline-size: 440px;
+    margin-inline: auto;
+  }
+}
+</style>

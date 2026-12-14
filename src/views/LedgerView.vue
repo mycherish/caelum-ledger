@@ -1,55 +1,232 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref, type Ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import DayGroup from '../components/DayGroup.vue'
+import HeroCard from '../components/HeroCard.vue'
+import TransactionRow from '../components/TransactionRow.vue'
+import { useHeaderMonth } from '../composables/useHeaderMonth'
+import { currentMonthKey } from '../domain/date'
 import { ledgerRepository } from '../repositories/ledger'
-import { formatFen } from '../domain/money'
-import { localDate, monthKey, monthLabel } from '../domain/date'
-import type { Transaction, Category } from '../domain/types'
+import type { Category, Transaction } from '../domain/types'
+import { groupTransactionsByDay } from './ledger-summary'
 
 const route = useRoute()
 const router = useRouter()
 const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
-const month = ref(monthKey(localDate()))
+
+/* 月份与悬浮顶栏的月份胶囊共享（壳通过 provide 注入） */
+const headerMonth = useHeaderMonth()
+const month = headerMonth?.month ?? ref(currentMonthKey())
+
 const rows = ref<Transaction[]>([])
 const categories = ref<Category[]>([])
 const totals = ref({ income: 0, expense: 0 })
+const totalCount = ref(0)
+const loading = ref(true)
+const error = ref('')
 const saved = ref(false)
 let savedTimer: number | undefined
+/* 请求序号：快速连点月份时只落最后一次结果（06 §2.4） */
+let requestSeq = 0
+
 const balance = computed(() => totals.value.income - totals.value.expense)
-const grouped = computed(() => {
-  const map = new Map<string, Transaction[]>()
-  for (const row of rows.value) map.set(row.date, [...(map.get(row.date) ?? []), row])
-  return [...map.entries()].sort((a,b) => b[0].localeCompare(a[0]))
-})
-const categoryName = (id: string) => categories.value.find(c => c.id === id)?.name ?? '其他'
-async function load() { [rows.value, categories.value, totals.value] = await Promise.all([ledgerRepository.list(month.value), ledgerRepository.categories(), ledgerRepository.totals(month.value)]); if (ledgerEmpty) ledgerEmpty.value = rows.value.length === 0 }
-function shiftMonth(delta: number) { const [y,m] = month.value.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); month.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; load() }
-async function remove(id: string) { if (confirm('确定删除这笔账单吗？')) { await ledgerRepository.remove(id); await load() } }
+const grouped = computed(() => groupTransactionsByDay(rows.value))
+const isCurrentMonth = computed(() => month.value === currentMonthKey())
+/* 空账本（整个库 0 笔）与「本月无记录」文案不同，口径见 06 §2.4 L2/L3 */
+const isEmptyLedger = computed(() => totalCount.value === 0)
+
+const findCategory = (id: string) => categories.value.find((item) => item.id === id)
+const categoryName = (id: string) => findCategory(id)?.name ?? '其他'
+const categoryIcon = (id: string) => findCategory(id)?.icon ?? '其'
+
+async function load() {
+  const seq = ++requestSeq
+  try {
+    const [monthRows, categoryRows, monthTotals, count] = await Promise.all([
+      ledgerRepository.list(month.value),
+      ledgerRepository.categories(),
+      ledgerRepository.totals(month.value),
+      ledgerRepository.count(),
+    ])
+    if (seq !== requestSeq) return
+    rows.value = monthRows
+    categories.value = categoryRows
+    totals.value = monthTotals
+    totalCount.value = count
+    error.value = ''
+    if (ledgerEmpty) ledgerEmpty.value = count === 0
+  } catch (loadError) {
+    if (seq !== requestSeq) return
+    console.error(loadError)
+    error.value = '账本暂时读不出来'
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+watch(month, () => { void load() })
+
+function openEdit(id: string) { void router.push({ path: '/record', query: { id } }) }
+function goRecord() { void router.push('/record') }
+function backToCurrentMonth() { headerMonth?.reset() }
+function retry() {
+  loading.value = true
+  error.value = ''
+  void load()
+}
+
+/* 记账 Sheet 关闭（保存/删除后）回到账本时重新加载当前月，账本页常驻不再靠重新挂载刷新 */
+watch(
+  () => route.path,
+  (to, from) => {
+    if (!from.startsWith('/record') || to !== '/') return
+    void load()
+    if (route.query.saved === '1') showSavedToast()
+  },
+)
+
+function showSavedToast() {
+  saved.value = true
+  void router.replace({ path: '/', query: {} })
+  if (savedTimer) window.clearTimeout(savedTimer)
+  savedTimer = window.setTimeout(() => { saved.value = false }, 1800)
+}
 
 onMounted(async () => {
   await load()
-  if (route.query.saved === '1') {
-    saved.value = true
-    router.replace({ path: '/', query: {} })
-    savedTimer = window.setTimeout(() => { saved.value = false }, 1800)
-  }
+  if (route.query.saved === '1') showSavedToast()
 })
 onUnmounted(() => { if (savedTimer) window.clearTimeout(savedTimer) })
 </script>
+
 <template>
-  <section class="heading-row"><div><p class="eyebrow">YOUR MONEY, CLEARLY</p><h1>账本</h1></div><button class="month-switch" @click="shiftMonth(-1)">‹</button><strong class="month-label">{{ monthLabel(month) }}</strong><button class="month-switch" @click="shiftMonth(1)">›</button></section>
-  <section class="summary-card"><div class="summary-label">本月支出</div><div class="main-amount">¥{{ formatFen(totals.expense) }}</div><div class="summary-bottom"><div><span>收入</span><strong>¥{{ formatFen(totals.income) }}</strong></div><div><span>结余</span><strong :class="balance < 0 ? 'negative' : ''">¥{{ formatFen(balance) }}</strong></div></div></section>
-  <div class="list-heading"><h2>收支明细</h2><span>{{ rows.length }} 笔记录</span></div>
-  <div v-if="!rows.length" class="empty-state"><div class="empty-symbol">＋</div><strong>还没有账单</strong><p>记下第一笔收支，让生活更清晰。</p><button class="primary-button" @click="router.push('/record')">记一笔</button></div>
-  <section v-for="[date, items] in grouped" :key="date" class="day-group"><div class="day-heading"><strong>{{ date === localDate() ? '今天' : date }}</strong><span>{{ items.length }} 笔</span></div><article v-for="item in items" :key="item.id" class="transaction-row" @click="router.push({ path:'/record', query:{ id:item.id } })"><div class="category-icon">{{ categories.find(c => c.id === item.categoryId)?.icon ?? '其' }}</div><div class="transaction-info"><strong>{{ categoryName(item.categoryId) }}</strong><small>{{ item.note || '—' }}</small></div><strong class="transaction-amount" :class="item.type">{{ item.type === 'income' ? '+' : '−' }}¥{{ formatFen(item.amount) }}</strong><button class="delete-button" aria-label="删除" @click.stop="remove(item.id)">×</button></article></section>
-  <button v-if="rows.length" class="floating-add" @click="router.push('/record')">＋ <span>记一笔</span></button>
-  <p v-if="saved" class="save-toast" role="status">已保存</p>
+  <section class="ledger-head">
+    <p class="cl-eyebrow">YOUR MONEY, CLEARLY</p>
+    <h1 class="cl-large-title">账本</h1>
+  </section>
+
+  <template v-if="loading">
+    <div class="cl-skeleton cl-skeleton--hero" aria-busy="true" aria-label="账本载入中" />
+    <div class="ledger-skeleton-list" aria-hidden="true">
+      <span class="cl-skeleton cl-skeleton--row" />
+      <span class="cl-skeleton cl-skeleton--row" />
+      <span class="cl-skeleton cl-skeleton--row" />
+    </div>
+  </template>
+
+  <template v-else-if="error">
+    <div class="cl-inline-error" role="alert">
+      <span>{{ error }}。数据仍在这台设备上，请不要清理浏览器数据。</span>
+      <button class="cl-button cl-button--ghost" type="button" @click="retry">重试</button>
+    </div>
+  </template>
+
+  <template v-else>
+    <HeroCard :expense="totals.expense" :income="totals.income" :balance="balance" />
+
+    <div v-if="rows.length" class="ledger-section">
+      <h2 class="ledger-section-title">收支明细</h2>
+      <span class="ledger-section-count">{{ rows.length }} 笔</span>
+    </div>
+
+    <DayGroup
+      v-for="group in grouped"
+      :key="group.date"
+      :label="group.label"
+      :count="group.items.length"
+      :total="group.expense"
+    >
+      <TransactionRow
+        v-for="item in group.items"
+        :key="item.id"
+        :id="item.id"
+        :name="categoryName(item.categoryId)"
+        :icon="categoryIcon(item.categoryId)"
+        :note="item.note"
+        :amount="item.amount"
+        :type="item.type"
+        @edit="openEdit"
+      />
+    </DayGroup>
+
+    <div v-if="!rows.length" class="cl-empty">
+      <div class="cl-empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v13H7.5A2.5 2.5 0 0 1 5 17.5v-13Z" />
+          <path d="M9 8.5h6M9 12.5h6" />
+        </svg>
+      </div>
+      <p class="cl-empty-title">{{ isEmptyLedger ? '还没有账单' : '这个月还没有账单' }}</p>
+      <p class="cl-empty-copy">{{ isEmptyLedger ? '记下第一笔收支，让生活更清晰。' : '换个月份看看，或者记下这一笔。' }}</p>
+      <div class="cl-empty-actions">
+        <button
+          v-if="!isEmptyLedger && !isCurrentMonth"
+          class="cl-button cl-button--ghost"
+          type="button"
+          @click="backToCurrentMonth"
+        >回到本月</button>
+        <button class="cl-button cl-button--primary" type="button" @click="goRecord">记一笔</button>
+      </div>
+    </div>
+  </template>
+
+  <p v-if="saved" class="ledger-toast" role="status">已保存</p>
+
+  <!-- 记账 Modal 作为子路由渲染在这里（dialog 自带 top-layer，不占布局） -->
+  <RouterView />
 </template>
+
 <style scoped>
-.summary-card { margin-bottom: 16px; }
-.list-heading { margin-bottom: 8px; }
-.empty-state { padding: 26px 14px 14px; }
-.empty-state p { margin: 6px 0 14px; }
-.empty-symbol { width: 40px; height: 40px; margin-bottom: 10px; }
-.save-toast { position: fixed; z-index: 9; bottom: calc(140px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12px; letter-spacing: .5px; }
+.ledger-head {
+  display: grid;
+  gap: var(--cl-space-1);
+  margin-bottom: var(--cl-space-4);
+}
+
+.ledger-section {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cl-space-2);
+  margin-top: var(--cl-space-6);
+}
+
+.ledger-section-title {
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  font-weight: var(--cl-weight-semibold);
+  color: var(--cl-text-1);
+}
+
+.ledger-section-count {
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  color: var(--cl-text-3);
+  font-variant-numeric: var(--cl-num-variant);
+}
+
+.ledger-skeleton-list {
+  margin-top: var(--cl-space-6);
+  padding-block: var(--cl-space-2);
+  overflow: hidden;
+  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface-translucent);
+}
+
+.ledger-toast {
+  position: fixed;
+  z-index: var(--cl-z-toast);
+  bottom: var(--cl-toast-inset);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--cl-space-2) var(--cl-space-4);
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-text-1);
+  color: var(--cl-bg);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  box-shadow: var(--cl-shadow-2);
+}
 </style>

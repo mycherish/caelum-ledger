@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { saveRecord } from '../../src/views/record-save'
-import type { RecordSaveDraft, RecordSaveEffects } from '../../src/views/record-save'
+import { deleteRecord, saveRecord } from '../../src/views/record-save'
+import type { RecordDeleteEffects, RecordSaveDraft, RecordSaveEffects } from '../../src/views/record-save'
 import type { Transaction } from '../../src/domain/types'
 
 function draft(overrides: Partial<RecordSaveDraft> = {}): RecordSaveDraft {
@@ -116,5 +116,57 @@ describe('saveRecord', () => {
 
     expect(saving).toEqual([true, false])
     expect(errors).toEqual(['', '保存失败，请稍后重试'])
+  })
+})
+describe('deleteRecord', () => {
+  function deleteSetup(overrides: Partial<RecordDeleteEffects> = {}) {
+    const deleting: boolean[] = []
+    const errors: string[] = []
+    const removed: string[] = []
+    let navigations = 0
+
+    const effects: RecordDeleteEffects = {
+      remove: async (id) => { removed.push(id) },
+      navigate: async () => { navigations += 1 },
+      setDeleting: (value) => { deleting.push(value) },
+      setError: (message) => { errors.push(message) },
+      ...overrides,
+    }
+
+    return { effects, deleting, errors, removed, navigations: () => navigations }
+  }
+
+  it('removes and navigates, toggling deleting state', async () => {
+    const { effects, deleting, errors, removed, navigations } = deleteSetup()
+
+    const ok = await deleteRecord('tx-1', effects)
+
+    expect(ok).toBe(true)
+    expect(deleting).toEqual([true, false])
+    expect(errors).toEqual([''])
+    expect(removed).toEqual(['tx-1'])
+    expect(navigations()).toBe(1)
+  })
+
+  it('keeps the sheet open on failure: returns false, reports error, never navigates', async () => {
+    const remove = vi.fn(async () => { throw new Error('数据库只读') })
+    const { effects, deleting, errors, navigations } = deleteSetup({ remove })
+
+    const ok = await deleteRecord('tx-1', effects)
+
+    expect(ok).toBe(false)
+    expect(deleting).toEqual([true, false])
+    expect(errors).toEqual(['', '数据库只读'])
+    expect(navigations()).toBe(0)
+  })
+
+  it('ignores empty id and never touches the repository', async () => {
+    const { effects, deleting, removed } = deleteSetup()
+
+    const ok = await deleteRecord('', effects)
+
+    expect(ok).toBe(false)
+    expect(removed).toEqual([])
+    expect(deleting).toEqual([])
   })
 })

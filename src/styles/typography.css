@@ -1,0 +1,105 @@
+/* ============================================================================
+   typography.css — 字阶与金额排版（Phase 1.4.2）
+   ----------------------------------------------------------------------------
+   只把 tokens 的字号/行高/字距/字重组合成语义类，不新增数值、不写死颜色。
+   页面标题用 .cl-large-title（34px）；正文基准 17px；金额一律 .cl-money（等宽数字）。
+   ============================================================================ */
+
+.cl-large-title {
+  font-size: var(--cl-fs-large-title);
+  line-height: var(--cl-lh-large-title);
+  letter-spacing: var(--cl-ls-large-title);
+  font-weight: var(--cl-weight-bold);
+}
+
+.cl-title-2 {
+  font-size: var(--cl-fs-title-2);
+  line-height: var(--cl-lh-title-2);
+  letter-spacing: var(--cl-ls-title-2);
+  font-weight: var(--cl-weight-semibold);
+}
+
+.cl-headline {
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
+  letter-spacing: var(--cl-ls-headline);
+  font-weight: var(--cl-weight-semibold);
+}
+
+.cl-body {
+  font-size: var(--cl-fs-body);
+  line-height: var(--cl-lh-body);
+  letter-spacing: var(--cl-ls-body);
+  font-weight: var(--cl-weight-regular);
+}
+
+.cl-subhead {
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  letter-spacing: var(--cl-ls-subhead);
+  font-weight: var(--cl-weight-medium);
+}
+
+.cl-footnote {
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  letter-spacing: var(--cl-ls-footnote);
+  font-weight: var(--cl-weight-regular);
+}
+
+.cl-caption {
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+  letter-spacing: var(--cl-ls-caption);
+  color: var(--cl-text-3);
+}
+
+/* 11px 只用于全大写英文角标，不承载中文/金额/状态信息（05 §1.4） */
+.cl-caption-2 {
+  font-size: var(--cl-fs-caption-2);
+  line-height: var(--cl-lh-caption-2);
+  letter-spacing: var(--cl-ls-caption-2);
+  font-weight: var(--cl-weight-semibold);
+  text-transform: uppercase;
+  color: var(--cl-text-3);
+}
+
+.cl-eyebrow {
+  font-size: var(--cl-fs-caption-2);
+  line-height: var(--cl-lh-caption-2);
+  letter-spacing: var(--cl-ls-caption-2);
+  font-weight: var(--cl-weight-semibold);
+  text-transform: uppercase;
+  color: var(--cl-text-3);
+}
+
+/* 金额：等宽数字，避免列表滚动时数字跳动 */
+.cl-money {
+  font-family: var(--cl-font-num);
+  font-variant-numeric: var(--cl-num-variant);
+  font-feature-settings: var(--cl-num-feature);
+}
+
+.cl-money-xl {
+  font-size: var(--cl-fs-money-xl);
+  line-height: var(--cl-lh-money-xl);
+  letter-spacing: var(--cl-ls-money-xl);
+}
+
+.cl-money-l {
+  font-size: var(--cl-fs-money-l);
+  line-height: var(--cl-lh-money-l);
+  letter-spacing: var(--cl-ls-money-l);
+}
+
+.cl-money-m {
+  font-size: var(--cl-fs-money-m);
+  line-height: var(--cl-lh-money-m);
+  letter-spacing: var(--cl-ls-money-m);
+}
+
+.cl-money-s {
+  font-size: var(--cl-fs-money-s);
+  line-height: var(--cl-lh-money-s);
+  letter-spacing: var(--cl-ls-money-s);
+}

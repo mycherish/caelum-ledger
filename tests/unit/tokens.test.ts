@@ -93,7 +93,7 @@ const REQUIRED_TOKENS = [
   // 间距、圆角、尺寸
   '--cl-space-4', '--cl-radius-lg', '--cl-radius-sheet', '--cl-hit-min', '--cl-nav-height',
   '--cl-tabbar-height', '--cl-key-height', '--cl-button-height', '--cl-hero-min-height',
-  '--cl-page-gutter', '--cl-content-top', '--cl-content-bottom',
+  '--cl-page-gutter',
   // 安全区、动效、布局
   '--cl-safe-top', '--cl-safe-bottom', '--cl-dur-state', '--cl-ease-standard', '--cl-page-max',
 ]

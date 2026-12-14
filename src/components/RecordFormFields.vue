@@ -1,0 +1,454 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { localDate } from '../domain/date'
+import type { Category, TransactionType } from '../domain/types'
+
+/**
+ * 记账表单展示层：收支分段 / 金额显示 / 分类网格 / 日期与备注。
+ * 只负责展示与抛事件，不碰仓储、路由与金额计算；金额字符串由 RecordSheet 维护。
+ */
+const props = defineProps<{
+  type: TransactionType
+  /** 金额输入串（元），由 applyAmountKey 维护 */
+  amount: string
+  amountError: string
+  /** 当前收支类型下可用的分类（已过滤 isActive） */
+  categories: Category[]
+  categoryId: string
+  /** 编辑回填时原分类已停用：额外渲染一个禁用态占位 */
+  missingCategory?: Category | null
+  date: string
+  dateError: string
+  note: string
+  disabled?: boolean
+}>()
+
+const emit = defineEmits<{
+  'update:type': [type: TransactionType]
+  'update:categoryId': [id: string]
+  'update:date': [date: string]
+  'update:note': [note: string]
+}>()
+
+const maxDate = localDate()
+const notePlaceholder = computed(() => (props.type === 'expense' ? '这笔钱花在哪里？' : '这笔收入来自哪里？'))
+/** iOS 原生 date 控件会把值绘制在控件顶部且水平居中；这里只做「显示文本」，真正的原生 input 透明叠在值区域上负责唤起 picker。 */
+const dateLabel = computed(() => {
+  const [year, month, day] = props.date.split('-')
+  if (!year || !month || !day) return ''
+  return `${year}年${Number(month)}月${Number(day)}日`
+})
+
+function selectType(next: TransactionType) {
+  if (props.disabled || next === props.type) return
+  emit('update:type', next)
+}
+
+function selectCategory(id: string) {
+  if (props.disabled) return
+  emit('update:categoryId', id)
+}
+
+function onDateInput(event: Event) {
+  emit('update:date', (event.target as HTMLInputElement).value)
+}
+
+function onNoteInput(event: Event) {
+  emit('update:note', (event.target as HTMLInputElement).value)
+}
+</script>
+
+<template>
+  <div class="cl-record-form">
+    <div class="cl-amount-hero">
+      <div class="cl-segment" role="group" aria-label="收支类型">
+        <button type="button" :aria-pressed="type === 'expense'" :disabled="disabled" @click="selectType('expense')">支出</button>
+        <button type="button" :aria-pressed="type === 'income'" :disabled="disabled" @click="selectType('income')">收入</button>
+      </div>
+
+      <div class="cl-amount-block">
+        <span id="cl-amount-label" class="cl-amount-label">金额</span>
+        <div
+          class="cl-amount-value cl-money"
+          :class="{ 'cl-amount-value--empty': !amount, 'cl-amount-value--compact': amount.length >= 10 }"
+          aria-labelledby="cl-amount-label"
+          role="status"
+        >
+          <small aria-hidden="true">¥</small><span>{{ amount || '0' }}</span>
+        </div>
+        <p v-if="amountError" class="cl-form-error" role="alert">{{ amountError }}</p>
+      </div>
+    </div>
+
+    <div class="cl-category-block">
+      <span class="cl-field-label" id="cl-category-label">分类</span>
+      <div class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
+        <button
+          v-for="category in categories"
+          :key="category.id"
+          type="button"
+          class="cl-cat-tile"
+          :class="{ 'cl-cat-tile--chosen': categoryId === category.id }"
+          :aria-pressed="categoryId === category.id"
+          :disabled="disabled"
+          @click="selectCategory(category.id)"
+        >
+          <span class="cl-cat-icon" aria-hidden="true">{{ category.icon }}</span>
+          <small>{{ category.name }}</small>
+        </button>
+        <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--disabled" aria-pressed="true" disabled>
+          <span class="cl-cat-icon" aria-hidden="true">{{ missingCategory.icon }}</span>
+          <small>{{ missingCategory.name }}</small>
+          <em>已停用</em>
+        </button>
+      </div>
+      <p v-if="!categories.length" class="cl-form-error" role="alert">没有可用分类</p>
+    </div>
+
+    <div class="cl-field-card">
+      <label class="cl-field-row">
+        <span class="cl-field-name">日期</span>
+        <span class="cl-field-control">
+          <span class="cl-field-value" :class="{ 'cl-field-value--empty': !date }" aria-hidden="true">{{ dateLabel || '选择日期' }}</span>
+          <input
+            class="cl-field-input cl-field-input--date"
+            type="date"
+            :value="date"
+            :max="maxDate"
+            :disabled="disabled"
+            aria-label="日期"
+            @input="onDateInput"
+          />
+        </span>
+      </label>
+      <label class="cl-field-row">
+        <span class="cl-field-name">备注</span>
+        <span class="cl-field-control">
+          <input
+            class="cl-field-input"
+            type="text"
+            maxlength="100"
+            :value="note"
+            :placeholder="notePlaceholder"
+            :disabled="disabled"
+            @input="onNoteInput"
+          />
+        </span>
+      </label>
+    </div>
+    <p v-if="dateError" class="cl-form-error" role="alert">{{ dateError }}</p>
+  </div>
+</template>
+
+<style scoped>
+.cl-record-form {
+  display: grid;
+  gap: var(--cl-space-3);
+}
+
+/* ── 金额 Hero：整张 Modal 的视觉中心 ────────────────────────────────────
+   低饱和品牌绿浅底 + 描边，把「收支类型 + 金额」收成一块独立纸面；
+   不模糊、不加阴影，只靠层次与字阶建立主次。 */
+.cl-amount-hero {
+  display: grid;
+  gap: var(--cl-space-3);
+  padding: var(--cl-space-3) var(--cl-space-3) var(--cl-space-3);
+  border: 1px solid var(--cl-accent-soft-border);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-accent-soft);
+}
+
+/* 收支切换：白色轨道 + 低饱和绿选中块，和 Hero 底色分层 */
+.cl-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--cl-accent-soft-border);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
+}
+
+.cl-segment button {
+  min-height: var(--cl-hit-min);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  font-weight: var(--cl-weight-medium);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.cl-segment button[aria-pressed='true'] {
+  background: var(--cl-accent-fill);
+  color: var(--cl-on-accent);
+  font-weight: var(--cl-weight-semibold);
+}
+
+.cl-segment button:disabled {
+  opacity: 0.6;
+}
+
+.cl-amount-block {
+  display: grid;
+  justify-items: center;
+  gap: var(--cl-space-1);
+  text-align: center;
+}
+
+.cl-amount-label {
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+  letter-spacing: 0.08em;
+  color: var(--cl-text-3);
+}
+
+.cl-amount-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--cl-space-1);
+  max-inline-size: 100%;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-money-hero);
+  line-height: var(--cl-lh-money-hero);
+  letter-spacing: var(--cl-ls-money-hero);
+  font-weight: var(--cl-weight-semibold);
+  font-variant-numeric: var(--cl-num-variant);
+  font-feature-settings: var(--cl-num-feature);
+}
+
+.cl-amount-value small {
+  flex: none;
+  font-size: var(--cl-fs-title-2);
+  line-height: 1;
+  font-weight: var(--cl-weight-medium);
+  color: var(--cl-text-3);
+}
+
+.cl-amount-value span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 空金额比真实金额退后一层：默认 0 不再像已经输入过 */
+.cl-amount-value--empty {
+  color: var(--cl-text-4);
+}
+
+.cl-amount-value--empty small {
+  color: var(--cl-text-4);
+}
+
+/* 9 位整数 + 小数的最长金额会超过 Hero 内宽，降一档字阶避免截断 */
+.cl-amount-value--compact {
+  font-size: var(--cl-fs-money-hero-compact);
+  letter-spacing: var(--cl-ls-money-hero-compact);
+}
+
+.cl-amount-value--compact small {
+  font-size: var(--cl-fs-body);
+}
+
+/* ── 分类：图标胶囊 + 名称，仅选中态使用品牌绿实底 ─────────────────────── */
+.cl-category-block {
+  display: grid;
+  gap: var(--cl-space-2);
+}
+
+.cl-field-label {
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  color: var(--cl-text-3);
+}
+
+.cl-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cl-space-2);
+}
+
+.cl-cat-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: calc(var(--cl-hit-min) + var(--cl-space-4));
+  padding: var(--cl-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--cl-radius-md);
+  background: transparent;
+  color: var(--cl-text-2);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.cl-cat-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-fill-1);
+  color: var(--cl-text-2);
+  font-size: var(--cl-fs-footnote);
+  line-height: 1;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.cl-cat-tile small {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-cat-tile--chosen {
+  border-color: var(--cl-accent-soft-border);
+  background: var(--cl-accent-fill);
+  color: var(--cl-on-accent);
+}
+
+.cl-cat-tile--chosen .cl-cat-icon {
+  background: var(--cl-accent-fill-pressed);
+  color: var(--cl-on-accent);
+}
+
+.cl-cat-tile--chosen small {
+  font-weight: var(--cl-weight-semibold);
+}
+
+.cl-cat-tile:active {
+  background: var(--cl-fill-1);
+}
+
+.cl-cat-tile--chosen:active {
+  background: var(--cl-accent-fill-pressed);
+}
+
+.cl-cat-tile--disabled {
+  opacity: 0.55;
+  border-color: var(--cl-line);
+}
+
+.cl-cat-tile--disabled em {
+  font-size: var(--cl-fs-caption-2);
+  font-style: normal;
+  color: var(--cl-danger);
+}
+
+/* ── 日期 / 备注：同一张 inset 表单卡，行高、标签列、输入边界完全一致 ──── */
+.cl-field-card {
+  overflow: hidden;
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-fill-1);
+}
+
+.cl-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-3);
+  min-height: 50px;
+  padding: 0 var(--cl-space-4);
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.cl-field-row + .cl-field-row {
+  border-block-start: var(--cl-hairline) solid var(--cl-line);
+}
+
+.cl-field-row:focus-within {
+  background: var(--cl-surface);
+}
+
+.cl-field-row:focus-within .cl-field-name {
+  color: var(--cl-accent);
+}
+
+.cl-field-name {
+  flex: none;
+  min-inline-size: var(--cl-space-7);
+  color: var(--cl-text-2);
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+}
+
+/* 每一行只有「标签 + 控件区」两层；日期与备注的控件区都从这里起算，左右边界天然一致 */
+.cl-field-control {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 50px;
+}
+
+/* 日期的可见文本：普通 DOM 文本，垂直居中完全由 flex 控制（不再受 iOS 原生 date 控件内部绘制影响） */
+.cl-field-value {
+  inline-size: 100%;
+  overflow: hidden;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-field-value--empty {
+  color: var(--cl-text-4);
+}
+/* 输入本体不再画自己的边框：整行就是热区，输入区 100% 填满右侧 */
+.cl-field-input {
+  display: block;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 50px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
+}
+
+.cl-field-input::placeholder {
+  color: var(--cl-text-4);
+}
+
+.cl-field-input:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: -2px;
+  border-radius: var(--cl-radius-xs);
+}
+
+.cl-field-input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: start;
+}
+
+/* 原生 date 只负责唤起系统 picker：铺满控件区但透明，值由上面的 .cl-field-value 绘制 */
+.cl-field-input--date {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cl-field-input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.35;
+}
+
+</style>

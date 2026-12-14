@@ -69,6 +69,9 @@
   --cl-on-accent: var(--cl-paper-1);
   --cl-accent-soft: var(--cl-green-50);
   --cl-accent-soft-border: var(--cl-green-200);
+  /* TabBar 选中态：低饱和浅绿底 + 描边，让选中不只靠颜色区分（1.4.3a） */
+  --cl-tab-active-bg: var(--cl-green-100);
+  --cl-tab-active-border: var(--cl-green-200);
 
   /* 收支语义（金额用色，不用红绿交通灯） */
   --cl-amount-expense: var(--cl-text-1);
@@ -96,6 +99,7 @@
   --cl-shadow-2: 0 6px 20px -8px rgba(20, 24, 18, .22);
   --cl-shadow-3: 0 18px 44px -16px rgba(20, 24, 18, .32);
   --cl-shadow-sheet: 0 -20px 60px -24px rgba(14, 20, 15, .55);
+  --cl-shadow-modal: 0 24px 64px -24px rgba(14, 20, 15, .55);
 }
 
 /* ─────────────────────────  3. 语义层（深色）  ─────────────────────────── */
@@ -124,6 +128,8 @@
     --cl-on-accent: #F4F8F1;
     --cl-accent-soft: #1F2A21;
     --cl-accent-soft-border: #2F4032;
+    --cl-tab-active-bg: var(--cl-green-200);
+    --cl-tab-active-border: var(--cl-green-300);
 
     --cl-amount-expense: var(--cl-text-1);
     --cl-amount-income: var(--cl-accent);
@@ -143,6 +149,7 @@
     --cl-shadow-2: 0 6px 20px -8px rgba(0, 0, 0, .55);
     --cl-shadow-3: 0 18px 44px -16px rgba(0, 0, 0, .70);
     --cl-shadow-sheet: 0 -20px 60px -24px rgba(0, 0, 0, .8);
+    --cl-shadow-modal: 0 24px 64px -24px rgba(0, 0, 0, .8);
   }
 }
 
@@ -193,6 +200,9 @@
   --cl-fs-money-l: 32px;      --cl-lh-money-l: 1.12;      --cl-ls-money-l: -1.4px;
   --cl-fs-money-m: 17px;      --cl-lh-money-m: 22px;      --cl-ls-money-m: -0.2px;
   --cl-fs-money-s: 15px;      --cl-lh-money-s: 20px;      --cl-ls-money-s: -0.1px;
+  /* 记账 Modal 金额 Hero（1.4.4c）：52px 主数字 + 长金额降级字阶 */
+  --cl-fs-money-hero: 52px;   --cl-lh-money-hero: 1;      --cl-ls-money-hero: -2.4px;
+  --cl-fs-money-hero-compact: 38px; --cl-ls-money-hero-compact: -1.2px;
 
   --cl-num-variant: tabular-nums;
   --cl-num-feature: "tnum" 1;
@@ -224,9 +234,10 @@
   --cl-tabbar-height: 64px;
   --cl-tabbar-inset: 14px;
   --cl-fab-size: 54px;
-  --cl-sheet-top: 99px;        /* 375 紧凑档用 96px */
-  --cl-grabber-w: 36px;
-  --cl-grabber-h: 5px;
+  /* 1.4.4a 起记账弹层改为 Modal：以下三个 token 已不再被引用，保留到 1.4.7 统一清理 */
+  --cl-sheet-top: 99px;        /* deprecated */
+  --cl-grabber-w: 36px;        /* deprecated */
+  --cl-grabber-h: 5px;         /* deprecated */
 
   /* 组件级 token（05-components §14.1 提出的缺口，v1.1 已补齐） */
   --cl-key-height: 48px;
@@ -250,6 +261,13 @@
   --cl-safe-bottom: env(safe-area-inset-bottom, 0px);
   --cl-safe-left: env(safe-area-inset-left, 0px);
   --cl-safe-right: env(safe-area-inset-right, 0px);
+
+  /* 悬浮顶栏与首屏内容预留（Phase 1.4.3a 真机优化）
+     顶栏上沿 = max(安全区, 4px)：Safari 浏览器模式 safe-area 为 0 时仍留 4px 呼吸，
+     PWA standalone 直接贴安全区下沿（灵动岛下方不再叠加第二层留白）。
+     首屏内容上预留 = 顶栏上沿 + 顶栏高 + 12px，两处共用同一 token，避免安全区被重复叠加。 */
+  --cl-topbar-inset: max(var(--cl-safe-top), var(--cl-space-1));
+  --cl-topbar-gap: var(--cl-space-3);
 }
 
 /* 390pt 起页面边距升到 20pt（iPhone 12 及以上） */

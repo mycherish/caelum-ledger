@@ -13,10 +13,17 @@ export interface RecordSaveDraft {
 export interface RecordSaveEffects {
   createId: () => string
   save: (item: Transaction) => Promise<unknown>
-  navigate: () => Promise<unknown>
+  navigate: () => Promise<unknown> | unknown
   setSaving: (saving: boolean) => void
   setError: (message: string) => void
   now?: () => number
+}
+
+export interface RecordDeleteEffects {
+  remove: (id: string) => Promise<unknown>
+  navigate: () => Promise<unknown> | unknown
+  setDeleting: (deleting: boolean) => void
+  setError: (message: string) => void
 }
 
 function buildTransaction(draft: RecordSaveDraft, id: string, now: number): Transaction {
@@ -45,5 +52,22 @@ export async function saveRecord(draft: RecordSaveDraft, effects: RecordSaveEffe
     effects.setError(error instanceof Error ? error.message : '保存失败，请稍后重试')
   } finally {
     effects.setSaving(false)
+  }
+}
+
+/** 删除流程：确认后调用仓储 remove，成功才 navigate；失败保留 Sheet 并给出错误。返回是否成功。 */
+export async function deleteRecord(id: string, effects: RecordDeleteEffects): Promise<boolean> {
+  if (!id) return false
+  effects.setDeleting(true)
+  effects.setError('')
+  try {
+    await effects.remove(id)
+    await effects.navigate()
+    return true
+  } catch (error) {
+    effects.setError(error instanceof Error ? error.message : '删除失败，请稍后重试')
+    return false
+  } finally {
+    effects.setDeleting(false)
   }
 }
