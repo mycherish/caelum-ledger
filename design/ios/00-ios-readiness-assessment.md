@@ -1,11 +1,11 @@
 # Caelum Ledger · iOS 原生开发前置条件评估
 
 > **文档性质**：只读审计 + 方案评估。**本轮不开始 iOS 开发，不改数据层、不改代码**；仅新增本评估文档。
-> **仓库**：`/Users/xuweidong/www/caelum/caelum-ledger`，分支 `main`，HEAD `5bef907`（feat(styles): 接入 Phase 1.4 Design Tokens）。
-> **工作区状态**：13 个已修改文件 + 约 150 个未跟踪文件（含 `src/components/`、`src/composables/`、`src/views/ledger-summary.ts`、10 个新测试文件、`design/phase-1.3|1.4`、`design/ios/`）。本评估基于**当前工作区**，不是 HEAD 单点。
+> **仓库**：`/Users/xuweidong/www/caelum/caelum-ledger`，分支 `main`，HEAD `18807f3`（C1–C3 已提交；领先 `origin/main` 4 个提交）。
+> **工作区状态**：C1–C3 后仅剩 93 张截图与 `diagnostics/` 未入库；本轮新增/更新的 `design/` 文档尚未提交。本评估的代码基线对应 HEAD `18807f3`。
 > **审计时间**：2026-12-14（Asia/Shanghai）。
 > **证据口径**：每条结论标 `fact`（代码/产物可复核，附 `file:line`）或 `inference`（推断，附验证方法）。凡涉及 WKWebView / CloudKit / App Store 审核的具体行为，一律标 `inference` 并给出 POC 验证项，不把推断写成事实。
-> **验证基线**：1.4 收尾轮已执行 `npm test`（18 文件 / 176 例）、`npx vue-tsc -b`（0 错误）、`npm run build`（通过）；构建体积为当前产物实测。iOS / WKWebView / CloudKit 相关行为仍未真机验证，推断项均标 `inference`。
+> **验证基线**：1.4 收尾轮已执行 `npm test`（18 文件 / **179 例**）、`npx vue-tsc -b`（0 错误）、`npm run build`（通过）；构建体积为当前产物实测。iOS / WKWebView / CloudKit 相关行为仍未真机验证，推断项均标 `inference`。
 
 ---
 
@@ -26,6 +26,36 @@
 
 > **可以复用，但要先认可一个前提：现在的数据模型只支持「单用户 · 单设备 · 单账本」。原生壳是低成本起点（1–2 周 POC）；iCloud 家庭共享不是「接个 API」，而是「加一层本地变更日志 + 一层身份/权限模型」，应在原生壳验证通过后单独立项。**
 
+### 0.2 启动条件盘点（2026-12-14）
+
+| 类别 | 当前状态 |
+|---|---|
+| **已具备** | 1.4 代码已提交为 C1–C3（HEAD `18807f3`）；179 例 / tsc 0 / build 通过；领域逻辑可移植；备份 JSON 校验规则完整；无 Go 后端/网络 API；数据迁移路径（PWA 导出 JSON → 原生导入）已存在；A1/A2 已修复 |
+| **仍缺少** | Phase 1.4 真机 T1–T9 逐项签字（PWA 仅环境级可用，Safari 未验证）；构建 hash 与已安装 PWA 版本未核对；基线 tag 未创建；Xcode / Apple Developer Program / Bundle ID / 真机未确认；POC 工程未创建；阶段 2 的 `LedgerStore` 接口化未做 |
+| **第一阶段任务** | ① 冻结基线（打 tag）；② 建独立 WKWebView POC 工程；③ 关 SW、改 base、把 `dist/` 打进 bundle；④ 验证 P-1 IndexedDB 持久化、P-2 路由、P-5 crypto、P-6 dialog、P-7 日期 picker、P-8 键盘；⑤ 文件导入导出 + 备份恢复对账；⑥ 输出 POC 报告与 Go/No-Go |
+| **预计工作量** | 1 名熟悉 Vue + Swift 的开发者约 **1–2 周**（不含商店审核、不含 iCloud 同步）；若做原生数据层桥（A+）另加 2–4 周 |
+| **主要技术风险** | WKWebView IndexedDB 被系统回收/不随备份（P-9，最高）；App Store 4.2「纯 Web 包装」；WebKit 与 Safari 的键盘/日期/dialog 差异；base 与 404 深链在壳内失效；无 tag/环境导致结论不可复现 |
+
+> 当前**不正式立项 POC，但不暂停技术准备**：Phase 1.4 部署后的真机验收与基线冻结仍是正式开发的前置条件；Swift + WKWebView 的技术调研、工程结构与 POC 方案设计可立即并行推进（§0.3）。
+
+### 0.3 并行推进安排（2026-12-14 调整）
+
+> 原则：Phase 1.4 的离线验收与真机签字推迟到正式部署后（见 [13-phase-1.4-final-closure-report.md](../phase-1.4/13-phase-1.4-final-closure-report.md) §14），但 iOS 技术准备**不因此无限期暂停**。
+
+| 类别 | 事项 | 说明 |
+|---|---|---|
+| **可以提前进行**（不依赖 Phase 1.4 部署验收） | ① Swift + WKWebView 技术调研 | 加载本地 `dist/`、`WKScriptMessageHandler`、文件导入导出、键盘/视口资料收集 |
+| | ② Xcode 工程结构设计 | 独立 POC 工程的 target、bundle resource、签名配置、目录结构草案 |
+| | ③ 独立 POC 工程方案 | 不污染本仓库；Web 产物注入方式、P-1～P-13 的记录方法 |
+| | ④ IndexedDB 持久化与备份策略研究 | P-1/P-9 实验设计、容器路径、低存储/重装/备份开关场景 |
+| | ⑤ WKWebView 与 Vue3 集成方案 | base 相对路径、SW 条件化关闭、`<dialog>`/日期/键盘差异清单 |
+| **正式开发前需要确认** | ① Phase 1.4 基线稳定 | 正式部署后 T1–T9 + 离线专项验收完成（不使用本地 HTTPS / 局域网 HTTP 结果替代），文档已提交并打 tag |
+| | ② PWA 主要业务功能真机验收通过 | 至少 T9（增删改保存）与核心 T1–T8 无阻塞 FAIL |
+| | ③ Xcode 与 Apple Developer 环境可用 | macOS + Xcode、Apple Developer Program、Bundle ID/签名、至少 1 台 iOS 18+ 真机 |
+| | ④ iPhone 真机测试条件 | 可反复安装/卸载、可强杀进程、可开关飞行模式与 iCloud 备份 |
+
+> 第一阶段仍以 **Swift + WKWebView 独立壳**为目标；不同时开展 CloudKit 家庭共享、原生数据层桥（A+）或本仓库代码改造。提前准备只产出调研笔记、工程草案与实验设计，**不创建 `ios/` 目录、不改 `package.json` / `vite.config.ts`**。
+
 ---
 
 ## 1. 审计方法与边界
@@ -34,7 +64,7 @@
 |---|---|
 | 审计方式 | 只读：`read`、`grep`、`glob`、`git status/log/diff --stat`、读取已有 `dist/` 产物、实测体积与 gzip |
 | 未执行 | Xcode 工程、`npm install`、任何 git 写操作；WKWebView / CloudKit / App Store 真机行为 |
-| 测试基线 | **18 个测试文件 / 176 例全部通过**（`npm test`，2026-12-14）；`it(` 静态计数 176、`describe` 34 |
+| 测试基线 | **18 个测试文件 / 176 例全部通过**（`npm test`，2026-12-14，审计时基线）；A1/A2 回归补齐后为 **179 例**；`it(` 静态计数 176、`describe` 34（审计时） |
 | 构建基线 | `npm run build` 通过：`dist/` 388 KB；JS 251,774 B / gzip 90.26 kB；CSS 50,919 B / gzip 9.65 kB；`sw.js` 1,580 B；`manifest.webmanifest` 481 B |
 | 历史文档 | `design/phase-1.3/01-audit.md`、`design/phase-1.3/02-ios-compat.md`（Safari 能力矩阵）、`design/phase-1.3/07-security-plan.md`（迁移/事务）、`design/phase-1.4/*`（1.4 交付与真机待验项） |
 | 结论标记 | `fact` = 代码或产物可复核；`inference` = 推断，必须附验证方法（POC 编号见 §11.4） |
@@ -167,7 +197,7 @@ export interface LedgerStore {
 |---|---|---|
 | 实现数量 | 1（Dexie） | 1（Dexie），未来可加 `NativeBridgeStore` / `MemoryStore`（测试） |
 | 改动面 | — | 新增 1 个类型文件、改 6 处 import、`backup.ts` 换 8 处裸调用 → 约 60–100 行，**schema 零变更** |
-| 风险 | — | 低：行为由现有 176 个测试与 `ledger.test.ts` 的语义断言兜底 |
+| 风险 | — | 低：行为由现有 179 个测试与 `ledger.test.ts` 的语义断言兜底 |
 | 收益 | — | 为「原生存储桥 / 同步层 / 内存测试替身」提供唯一缝口；顺带修掉 C2 泄漏 |
 
 ### 3.5 结论
@@ -496,7 +526,7 @@ settings:     'key'                                       // 主键 key（产品
 | **包体积（估）** | **3–6 MB**（App 壳 + 0.4 MB Web 资源；WebKit 为系统框架不计入） | **4–8 MB**（+ Capacitor iOS 运行时） | **2–4 MB** |
 | **离线能力** | **完整**：资源内置，无网络依赖；但依赖 WKWebView 存储不被回收（待验证 P-9） | **完整**：同 A | **完整且最可控**：SQLite + 原生文件 |
 | **iCloud 接入难度** | **高**：数据在 IndexedDB 里，原生无法直接读；只能「导出 JSON → 原生写 iCloud」或另建原生数据层 | **高**：同 A（可用插件机制，但仍需自写同步逻辑） | **低**：SwiftData+CloudKit / `CKShare` 原生支持 |
-| **主要风险** | ① App Store 4.2「纯 Web 包装」审核；② WKWebView 存储回收/备份策略；③ WebKit 键盘/日期/对话框行为差异；④ 长期双栈 | ① 第三方框架版本与生命周期；② 仍受 4.2 约束；③ 插件质量与原生权限配置 | ① 重写回归（176 个测试的语义要重建）；② 周期最长；③ 双端维护 |
+| **主要风险** | ① App Store 4.2「纯 Web 包装」审核；② WKWebView 存储回收/备份策略；③ WebKit 键盘/日期/对话框行为差异；④ 长期双栈 | ① 第三方框架版本与生命周期；② 仍受 4.2 约束；③ 插件质量与原生权限配置 | ① 重写回归（179 个测试的语义要重建）；② 周期最长；③ 双端维护 |
 | **对现有产品的冲击** | 最小（PWA 可继续发布） | 最小 | 最大（Web 版定位需重定） |
 | **结论** | **v1 首选** | A 的等价替代（团队更偏 JS 时选它） | 长期选项，不先做 |
 
@@ -515,7 +545,7 @@ settings:     'key'                                       // 主键 key（产品
 
 ### 10.4 推荐
 
-**第一档（立即）**：**路线 A（Swift + WKWebView）做 POC**，目标不是上线，而是**用 1–2 周换掉所有未知**（P-1～P-9）。理由：
+**第一档（当前可启动准备）**：**路线 A（Swift + WKWebView）做 POC**，目标不是上线，而是**用 1–2 周换掉所有未知**（P-1～P-9）。正式开工前需确认 §0.3 「正式开发前需要确认」四项。理由：
 - `fact`：领域逻辑几乎无浏览器依赖（§4.2），WKWebView 与 Safari 同引擎，UI 复用率最高；
 - `fact`：无后端、无鉴权（§7），壳内不需要任何网络逻辑；
 - `fact`：备份格式与校验完整（§5），迁移路径已经存在（导出 JSON → 导入）；
@@ -556,7 +586,7 @@ settings:     'key'                                       // 主键 key（产品
 
 | # | 项 | 说明 | 证据 |
 |---|---|---|---|
-| C1 | **冻结 Phase 1.4 工作区** | 当前 13 改 + 20 未跟踪；先提交并打 tag，否则 POC 基线不可复现 | `git status`（本轮实测 33 项） |
+| C1 | **冻结 Phase 1.4 工作区** | C1–C3 已提交（HEAD `18807f3`）；但 tag 未创建、本轮 3 份文档未提交；正式 POC 前需提交文档并打 tag，否则基线不可复现 | `git status`（2026-12-14 实测） |
 | C2 | 基线三件套 | `npm ci && npm test && npm run build` 必须在本轮之外跑一次并记录结果 | `AGENTS.md:27` |
 | C3 | base 策略 | 构建时用 `--base ./` 或自定义 origin；确认 `dist/index.html` 资源为相对路径 | `vite.config.ts:5`、`dist/index.html:16-18` |
 | C4 | 关闭 PWA 注册 | 原生壳内 `useRegisterSW` 应条件化跳过（否则报错/无意义） | `src/App.vue:4,53-65` |
@@ -608,6 +638,7 @@ settings:     'key'                                       // 主键 key（产品
 ## 12. 阶段化路线
 
 > 每个阶段都要「先有 gate 条件，再开工」；阶段 2 是**唯一**触及数据层的阶段，需单独批准。
+> **2026-12-14 调整**：阶段 0 与阶段 1 之间可并行进行 §0.3 的「可以提前进行」事项；阶段 1 正式开工仍需 Phase 1.4 部署后验收完成（§0.3「正式开发前需要确认」）。
 
 | 阶段 | 目标 | 允许改动 | 产出 | Gate |
 |---|---|---|---|---|
@@ -639,14 +670,14 @@ settings:     'key'                                       // 主键 key（产品
 | R6 | 家庭同步缺模型（无账本/成员/日志） | 需求无法交付 | 确定 | 单独立项（§9），先单用户多设备 | G4 |
 | R7 | 客户端时钟漂移导致 LWW 错序 | 同步后数据错乱 | 高（同步后） | 服务端时间/CKRecord 时间 + HLC 次键 | 阶段 4 |
 | R8 | 双端维护（Web + 原生） | 长期成本 | 高 | 共享领域测试向量（JSON 用例双向跑）；先 A 后 A+ 收敛 | 持续 |
-| R9 | 工作区 33 项未提交，基线漂移 | POC 结论不可复现 | 中 | 阶段 1 前先提交打 tag | C1 |
+| R9 | 文档未提交 + 基线 tag 未创建，基线漂移 | POC 结论不可复现 | 中 | 阶段 1 前提交文档并打 tag | C1 |
 | R10 | CI 无 macOS 构建 | 发布靠手工 | 中 | 先本地归档；后续加 runner | §11.5 |
 | R11 | PWA 与原生两份数据互相漂移 | 用户困惑/对账不平 | 中 | 迁移向导 + 迁移后冻结一端 + 明确提示 | D4 |
 | R12 | 与 `AGENTS.md:8` 契约冲突（禁止云同步） | 流程违规 | 确定（一旦做同步） | 正式修订约束文档，取得产品负责人书面同意 | DEC-4 |
 
 ---
 
-## 14. 本轮明确不做的事
+## 14. 评估轮明确不做的事
 
 ### 14.1 不做的清单
 
@@ -654,7 +685,7 @@ settings:     'key'                                       // 主键 key（产品
 2. **不改数据层**：不改 Dexie schema、不改任何表/索引/字段、不改备份格式与 `schemaVersion`、不改金额/日期语义。
 3. **不改 Web 架构**：不改路由模式（仍 `createWebHistory`）、不改 base、不关 PWA。
 4. **不引入依赖**：`package.json` 零改动。
-5. **不改代码/数据层**：不 commit / push / tag / 分支，不删文件；本轮只新增本评估文档。
+5. **不改代码/数据层**：不 commit / push / tag / 分支，不删文件；评估轮只新增本评估文档，后续仅做文档状态更新。
 6. **不宣称**：不把 WKWebView/CloudKit/审核相关推断写成既成事实；测试与构建结果见 §1（已实测，仅代表 Web 层）。
 
 ### 14.2 边界守卫（防止「顺手就改」）
