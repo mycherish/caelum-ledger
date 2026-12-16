@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
 import type { BackupFile } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
+import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
@@ -10,6 +12,12 @@ const pendingBackup = ref<BackupFile | null>(null)
 const currentTransactionCount = ref(0)
 const restoring = ref(false)
 const emptyConfirmed = ref(false)
+const route = useRoute()
+const router = useRouter()
+const videoManagerOpen = ref(false)
+const openBirthdayPreview = inject<(() => void) | null>('openBirthdayPreview', null)
+const deferBirthdayAutoShow = inject<(() => void) | null>('deferBirthdayAutoShow', null)
+const isDev = import.meta.env.DEV
 
 const backupTransactionCount = computed(() => pendingBackup.value?.transactions.length ?? 0)
 const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
@@ -72,6 +80,32 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && pendingBackup.value) cancelRestore()
 }
 
+function closeVideoManager() {
+  videoManagerOpen.value = false
+  if (route.query.birthdayVideo === undefined) return
+  const { birthdayVideo: _openedFromBirthday, ...query } = route.query
+  void router.replace({ path: route.path, query, hash: route.hash })
+}
+
+function openDevBirthdayPreview() {
+  if (!isDev || !openBirthdayPreview) return
+  videoManagerOpen.value = false
+  openBirthdayPreview()
+}
+
+function finishBirthdayPreparation() {
+  // 先标记「稍后展示」，再由账本首页的路由变化触发重新评估；不写已展示标记。
+  deferBirthdayAutoShow?.()
+  videoManagerOpen.value = false
+  void router.push('/')
+}
+
+watch(
+  () => route.query.birthdayVideo,
+  (value) => { if (value === '1') videoManagerOpen.value = true },
+  { immediate: true },
+)
+
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
@@ -89,6 +123,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <h2>关于</h2>
       <div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div>
       <div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
+    </div>
+    <div class="settings-group">
+      <h2>生日彩蛋</h2>
+      <button class="setting-row" type="button" @click="videoManagerOpen = true"><span><strong>生日彩蛋管理</strong><small>准备视频素材与查看本地存储状态</small></span><b>›</b></button>
+    </div>
+    <div v-if="isDev && openBirthdayPreview" class="settings-group" data-dev-birthday-preview>
+      <h2>开发测试</h2>
+      <button class="setting-row" type="button" @click="openDevBirthdayPreview"><span><strong>生日彩蛋测试</strong><small>仅开发环境 · 重置并直接打开完整流程</small></span><b>›</b></button>
     </div>
     <p v-if="message" class="notice">{{ message }}</p>
     <p v-if="errorMessage && !pendingBackup" class="notice notice-error">{{ errorMessage }}</p>
@@ -118,6 +160,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       </section>
     </div>
   </Teleport>
+  <BirthdayVideoManager :open="videoManagerOpen" @close="closeVideoManager" @finish-later="finishBirthdayPreparation" />
 </template>
 <style scoped>
 .notice-error { color: #9a4f43; background: #f6e9e5; }

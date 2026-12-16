@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import DayGroup from '../components/DayGroup.vue'
 import HeroCard from '../components/HeroCard.vue'
 import TransactionRow from '../components/TransactionRow.vue'
+import BirthdayGiftEntry from '../components/birthday/BirthdayGiftEntry.vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { currentMonthKey } from '../domain/date'
 import { ledgerRepository } from '../repositories/ledger'
@@ -13,6 +14,8 @@ import { groupTransactionsByDay } from './ledger-summary'
 const route = useRoute()
 const router = useRouter()
 const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
+const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
+const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 
 /* 月份与悬浮顶栏的月份胶囊共享（壳通过 provide 注入） */
 const headerMonth = useHeaderMonth()
@@ -101,8 +104,11 @@ onUnmounted(() => { if (savedTimer) window.clearTimeout(savedTimer) })
 
 <template>
   <section class="ledger-head">
-    <p class="cl-eyebrow">YOUR MONEY, CLEARLY</p>
-    <h1 class="cl-large-title">账本</h1>
+    <div class="ledger-head-copy">
+      <p class="cl-eyebrow">YOUR MONEY, CLEARLY</p>
+      <h1 class="cl-large-title">账本</h1>
+    </div>
+    <BirthdayGiftEntry v-if="birthdayGiftVisible" @open="openBirthdayGift?.()" />
   </section>
 
   <template v-if="loading">
@@ -179,9 +185,17 @@ onUnmounted(() => { if (savedTimer) window.clearTimeout(savedTimer) })
 
 <style scoped>
 .ledger-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--cl-space-3);
+  margin-bottom: var(--cl-space-4);
+}
+
+.ledger-head-copy {
   display: grid;
   gap: var(--cl-space-1);
-  margin-bottom: var(--cl-space-4);
+  min-width: 0;
 }
 
 .ledger-section {

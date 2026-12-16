@@ -348,3 +348,32 @@ html.cl-solid-material {
     font-feature-settings: var(--cl-num-feature);
   }
 */
+
+/* ───────────────────  9. 生日彩蛋（2026-12-17，固定暖色）  ─────────────────── */
+/* 独立于账本主题的暖色纸面：不随 prefers-color-scheme 变化，只在生日彩蛋内使用。 */
+:root {
+  --cl-bday-paper: #F6EFE1;
+  --cl-bday-paper-deep: #EFE3CE;
+  --cl-bday-photo-edge: #FFFBF2;
+  --cl-bday-ink: #2B2823;
+  --cl-bday-ink-2: #6F6455;
+  --cl-bday-pine: #3F5544;
+  --cl-bday-clay: #8A5138;
+  --cl-bday-gold: #E8C48B;
+  --cl-bday-gold-soft: rgba(232, 196, 139, .46);
+  --cl-bday-light: rgba(232, 180, 112, .38);
+  --cl-bday-grain: rgba(43, 40, 35, .035);
+  --cl-bday-line: rgba(43, 40, 35, .14);
+  --cl-bday-shadow: rgba(43, 40, 35, .24);
+  --cl-bday-shadow-soft: rgba(43, 40, 35, .14);
+  --cl-bday-night: #17130F;
+  --cl-bday-night-2: #211B16;
+  --cl-bday-on-dark: #F7EEDC;
+  --cl-bday-on-dark-2: #C9BDA9;
+  --cl-bday-film-scrim: rgba(23, 19, 15, .82);
+  --cl-bday-film-veil: rgba(23, 19, 15, .72);
+  --cl-bday-film-chip: rgba(247, 238, 220, .16);
+  --cl-bday-tape: rgba(201, 171, 112, .38);
+  --cl-bday-font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Songti TC", "Times New Roman", serif;
+  --cl-bday-ease: cubic-bezier(.22, 1, .36, 1);
+}

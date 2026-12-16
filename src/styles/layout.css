@@ -103,6 +103,11 @@ html.cl-sheet-open,
 html.cl-sheet-open body { overflow: hidden; }
 html.cl-sheet-open .cl-scroll { overflow: hidden; }
 
+/* 生日彩蛋全屏 dialog 打开期间，背景同样不滚动（与 BottomSheet 的状态互不覆盖） */
+html.cl-birthday-open,
+html.cl-birthday-open body { overflow: hidden; }
+html.cl-birthday-open .cl-scroll { overflow: hidden; }
+
 .cl-visually-hidden {
   position: absolute;
   width: 1px;

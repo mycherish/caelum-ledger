@@ -5,6 +5,12 @@ import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AppTabBar from './components/AppTabBar.vue'
 import AppTopBar from './components/AppTopBar.vue'
 import MonthStepper from './components/MonthStepper.vue'
+import BirthdayExperience from './components/birthday/BirthdayExperience.vue'
+import { useBirthdayEasterEgg } from './composables/useBirthdayEasterEgg'
+import { useBirthdayVideoSource } from './composables/useBirthdayVideoSource'
+import { birthdayMedia } from './config/birthday-media'
+import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
+import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
 
 const route = useRoute()
@@ -25,6 +31,49 @@ const headerMonthValue = headerMonth.month
 const ledgerEmpty = ref(false)
 provide('ledgerEmpty', ledgerEmpty)
 const showFab = computed(() => !(route.path === '/' && ledgerEmpty.value))
+
+/* ---- 生日彩蛋：日期、视频就绪度与展示标记分开；只在账本首页满足全部条件时自动展示 ---- */
+const devBirthdayPreview = ref(false)
+/* matched 为空时是 Router 尚未完成初始解析的 START_LOCATION（其 path 也是 /），不能误当首页。 */
+const isLedgerHome = () => route.matched.length > 0 && route.path === '/'
+const birthdayReadinessOptions = {
+  hasReadyVideo: async () => (await birthdayVideoRepository.getReadiness()) === 'ready',
+  isHome: isLedgerHome,
+}
+const {
+  birthdayOpen,
+  giftVisible: birthdayGiftVisible,
+  openGift: openBirthdayGift,
+  closeGift: closeBirthday,
+  refresh: refreshBirthday,
+  deferUntilNextOpen: deferBirthdayAutoShow,
+} = useBirthdayEasterEgg(import.meta.env.DEV ? {
+  ...birthdayReadinessOptions,
+  // 仅开发构建：通过测试入口注入“今天的生日时钟”，正式日期不需要改。
+  now: () => devBirthdayPreview.value ? new Date(`${BIRTHDAY_DATE}T12:00:00+08:00`) : new Date(),
+} : birthdayReadinessOptions)
+provide('birthdayGiftVisible', birthdayGiftVisible)
+provide('openBirthdayGift', openBirthdayGift)
+/* 设置里「完成准备，下次打开时展示」：仅抑制当前前台会话，不写已展示标记。 */
+provide('deferBirthdayAutoShow', deferBirthdayAutoShow)
+const { status: birthdayVideoStatus, url: birthdayVideoUrl } = useBirthdayVideoSource(birthdayOpen, {
+  getVideo: () => birthdayVideoRepository.get(),
+  createObjectURL: (blob) => URL.createObjectURL(blob),
+  revokeObjectURL: (url) => URL.revokeObjectURL(url),
+})
+
+/* 仅 DEV 注入：设置页的「生日彩蛋测试」可绕过系统日期，清除标记后直接打开完整流程。 */
+if (import.meta.env.DEV) {
+  provide('openBirthdayPreview', () => {
+    devBirthdayPreview.value = true
+    try {
+      window.localStorage.removeItem(BIRTHDAY_AUTO_SHOWN_KEY)
+      window.sessionStorage.removeItem(BIRTHDAY_AUTO_SHOWN_KEY)
+    } catch { /* 存储不可用时仍可由当前页面预览 */ }
+    refreshBirthday()
+    openBirthdayGift()
+  })
+}
 
 function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -115,6 +164,14 @@ async function applyUpdate() {
         </button>
       </div>
     </div>
+
+    <BirthdayExperience
+      v-if="birthdayOpen"
+      :video-url="birthdayVideoUrl"
+      :video-source-status="birthdayVideoStatus"
+      :photo-url="birthdayMedia.photoUrl"
+      @close="closeBirthday"
+    />
   </div>
 </template>
 
