@@ -112,12 +112,33 @@ describe('JSON backup validation and import', () => {
     expect(await db.settings.get('currency')).toMatchObject({ value: 'light' })
   })
 
+  it('schemaVersion 2 保留时间、项目和 importKey，并兼容旧版 v1 备份', async () => {
+    const current = transaction({ time: '17:04', project: 'Coffee', importKey: 'csv:abc', note: '原项目：Americano' })
+    await db.transactions.put(current)
+    const exported = await createBackup()
+    expect(exported.schemaVersion).toBe(2)
+    await db.transactions.clear()
+    await restoreBackup(exported)
+    expect(await db.transactions.get('tx-1')).toEqual(current)
+
+    const legacy = clone(backup({ schemaVersion: 1 }))
+    const validated = validateBackup(legacy)
+    expect(validated.transactions[0].time).toBeUndefined()
+    expect(validated.schemaVersion).toBe(2)
+  })
+
+  it('拒绝 v2 备份中格式错误的时间、项目或 importKey', () => {
+    expect(() => validateBackup(backup({ schemaVersion: 2, transactions: [transaction({ time: '25:00' })] }))).toThrow('时间无效')
+    expect(() => validateBackup(backup({ schemaVersion: 2, transactions: [transaction({ project: '   ' })] }))).toThrow('项目无效')
+    expect(() => validateBackup(backup({ schemaVersion: 2, transactions: [transaction({ importKey: '' })] }))).toThrow('导入标识无效')
+  })
+
   it('rejects empty, malformed, unsupported and incompatible backups', async () => {
     await expect(restoreBackup(null)).rejects.toThrow('备份文件格式无效')
     await expect(restoreBackup('')).rejects.toThrow('备份文件格式无效')
     await expect(restoreBackup({})).rejects.toThrow('不支持此备份文件或版本')
     await expect(restoreBackup(backup({ format: 'other' as BackupFile['format'] }))).rejects.toThrow('不支持此备份文件或版本')
-    await expect(restoreBackup(backup({ schemaVersion: 2 }))).rejects.toThrow('备份文件版本不兼容')
+    await expect(restoreBackup(backup({ schemaVersion: 3 }))).rejects.toThrow('备份文件版本不兼容')
     await expect(restoreBackup(without(backup(), 'exportedAt') as unknown)).rejects.toThrow('备份文件缺少导出时间')
     await expect(restoreBackup({ format: 'caelum-ledger-backup', schemaVersion: 1 } as unknown)).rejects.toThrow('备份文件缺少账单、分类或设置数据')
   })

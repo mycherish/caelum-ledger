@@ -104,13 +104,16 @@ const expenseAria = computed(() => `本月支出 ${formatFen(props.expense)} 元
 
 .cl-hero-chip dd {
   margin: 0;
-  font-size: var(--cl-fs-money-m);
+  /* 窄屏仍保留双胶囊，只随宽度微调金额字号，避免卡片被拉成长条。 */
+  font-size: clamp(14px, 4.4vw, var(--cl-fs-money-m));
   line-height: var(--cl-lh-money-m);
   font-weight: var(--cl-weight-semibold);
   color: var(--cl-text-on-material);
 }
 
 @media (max-width: 359px) {
-  .cl-hero-chips { grid-template-columns: minmax(0, 1fr); }
+  .cl-hero { padding: var(--cl-space-4); }
+  .cl-hero-chips { gap: var(--cl-space-1); margin-top: var(--cl-space-3); }
+  .cl-hero-chip { padding: var(--cl-space-2); }
 }
 </style>

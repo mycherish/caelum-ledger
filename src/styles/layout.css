@@ -30,6 +30,9 @@ html body { min-height: 0; }
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-gutter: stable;
+  /* 聚焦输入框或 scrollIntoView 时也避开悬浮顶栏 / TabBar，不能只靠页面两端 padding。 */
+  scroll-padding-block-start: calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap));
+  scroll-padding-block-end: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
 }
 
 .cl-page {

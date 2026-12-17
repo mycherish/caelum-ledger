@@ -5,9 +5,12 @@ export interface Transaction {
   amount: number // integer fen
   categoryId: string
   date: string // local calendar date: YYYY-MM-DD
+  time?: string // optional local time: HH:mm
+  project?: string // optional project name
   note: string
   createdAt: number
   updatedAt: number
+  importKey?: string // optional provenance key for CSV import idempotency
 }
 export interface Category {
   id: string

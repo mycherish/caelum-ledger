@@ -31,6 +31,7 @@ backups/
 # Private birthday media and local deliverables
 /视频素材/
 /生日短片工作区/
+/飞书账单/
 
 # macOS / editors
 .DS_Store

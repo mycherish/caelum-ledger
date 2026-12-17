@@ -88,11 +88,30 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(sheet).toContain("--cl-sheet-kb")
     expect(record).toContain(':keyboard-inset="keyboardInset"')
   });
+  it('软键盘平移可视视口：Sheet 顶边同步 offsetTop，取消按钮保持 44×44 命中区', () => {
+    const cancelBlock = sheetStyle.slice(sheetStyle.indexOf('.cl-sheet-cancel'), sheetStyle.indexOf('.cl-sheet-cancel:active'));
+    expect(cancelBlock).toMatch(/min-width:\s*var\(--cl-hit-min\)/);
+    expect(cancelBlock).toMatch(/min-height:\s*var\(--cl-hit-min\)/);
+    expect(record).toContain(':keyboard-offset-top="keyboardOffsetTop"');
+    expect(sheetStyle).toMatch(/\.cl-sheet--keyboard\s*\{[^}]*top:\s*calc\(var\(--cl-safe-top\)[^;]*--cl-sheet-vv-top/);
+    expect(sheet).toContain('keyboardOffsetTop?: number');
+    expect(record).toContain('keyboardOffsetTop');
+  });
 
-  it('日期与备注在同一张 inset 表单卡里：行高、标签列、输入边界完全一致（1.4.4c 重新设计）', () => {
+  it('分类默认一行 4 个、展开按钮 44 高，按打开时的真实账单排名', () => {
+    expect(fields).toContain('CATEGORY_PREVIEW_COUNT = 4');
+    expect(fields).toContain("'展开全部'");
+    expect(fields).toContain(':aria-expanded="categoriesExpanded"');
+    expect(fieldsStyle).toMatch(/\.cl-cat-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4/);
+    expect(fieldsStyle).toMatch(/\.cl-cat-toggle\s*\{[^}]*min-height:\s*var\(--cl-hit-min\)/);
+    expect(record).toContain('buildCategoryRankings');
+    expect(record).toContain('ledgerRepository.list()');
+  });
+
+  it('日期、时间、备注与项目在同一张 inset 表单卡里：行高、标签列、输入边界完全一致', () => {
     const inputCount = (fields.match(/class="cl-field-input(?:\s|")/g) || []).length;
-    expect(inputCount).toBe(2);
-    expect(fields.match(/class="cl-field-row"/g)?.length).toBe(2);
+    expect(inputCount).toBe(4);
+    expect(fields.match(/class="cl-field-row"/g)?.length).toBe(4);
     expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*background:\s*var\(--cl-fill-1\)/);
     expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*border-radius:\s*var\(--cl-radius-md\)/);
     expect(fieldsStyle).toMatch(/\.cl-field-row\s*\{[^}]*display:\s*flex/);
@@ -115,6 +134,19 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(fieldsStyle).toMatch(/\.cl-field-value\s*\{[^}]*font-size:\s*var\(--cl-fs-headline\)/);
     expect(fieldsStyle).toMatch(/\.cl-field-input--date\s*\{[^}]*position:\s*absolute/);
     expect(fieldsStyle).toMatch(/\.cl-field-input--date\s*\{[^}]*opacity:\s*0/);
+  });
+
+  it('时间同样使用可见左对齐文本 + 透明原生 time 输入，清除按钮独立可点', () => {
+    expect(fields).toContain('cl-field-time-value');
+    expect(fields).toContain('cl-field-input--time');
+    expect(fields).toContain("{{ time || '选择时间' }}");
+    expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*position:\s*relative/);
+    expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*display:\s*flex/);
+    expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*min-inline-size:\s*0/);
+    expect(fieldsStyle).toMatch(/\.cl-field-input--time\s*\{[^}]*position:\s*absolute/);
+    expect(fieldsStyle).toMatch(/\.cl-field-input--time\s*\{[^}]*opacity:\s*0/);
+    expect(fieldsStyle).toMatch(/\[type='date'\],[\s\S]*?\[type='time'\]\s*\{[^}]*appearance:\s*none/);
+    expect(fieldsStyle).toMatch(/\.cl-field-clear\s*\{[^}]*min-inline-size:\s*var\(--cl-hit-min\)/);
   });
 
   it('1.4.4c 视觉重构：金额 Hero、分类图标胶囊、键盘浅色键帽、桌面操作区收窄', () => {

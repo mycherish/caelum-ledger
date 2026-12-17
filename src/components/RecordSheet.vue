@@ -5,12 +5,14 @@ import BottomSheet from './BottomSheet.vue'
 import NumberPad from './NumberPad.vue'
 import RecordFormFields from './RecordFormFields.vue'
 import { useVisualViewport } from '../composables/useVisualViewport'
-import { localDate } from '../domain/date'
+import { isValidLocalTime, localDate, localTime } from '../domain/date'
 import { createId } from '../domain/id'
 import { applyAmountKey, formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domain/money'
 import { ledgerRepository } from '../repositories/ledger'
 import { deleteRecord, saveRecord } from '../views/record-save'
-import type { Category, TransactionType } from '../domain/types'
+import { suggestProjects } from '../domain/project-suggestions'
+import { buildCategoryRankings } from '../domain/category-suggestions'
+import type { Category, Transaction, TransactionType } from '../domain/types'
 
 /**
  * 记账 Modal（Phase 1.4.4a 起由底部 Sheet 改为近全屏 Modal；新增 / 编辑同源）：
@@ -42,8 +44,14 @@ const type = ref<TransactionType>('expense')
 const amount = ref('')
 const categoryId = ref('')
 const date = ref(localDate())
+const time = ref('')
+const project = ref('')
 const note = ref('')
 const createdAt = ref(0)
+const importKey = ref('')
+const allTransactions = ref<Transaction[]>([])
+/* 打开时按真实账单计算一次；弹窗打开期间只读这份快照，关闭后下次打开再计算。 */
+const rankedCategories = ref<Record<TransactionType, Category[]>>({ expense: [], income: [] })
 
 const deleteButtonRef = ref<HTMLButtonElement | null>(null)
 const cancelDeleteRef = ref<HTMLButtonElement | null>(null)
@@ -51,8 +59,10 @@ const cancelDeleteRef = ref<HTMLButtonElement | null>(null)
 const isEditing = computed(() => Boolean(props.editingId))
 const busy = computed(() => saving.value || deleting.value)
 const keyboardInset = computed(() => (keyboard.keyboardOpen.value ? keyboard.keyboardHeight.value : 0));
+const keyboardOffsetTop = computed(() => (keyboard.keyboardOpen.value ? keyboard.offsetTop.value : 0));
 
-const available = computed(() => categories.value.filter((item) => item.type === type.value && item.isActive))
+const available = computed(() => rankedCategories.value[type.value])
+const projectSuggestions = computed(() => suggestProjects(allTransactions.value, project.value))
 const missingCategory = computed<Category | null>(() => {
   if (!isEditing.value || !categoryId.value) return null
   if (available.value.some((item) => item.id === categoryId.value)) return null
@@ -71,9 +81,15 @@ const dateError = computed(() => {
   if (date.value > localDate()) return '不能记录未来日期'
   return ''
 })
+const timeError = computed(() => (time.value && !isValidLocalTime(time.value) ? '时间格式应为 HH:mm' : ''))
+const projectError = computed(() => {
+  const value = project.value.trim()
+  if (value.length > 60) return '项目名称不能超过 60 个字符'
+  return ''
+})
 const canSave = computed(() => {
   if (loading.value || Boolean(loadError.value) || busy.value) return false
-  return isValidAmountFen(amountFen.value) && Boolean(categoryId.value) && !dateError.value
+  return isValidAmountFen(amountFen.value) && Boolean(categoryId.value) && !dateError.value && !timeError.value && !projectError.value
 })
 const saveLabel = computed(() => {
   if (saving.value) return '保存中…'
@@ -95,13 +111,15 @@ const deleteSummary = computed(() => ({
 }));
 
 /* ---- 未保存修改判定：与加载完成时的快照逐字段比较 ---- */
-interface DraftSnapshot { type: TransactionType; amount: string; categoryId: string; date: string; note: string }
+interface DraftSnapshot { type: TransactionType; amount: string; categoryId: string; date: string; time: string; project: string; note: string }
 const initialDraft = ref<DraftSnapshot | null>(null)
 const currentDraft = computed<DraftSnapshot>(() => ({
   type: type.value,
   amount: amount.value,
   categoryId: categoryId.value,
   date: date.value,
+  time: time.value,
+  project: project.value,
   note: note.value,
 }));
 const isDirty = computed(() => {
@@ -128,7 +146,10 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    categories.value = await ledgerRepository.categories()
+    const [categoryRows, historyRows] = await Promise.all([ledgerRepository.categories(), ledgerRepository.list()])
+    categories.value = categoryRows
+    allTransactions.value = historyRows
+    rankedCategories.value = buildCategoryRankings(historyRows, categoryRows, localDate())
     if (isEditing.value) {
       const row = await ledgerRepository.get(props.editingId as string)
       if (!row) {
@@ -140,10 +161,17 @@ async function load() {
       amount.value = formatFenInput(row.amount)
       categoryId.value = row.categoryId
       date.value = row.date
+      time.value = row.time ?? ''
+      project.value = row.project ?? ''
       note.value = row.note;
+      importKey.value = row.importKey ?? ''
     } else {
       categoryId.value = firstCategoryId(type.value)
       date.value = localDate()
+      time.value = localTime()
+      project.value = ''
+      note.value = ''
+      importKey.value = ''
     }
     snapshotDraft()
   } catch (error) {
@@ -174,8 +202,11 @@ async function save() {
       amount: amountFen.value as number,
       categoryId: categoryId.value,
       date: date.value,
+      time: time.value || undefined,
+      project: project.value.trim() || undefined,
       note: note.value,
       createdAt: createdAt.value,
+      importKey: importKey.value || undefined,
     },
     {
       createId,
@@ -270,16 +301,21 @@ function canLeaveRoute(): boolean {
 
 defineExpose({ canLeaveRoute })
 
-watch(
-  () => keyboard.keyboardOpen.value,
-  (isOpen) => {
-    if (!isOpen) return
-    void nextTick(() => {
-      const active = document.activeElement
-      if (active instanceof HTMLElement) active.scrollIntoView?.({ block: 'center' })
-    });
-  },
-);
+/* iOS 键盘会逐帧缩小 visualViewport：不能只在布尔值翻转时滚一次，
+ * 每次键盘 inset 变化（nextTick 等 Sheet 完成收缩）后都要把活动输入框拉回滚动视野。 */
+watch(keyboardInset, (inset) => {
+  if (!keyboard.keyboardOpen.value || inset <= 0) return
+  void nextTick(() => {
+    const active = document.activeElement
+    if (
+      active instanceof HTMLElement &&
+      active.matches('input, textarea, select, [contenteditable="true"]') &&
+      active.closest('.cl-sheet-body')
+    ) {
+      active.scrollIntoView?.({ block: 'center' })
+    }
+  })
+});
 
 onMounted(load);
 </script>
@@ -291,6 +327,7 @@ onMounted(load);
     variant="form"
     :busy="busy"
     :keyboard-inset="keyboardInset"
+    :keyboard-offset-top="keyboardOffsetTop"
     :teleport="teleport"
     @close="onCloseRequest"
     @closed="onClosed"
@@ -350,11 +387,18 @@ onMounted(load);
         :missing-category="missingCategory"
         :date="date"
         :date-error="dateError"
+        :time="time"
+        :time-error="timeError"
+        :project="project"
+        :project-error="projectError"
+        :project-suggestions="projectSuggestions"
         :note="note"
         :disabled="busy"
         @update:type="onTypeChange"
         @update:category-id="categoryId = $event"
         @update:date="date = $event"
+        @update:time="time = $event"
+        @update:project="project = $event"
         @update:note="note = $event"
       />
     </template>

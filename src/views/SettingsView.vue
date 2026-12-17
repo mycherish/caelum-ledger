@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
 import type { BackupFile } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
@@ -110,27 +110,36 @@ onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 <template>
-  <section>
-    <p class="eyebrow">PREFERENCES & DATA</p>
-    <h1>设置</h1>
+  <section class="settings-page">
+    <p class="cl-eyebrow">PREFERENCES & DATA</p>
+    <h1 class="cl-large-title">设置</h1>
     <div class="settings-group">
       <h2>数据管理</h2>
-      <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
-      <label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label>
-      <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
+      <div class="settings-card">
+        <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
+        <label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label>
+        <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
+        <RouterLink class="setting-row" to="/import"><span><strong>导入 CSV</strong><small>先映射、预览核对，再追加到账本</small></span><b>›</b></RouterLink>
+      </div>
     </div>
     <div class="settings-group">
       <h2>关于</h2>
-      <div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div>
-      <div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
+      <div class="settings-card">
+        <div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div>
+        <div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
+      </div>
     </div>
     <div class="settings-group">
       <h2>生日彩蛋</h2>
-      <button class="setting-row" type="button" @click="videoManagerOpen = true"><span><strong>生日彩蛋管理</strong><small>准备视频素材与查看本地存储状态</small></span><b>›</b></button>
+      <div class="settings-card">
+        <button class="setting-row" type="button" @click="videoManagerOpen = true"><span><strong>生日彩蛋管理</strong><small>准备视频素材与查看本地存储状态</small></span><b>›</b></button>
+      </div>
     </div>
     <div v-if="isDev && openBirthdayPreview" class="settings-group" data-dev-birthday-preview>
       <h2>开发测试</h2>
-      <button class="setting-row" type="button" @click="openDevBirthdayPreview"><span><strong>生日彩蛋测试</strong><small>仅开发环境 · 重置并直接打开完整流程</small></span><b>›</b></button>
+      <div class="settings-card">
+        <button class="setting-row" type="button" @click="openDevBirthdayPreview"><span><strong>生日彩蛋测试</strong><small>仅开发环境 · 重置并直接打开完整流程</small></span><b>›</b></button>
+      </div>
     </div>
     <p v-if="message" class="notice">{{ message }}</p>
     <p v-if="errorMessage && !pendingBackup" class="notice notice-error">{{ errorMessage }}</p>
@@ -163,7 +172,91 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   <BirthdayVideoManager :open="videoManagerOpen" @close="closeVideoManager" @finish-later="finishBirthdayPreparation" />
 </template>
 <style scoped>
-.notice-error { color: #9a4f43; background: #f6e9e5; }
+/* 设置页统一改用设计令牌：同一张卡片内的行由统一发丝线分隔，旧 base.css 的 first-of-type 圆角和白线不再命中。 */
+.settings-page > .cl-eyebrow { margin-bottom: var(--cl-space-1); }
+.settings-group {
+  display: grid;
+  gap: var(--cl-space-3);
+  margin: var(--cl-space-6) 0 0;
+}
+.settings-group > h2 {
+  margin: 0;
+  padding-inline: var(--cl-space-1);
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  font-weight: var(--cl-weight-semibold);
+  letter-spacing: 0.04em;
+}
+.settings-card {
+  overflow: hidden;
+  border: var(--cl-hairline) solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-1);
+}
+.settings-card .setting-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-3);
+  inline-size: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--cl-space-3) var(--cl-space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cl-text-1);
+  text-align: left;
+}
+.settings-card .setting-row + .setting-row { border-block-start: var(--cl-hairline) solid var(--cl-line); }
+.settings-card .setting-row > span { display: grid; flex: 1 1 auto; gap: 2px; min-inline-size: 0; }
+.settings-card .setting-row strong {
+  display: block;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  font-weight: var(--cl-weight-semibold);
+}
+.settings-card .setting-row small {
+  display: block;
+  margin: 0;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+.settings-card .setting-row b {
+  flex: none;
+  color: var(--cl-text-4);
+  font-size: var(--cl-fs-title-3);
+  line-height: 1;
+  font-weight: var(--cl-weight-regular);
+}
+.settings-card .setting-row:active { background: var(--cl-fill-1); }
+.settings-card .file-row:focus-within { outline: 2px solid var(--cl-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .settings-card .setting-row:hover { background: var(--cl-fill-1); }
+}
+.notice {
+  margin: var(--cl-space-4) 0 0;
+  padding: var(--cl-space-3) var(--cl-space-4);
+  border: var(--cl-hairline) solid var(--cl-accent-soft-border);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-accent-soft);
+  color: var(--cl-text-2);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+.notice-error { border-color: var(--cl-danger); background: var(--cl-danger-soft); color: var(--cl-danger); }
+.settings-footnote {
+  margin: var(--cl-space-7) var(--cl-space-4) 0;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-caption);
+  line-height: 1.65;
+  text-align: center;
+}
 .restore-backdrop {
   position: fixed;
   inset: 0;
@@ -206,7 +299,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .dialog-button-danger { background: #a45c4f; color: #fff; }
 .dialog-button-secondary:active:not(:disabled), .dialog-button-danger:active:not(:disabled) { transform: scale(.98); }
 @media (prefers-color-scheme: dark) {
-  .notice-error { color: #e0a99e; background: #3a2a28; }
   .restore-dialog { background: #222620; }
   .restore-counts { background: #2b2f29; }
   .restore-warning { background: #3a2a28; color: #e0a99e; }

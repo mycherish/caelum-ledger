@@ -6,8 +6,11 @@ export interface RecordSaveDraft {
   amount: number
   categoryId: string
   date: string
+  time?: string
+  project?: string
   note: string
   createdAt: number
+  importKey?: string
 }
 
 export interface RecordSaveEffects {
@@ -33,9 +36,12 @@ function buildTransaction(draft: RecordSaveDraft, id: string, now: number): Tran
     amount: draft.amount,
     categoryId: draft.categoryId,
     date: draft.date,
+    time: draft.time || undefined,
+    project: draft.project?.trim() || undefined,
     note: draft.note,
     createdAt: draft.createdAt || now,
-    updatedAt: now
+    updatedAt: now,
+    importKey: draft.importKey || undefined
   }
 }
 

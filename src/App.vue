@@ -30,7 +30,7 @@ const headerMonthValue = headerMonth.month
 /* 空账本时隐藏 FAB（LedgerView 会把空态写进来），避免两个等价主操作 */
 const ledgerEmpty = ref(false)
 provide('ledgerEmpty', ledgerEmpty)
-const showFab = computed(() => !(route.path === '/' && ledgerEmpty.value))
+const showFab = computed(() => route.path !== '/import' && !(route.path === '/' && ledgerEmpty.value))
 
 /* ---- 生日彩蛋：日期、视频就绪度与展示标记分开；只在账本首页满足全部条件时自动展示 ---- */
 const devBirthdayPreview = ref(false)

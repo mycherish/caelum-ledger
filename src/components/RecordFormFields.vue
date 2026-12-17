@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { localDate } from '../domain/date'
+import type { ProjectSuggestionGroups } from '../domain/project-suggestions'
 import type { Category, TransactionType } from '../domain/types'
 
 /**
- * 记账表单展示层：收支分段 / 金额显示 / 分类网格 / 日期与备注。
+ * 记账表单展示层：收支分段 / 金额显示 / 分类网格 / 日期、时间、项目与备注。
  * 只负责展示与抛事件，不碰仓储、路由与金额计算；金额字符串由 RecordSheet 维护。
  */
 const props = defineProps<{
@@ -19,6 +20,12 @@ const props = defineProps<{
   missingCategory?: Category | null
   date: string
   dateError: string
+  time: string
+  timeError: string
+  project: string
+  projectError: string
+  /** 由 transactions.project 实时聚合的推荐；不传时不渲染推荐标签 */
+  projectSuggestions?: ProjectSuggestionGroups
   note: string
   disabled?: boolean
 }>()
@@ -27,11 +34,38 @@ const emit = defineEmits<{
   'update:type': [type: TransactionType]
   'update:categoryId': [id: string]
   'update:date': [date: string]
+  'update:time': [time: string]
+  'update:project': [project: string]
   'update:note': [note: string]
 }>()
 
 const maxDate = localDate()
+/* 默认一行 4 个；有停用分类占位时它占一格，避免撑出第二行。 */
+const CATEGORY_PREVIEW_COUNT = 4
+const categoriesExpanded = ref(false)
+const categoryToggle = ref<HTMLButtonElement | null>(null)
+/** 当前分类优先；其余保持 RecordSheet 打开时算好的频率排名。 */
+const orderedCategories = computed(() => {
+  const selected = props.categories.find((category) => category.id === props.categoryId)
+  if (!selected) return props.categories
+  return [selected, ...props.categories.filter((category) => category.id !== selected.id)]
+})
+const categoryPreviewLimit = computed(() => Math.max(0, CATEGORY_PREVIEW_COUNT - (props.missingCategory ? 1 : 0)))
+const canExpandCategories = computed(() => props.categories.length > categoryPreviewLimit.value)
+const visibleCategories = computed(() => categoriesExpanded.value
+  ? orderedCategories.value
+  : orderedCategories.value.slice(0, categoryPreviewLimit.value))
+const hiddenCategoryCount = computed(() => Math.max(0, props.categories.length - visibleCategories.value.length))
+/* 编辑旧账单的已停用占位也真实渲染在网格里，展开后的「全部 N 个」要把它算进去。 */
+const displayedCategoryCount = computed(() => orderedCategories.value.length + (props.missingCategory ? 1 : 0))
 const notePlaceholder = computed(() => (props.type === 'expense' ? '这笔钱花在哪里？' : '这笔收入来自哪里？'))
+const projectFocused = ref(false)
+let projectBlurTimer: number | undefined
+const hasProjectSuggestions = computed(() => {
+  const suggestions = props.projectSuggestions
+  return Boolean(suggestions && (suggestions.frequent.length || suggestions.recent.length || suggestions.matches.length))
+})
+const showProjectSuggestions = computed(() => projectFocused.value && (hasProjectSuggestions.value || Boolean(props.projectSuggestions?.query)))
 /** iOS 原生 date 控件会把值绘制在控件顶部且水平居中；这里只做「显示文本」，真正的原生 input 透明叠在值区域上负责唤起 picker。 */
 const dateLabel = computed(() => {
   const [year, month, day] = props.date.split('-')
@@ -41,21 +75,80 @@ const dateLabel = computed(() => {
 
 function selectType(next: TransactionType) {
   if (props.disabled || next === props.type) return
+  categoriesExpanded.value = false
   emit('update:type', next)
 }
 
 function selectCategory(id: string) {
   if (props.disabled) return
   emit('update:categoryId', id)
+  categoriesExpanded.value = false
 }
+
+async function toggleCategoryGrid() {
+  if (props.disabled) return
+  categoriesExpanded.value = !categoriesExpanded.value
+  /* 展开新增一整组分类后，原先点到的按钮可能被挤到 footer 后面；把同一按钮带回视野。 */
+  await nextTick()
+  categoryToggle.value?.scrollIntoView?.({ block: 'nearest' })
+}
+
+/* 外部切换收支类型时也回到一行常用分类，避免展开态串到另一种类型。 */
+watch(() => props.type, () => { categoriesExpanded.value = false })
 
 function onDateInput(event: Event) {
   emit('update:date', (event.target as HTMLInputElement).value)
 }
 
+function onTimeInput(event: Event) {
+  emit('update:time', (event.target as HTMLInputElement).value)
+}
+
+function onProjectInput(event: Event) {
+  emit('update:project', (event.target as HTMLInputElement).value)
+  projectFocused.value = true
+}
+
+function clearProjectBlurTimer() {
+  if (projectBlurTimer !== undefined) {
+    window.clearTimeout(projectBlurTimer)
+    projectBlurTimer = undefined
+  }
+}
+
+function onProjectFocus() {
+  clearProjectBlurTimer()
+  projectFocused.value = true
+}
+
+function onProjectBlur() {
+  clearProjectBlurTimer()
+  // 留出点击/键盘转到标签的时间；标签容器重新获得焦点时会取消这个计时器。
+  projectBlurTimer = window.setTimeout(() => { projectFocused.value = false; projectBlurTimer = undefined }, 150)
+}
+
+function onProjectSuggestionsFocusIn() {
+  clearProjectBlurTimer()
+  projectFocused.value = true
+}
+
+function selectProjectSuggestion(name: string) {
+  if (props.disabled) return
+  clearProjectBlurTimer()
+  emit('update:project', name)
+  projectFocused.value = false
+}
+
+function clearTime() {
+  if (props.disabled) return
+  emit('update:time', '')
+}
+
 function onNoteInput(event: Event) {
   emit('update:note', (event.target as HTMLInputElement).value)
 }
+
+onBeforeUnmount(clearProjectBlurTimer)
 </script>
 
 <template>
@@ -82,9 +175,14 @@ function onNoteInput(event: Event) {
 
     <div class="cl-category-block">
       <span class="cl-field-label" id="cl-category-label">分类</span>
-      <div class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
+      <div id="cl-cat-options" class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
+        <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--chosen cl-cat-tile--disabled" aria-pressed="true" disabled>
+          <span class="cl-cat-icon" aria-hidden="true">{{ missingCategory.icon }}</span>
+          <small>{{ missingCategory.name }}</small>
+          <em>已停用</em>
+        </button>
         <button
-          v-for="category in categories"
+          v-for="category in visibleCategories"
           :key="category.id"
           type="button"
           class="cl-cat-tile"
@@ -96,13 +194,23 @@ function onNoteInput(event: Event) {
           <span class="cl-cat-icon" aria-hidden="true">{{ category.icon }}</span>
           <small>{{ category.name }}</small>
         </button>
-        <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--disabled" aria-pressed="true" disabled>
-          <span class="cl-cat-icon" aria-hidden="true">{{ missingCategory.icon }}</span>
-          <small>{{ missingCategory.name }}</small>
-          <em>已停用</em>
-        </button>
       </div>
-      <p v-if="!categories.length" class="cl-form-error" role="alert">没有可用分类</p>
+      <button
+        v-if="canExpandCategories"
+        ref="categoryToggle"
+        type="button"
+        class="cl-cat-toggle"
+        :class="{ 'cl-cat-toggle--expanded': categoriesExpanded }"
+        aria-controls="cl-cat-options"
+        :aria-expanded="categoriesExpanded"
+        :disabled="disabled"
+        @click="toggleCategoryGrid"
+      >
+        <span class="cl-cat-toggle-label">{{ categoriesExpanded ? '收起分类' : '展开全部' }}</span>
+        <span class="cl-cat-toggle-meta">{{ categoriesExpanded ? `已显示全部 ${displayedCategoryCount} 个` : `还有 ${hiddenCategoryCount} 个` }}</span>
+        <svg class="cl-cat-toggle-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <p v-if="!categories.length && !missingCategory" class="cl-form-error" role="alert">没有可用分类</p>
     </div>
 
     <div class="cl-field-card">
@@ -121,6 +229,30 @@ function onNoteInput(event: Event) {
           />
         </span>
       </label>
+      <div class="cl-field-row">
+        <span class="cl-field-name">时间</span>
+        <span class="cl-field-control cl-field-control--time">
+          <span class="cl-field-time-value">
+            <span class="cl-field-value" :class="{ 'cl-field-value--empty': !time }" aria-hidden="true">{{ time || '选择时间' }}</span>
+            <input
+              class="cl-field-input cl-field-input--time"
+              type="time"
+              :value="time"
+              :disabled="disabled"
+              aria-label="时间"
+              @input="onTimeInput"
+            />
+          </span>
+          <button
+            v-if="time"
+            type="button"
+            class="cl-field-clear"
+            :disabled="disabled"
+            aria-label="清除时间"
+            @click="clearTime"
+          >清除</button>
+        </span>
+      </div>
       <label class="cl-field-row">
         <span class="cl-field-name">备注</span>
         <span class="cl-field-control">
@@ -135,8 +267,89 @@ function onNoteInput(event: Event) {
           />
         </span>
       </label>
+      <label class="cl-field-row">
+        <span class="cl-field-name">项目</span>
+        <span class="cl-field-control">
+          <input
+            class="cl-field-input"
+            type="text"
+            maxlength="60"
+            :value="project"
+            placeholder="可选，例如 Coffee"
+            :disabled="disabled"
+            aria-label="项目"
+            autocomplete="off"
+            @input="onProjectInput"
+            @focus="onProjectFocus"
+            @blur="onProjectBlur"
+          />
+        </span>
+      </label>
+    </div>
+    <div
+      v-if="showProjectSuggestions && projectSuggestions"
+      class="cl-project-suggestions"
+      role="group"
+      aria-label="项目推荐"
+      @focusin="onProjectSuggestionsFocusIn"
+    >
+      <template v-if="!projectSuggestions.query">
+        <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
+          <span class="cl-suggestion-label">常用</span>
+          <div class="cl-suggestion-tags">
+            <button
+              v-for="item in projectSuggestions.frequent"
+              :key="'frequent-' + item.name"
+              type="button"
+              class="cl-project-tag"
+              :disabled="disabled"
+              :aria-label="`${item.name}，常用 ${item.count} 次`"
+              @mousedown.prevent
+              @click="selectProjectSuggestion(item.name)"
+            >
+              <span>{{ item.name }}</span><small>{{ item.count }}次</small>
+            </button>
+          </div>
+        </div>
+        <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
+          <span class="cl-suggestion-label">最近</span>
+          <div class="cl-suggestion-tags">
+            <button
+              v-for="item in projectSuggestions.recent"
+              :key="'recent-' + item.name"
+              type="button"
+              class="cl-project-tag"
+              :disabled="disabled"
+              :aria-label="`${item.name}，最近使用`"
+              @mousedown.prevent
+              @click="selectProjectSuggestion(item.name)"
+            ><span>{{ item.name }}</span></button>
+          </div>
+        </div>
+        <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
+      </template>
+      <template v-else>
+        <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
+          <span class="cl-suggestion-label">匹配项目</span>
+          <div class="cl-suggestion-tags">
+            <button
+              v-for="item in projectSuggestions.matches"
+              :key="'match-' + item.name"
+              type="button"
+              class="cl-project-tag"
+              :disabled="disabled"
+              :aria-label="`${item.name}，使用 ${item.count} 次`"
+              @mousedown.prevent
+              @click="selectProjectSuggestion(item.name)"
+            ><span>{{ item.name }}</span></button>
+          </div>
+        </div>
+        <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
+      </template>
     </div>
     <p v-if="dateError" class="cl-form-error" role="alert">{{ dateError }}</p>
+    <p v-if="timeError" class="cl-form-error" role="alert">{{ timeError }}</p>
+    <p v-if="projectError" class="cl-form-error" role="alert">{{ projectError }}</p>
   </div>
 </template>
 
@@ -272,6 +485,47 @@ function onNoteInput(event: Event) {
   gap: var(--cl-space-2);
 }
 
+.cl-cat-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  min-width: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  margin-inline-start: calc(var(--cl-space-2) * -1);
+  padding-inline: var(--cl-space-2);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-accent);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  font-weight: var(--cl-weight-medium);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.cl-cat-toggle-meta {
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-caption);
+  font-weight: var(--cl-weight-regular);
+}
+
+.cl-cat-toggle-chevron {
+  flex: none;
+  transition: transform var(--cl-dur-state) var(--cl-ease-press);
+}
+
+.cl-cat-toggle--expanded .cl-cat-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.cl-cat-toggle:active {
+  background: var(--cl-fill-1);
+}
+
+.cl-cat-toggle:disabled {
+  opacity: 0.5;
+}
+
 .cl-cat-tile {
   position: relative;
   display: grid;
@@ -405,6 +659,18 @@ function onNoteInput(event: Event) {
 .cl-field-value--empty {
   color: var(--cl-text-4);
 }
+
+/* 时间与日期共用同一套可见文本与行内起点；原生控件只作不可见的系统 picker 触发器。 */
+.cl-field-control--time { gap: var(--cl-space-2); }
+.cl-field-time-value {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 100%;
+}
+.cl-field-time-value .cl-field-value { flex: 1 1 auto; min-inline-size: 0; }
 /* 输入本体不再画自己的边框：整行就是热区，输入区 100% 填满右侧 */
 .cl-field-input {
   display: block;
@@ -432,10 +698,95 @@ function onNoteInput(event: Event) {
   border-radius: var(--cl-radius-xs);
 }
 
-.cl-field-input[type='date'] {
+.cl-field-input[type='date'], .cl-field-input[type='time'] {
   -webkit-appearance: none;
   appearance: none;
   text-align: start;
+}
+
+/* 项目推荐：轻量胶囊，仅在使用项目输入框时出现，避免长期挤占表单。 */
+.cl-project-suggestions {
+  display: grid;
+  gap: var(--cl-space-2);
+  margin-top: calc(var(--cl-space-2) * -1);
+  padding: var(--cl-space-2) var(--cl-space-3);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-fill-1);
+}
+
+.cl-suggestion-group {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cl-space-2);
+}
+
+.cl-suggestion-label {
+  flex: none;
+  padding-block: var(--cl-space-2);
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-caption);
+  line-height: 1;
+}
+
+.cl-suggestion-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.cl-project-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  min-height: var(--cl-hit-min);
+  padding: 0 var(--cl-space-3);
+  overflow-wrap: anywhere;
+  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-surface);
+  color: var(--cl-text-2);
+  font-size: var(--cl-fs-footnote);
+  line-height: 1.1;
+}
+
+.cl-project-tag small {
+  flex: none;
+  color: var(--cl-text-4);
+  font-size: var(--cl-fs-caption-2);
+}
+
+.cl-project-tag:active {
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+}
+
+.cl-project-tag:disabled {
+  opacity: 0.5;
+}
+
+.cl-suggestion-hint {
+  margin: 0;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+
+.cl-field-clear {
+  flex: none;
+  min-inline-size: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  padding-inline: var(--cl-space-2);
+  border-radius: var(--cl-radius-sm);
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  white-space: nowrap;
+}
+
+.cl-field-clear:disabled {
+  opacity: 0.5;
 }
 
 /* 原生 date 只负责唤起系统 picker：铺满控件区但透明，值由上面的 .cl-field-value 绘制 */
@@ -449,6 +800,16 @@ function onNoteInput(event: Event) {
 }
 .cl-field-input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.35;
+}
+
+/* 原生 time 值不参与绘制，避免 iOS Safari 把时间强制居中。 */
+.cl-field-input--time {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 </style>

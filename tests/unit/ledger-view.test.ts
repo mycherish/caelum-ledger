@@ -1,0 +1,192 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { nextTick } from 'vue'
+import LedgerView from '../../src/views/LedgerView.vue'
+import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
+import type { Transaction } from '../../src/domain/types'
+
+const repo = vi.hoisted(() => ({
+  list: vi.fn(), categories: vi.fn(), totals: vi.fn(), count: vi.fn(),
+}))
+vi.mock('../../src/repositories/ledger', () => ({ ledgerRepository: repo }))
+
+const ROWS: Transaction[] = [
+  { id: 'a', type: 'expense', amount: 100, categoryId: 'expense-0', date: '2026-12-17', time: '08:30', project: 'Coffee', note: '早晨拿铁', createdAt: 1, updatedAt: 1 },
+  { id: 'b', type: 'expense', amount: 200, categoryId: 'expense-1', date: '2026-12-16', time: '12:00', project: 'SubWay', note: '工作午餐', createdAt: 2, updatedAt: 2 },
+  { id: 'c', type: 'expense', amount: 300, categoryId: 'expense-3', date: '2026-12-15', project: undefined, note: 'Netflix 月费', createdAt: 3, updatedAt: 3 },
+  { id: 'd', type: 'expense', amount: 400, categoryId: 'expense-1', date: '2026-12-14', time: '10:00', project: 'Coffee', note: '周末午餐', createdAt: 4, updatedAt: 4 },
+]
+const Blank = { render: () => null }
+const wrappers: Array<{ unmount: () => void }> = []
+
+async function mountLedger() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: Blank },
+      { path: '/record', component: Blank, meta: { overlay: true } },
+      { path: '/statistics', component: Blank },
+      { path: '/settings', component: Blank },
+    ],
+  })
+  await router.push('/'); await router.isReady()
+  const wrapper = mount(LedgerView, { global: { plugins: [router] }, attachTo: document.body })
+  wrappers.push(wrapper)
+  await flushPromises(); await nextTick()
+  return wrapper
+}
+const rowIds = (wrapper: Awaited<ReturnType<typeof mountLedger>>) => wrapper.findAll('.cl-row-main').map((row) => row.attributes('aria-label')?.split('，')[0])
+
+describe('LedgerView 搜索与分类筛选集成', () => {
+  beforeEach(() => {
+    repo.list.mockReset().mockResolvedValue(ROWS.map((row) => ({ ...row })))
+    repo.categories.mockReset().mockResolvedValue(DEFAULT_CATEGORIES.map((row) => ({ ...row })))
+    repo.totals.mockReset().mockResolvedValue({ income: 0, expense: 1000 })
+    repo.count.mockReset().mockResolvedValue(ROWS.length)
+  })
+  afterEach(() => { for (const wrapper of wrappers) wrapper.unmount(); wrappers.length = 0 })
+
+  it('输入实时只搜项目和备注：忽略大小写与首尾空格，部分关键词即可匹配项目或备注', async () => {
+    const wrapper = await mountLedger()
+    const search = wrapper.get('.ledger-search input')
+    expect(search.attributes('placeholder')).toBe('搜索项目或备注')
+    expect(rowIds(wrapper)).toEqual(['编辑：Coffee', '编辑：SubWay', '编辑：居住', '编辑：Coffee'])
+
+    await search.setValue('  cof  '); await nextTick()
+    expect(rowIds(wrapper)).toEqual(['编辑：Coffee', '编辑：Coffee'])
+    await search.setValue('WAY'); await nextTick()
+    expect(rowIds(wrapper)).toEqual(['编辑：SubWay'])
+    await search.setValue('月费'); await nextTick()
+    expect(rowIds(wrapper)).toEqual(['编辑：居住'])
+    await search.setValue('餐饮'); await nextTick()
+    expect(rowIds(wrapper)).toEqual([])
+    expect(wrapper.get('.cl-empty-title').text()).toBe('没有匹配的账单')
+  })
+
+  it('当前月只占全部记录一部分时，明确提示其他月份还有多少笔，避免误判历史导入丢失', async () => {
+    repo.count.mockResolvedValue(159)
+    repo.list.mockResolvedValue([ROWS[0]])
+    const wrapper = await mountLedger()
+
+    expect(wrapper.get('.ledger-other-month-hint').text()).toContain('其他月份还有 158 笔')
+    expect(wrapper.get('.ledger-other-month-hint').text()).toContain('切换月份')
+    await wrapper.get('.ledger-search input').setValue('不会命中')
+    await nextTick()
+    expect(wrapper.get('.ledger-other-month-hint').text()).toContain('其他月份还有 158 笔')
+  })
+
+  it('从有结果变为零结果时，把无结果空态滚入视野；有结果或空态切换不重复滚动', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined)
+    try {
+      const wrapper = await mountLedger()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      const search = wrapper.get('.ledger-search input')
+
+      await search.setValue('餐饮'); await nextTick()
+      expect(wrapper.get('.cl-empty-title').text()).toBe('没有匹配的账单')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(scrollIntoView.mock.contexts[0]).toBe(wrapper.get('.cl-empty').element)
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' })
+
+      await search.setValue('月费'); await nextTick()
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      await search.setValue('不存在'); await nextTick()
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+
+      const clear = wrapper.findAll('button').find((button) => button.text() === '清除筛选')!
+      await clear.trigger('click'); await nextTick()
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    } finally {
+      scrollIntoView.mockRestore()
+    }
+  })
+
+  it('分类筛选使用自定义分组菜单：选中后关闭并仅显示该类账单；清除筛选恢复全部', async () => {
+    const wrapper = await mountLedger()
+    const trigger = () => wrapper.get('.ledger-category-trigger')
+    const option = (label: string) => wrapper.findAll('.ledger-category-option').find((item) => item.text().includes(label))!
+    expect(wrapper.find('select').exists()).toBe(false)
+    expect(trigger().text()).toContain('全部分类')
+    expect(trigger().attributes('aria-haspopup')).toBe('listbox')
+    expect(trigger().attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
+
+    await trigger().trigger('click')
+    expect(trigger().attributes('aria-expanded')).toBe('true')
+    expect(trigger().attributes('aria-controls')).toBe(wrapper.get('.ledger-category-menu').attributes('id'))
+    expect(wrapper.findAll('.ledger-category-group-label').map((group) => group.text())).toEqual(['支出', '收入'])
+    expect(wrapper.findAll('.ledger-category-option')).toHaveLength(DEFAULT_CATEGORIES.length + 1)
+    expect(wrapper.findAll('.ledger-category-option')[0].text()).toBe('全部分类')
+
+    await option('交通').trigger('click'); await nextTick()
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
+    expect(trigger().attributes('aria-expanded')).toBe('false')
+    expect(trigger().text()).toContain('交通')
+    expect(rowIds(wrapper)).toEqual(['编辑：SubWay', '编辑：Coffee'])
+    expect(wrapper.get('.ledger-section-count').text()).toBe('2 / 4 笔')
+
+    await trigger().trigger('click')
+    const selected = option('交通')
+    expect(selected.attributes('aria-selected')).toBe('true')
+    expect(selected.classes()).toContain('ledger-category-option--selected')
+    expect(selected.find('.ledger-category-check').exists()).toBe(true)
+    const all = option('全部分类')
+    expect(all.attributes('aria-selected')).toBe('false')
+    expect(all.find('.ledger-category-check').exists()).toBe(false)
+    await selected.trigger('click'); await nextTick()
+
+    await wrapper.get('.ledger-search input').setValue('  COFFEE  '); await nextTick()
+    expect(rowIds(wrapper)).toEqual(['编辑：Coffee'])
+    expect(wrapper.get('.ledger-section-count').text()).toBe('1 / 4 笔')
+    await wrapper.get('.ledger-search input').setValue('午餐'); await nextTick()
+    expect(rowIds(wrapper)).toEqual(['编辑：SubWay', '编辑：Coffee'])
+    await wrapper.get('.ledger-search input').setValue('月费'); await nextTick()
+    expect(rowIds(wrapper)).toEqual([])
+    const clear = wrapper.findAll('button').find((button) => button.text() === '清除筛选')!
+    await clear.trigger('click'); await nextTick()
+    expect(rowIds(wrapper)).toHaveLength(4)
+    expect((wrapper.get('.ledger-search input').element as HTMLInputElement).value).toBe('')
+    expect(trigger().text()).toContain('全部分类')
+  })
+
+  it('自定义菜单：点击外部关闭；Escape 关闭并把焦点还给触发按钮', async () => {
+    const wrapper = await mountLedger()
+    const trigger = wrapper.get('.ledger-category-trigger')
+    await trigger.trigger('click')
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(true)
+
+    wrapper.get('.ledger-search input').element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+
+    trigger.element.focus()
+    await trigger.trigger('click')
+    await trigger.trigger('keydown', { key: 'Escape' })
+    await nextTick(); await nextTick()
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger.element)
+  })
+
+  it('键盘可用：ArrowDown 打开菜单并移动活动选项，Enter 选中后关闭', async () => {
+    const wrapper = await mountLedger()
+    const trigger = wrapper.get('.ledger-category-trigger')
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    const options = wrapper.findAll('.ledger-category-option')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    expect(trigger.attributes('aria-activedescendant')).toBe(options[0].attributes('id'))
+
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
+    expect(trigger.attributes('aria-activedescendant')).toBe(options[1].attributes('id'))
+    await trigger.trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
+    expect(trigger.text()).toContain(options[1].text())
+    expect(rowIds(wrapper)).toEqual(['编辑：Coffee'])
+  })
+})

@@ -154,6 +154,9 @@ describe('触控尺寸、安全区与壳结构', () => {
     expect(layout).toMatch(/\.cl-app\s*\{[^}]*height:\s*100dvh/)
     expect(layout).toMatch(/\.cl-app\s*\{[^}]*overflow:\s*hidden/)
     expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*overflow-y:\s*auto/)
+    // 聚焦/scrollIntoView 同样要绕过悬浮顶栏与 TabBar，不能只靠页面两端 padding。
+    expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*scroll-padding-block-start:\s*calc\(var\(--cl-topbar-inset\) \+ var\(--cl-nav-height\) \+ var\(--cl-topbar-gap\)\)/)
+    expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*scroll-padding-block-end:\s*calc\(var\(--cl-tabbar-height\) \+ var\(--cl-tabbar-inset\) \+ var\(--cl-safe-bottom\) \+ var\(--cl-space-3\)\)/)
     // 内容上下预留必须是公式（随安全区变化），不是硬编码的 115/124
     // 上预留与悬浮顶栏共用 --cl-topbar-inset，避免安全区被两处重复叠加
     expect(layout).toContain('calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap))')

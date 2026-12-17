@@ -16,6 +16,10 @@ const props = defineProps<{
   /** 分类图标字符（现有数据是单个汉字） */
   icon: string
   note: string
+  /** 可选项目；有项目时作为主标题，分类名退到副信息 */
+  project?: string
+  /** 可选本地时间 HH:mm */
+  time?: string
   /** 金额（分，正整数） */
   amount: number
   type: TransactionType
@@ -26,10 +30,18 @@ const emit = defineEmits<{
 }>()
 
 const hasNote = computed(() => props.note.trim().length > 0)
+const displayName = computed(() => props.project?.trim() || props.name)
 const noteLabel = computed(() => (hasNote.value ? props.note.trim() : '无备注'))
+const subtitle = computed(() => {
+  const parts: string[] = []
+  if (props.time) parts.push(props.time)
+  if (props.project?.trim() && props.name) parts.push(props.name)
+  if (hasNote.value) parts.push(props.note.trim())
+  return parts.join(' · ')
+})
 const typeLabel = computed(() => (props.type === 'income' ? '收入' : '支出'))
 const amountText = computed(() => signedFen(props.amount, props.type))
-const rowAria = computed(() => `编辑：${props.name}，${noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
+const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value || noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
 </script>
 
 <template>
@@ -37,8 +49,8 @@ const rowAria = computed(() => `编辑：${props.name}，${noteLabel.value}，${
     <button class="cl-row-main" type="button" :aria-label="rowAria" @click="emit('edit', id)">
       <span class="cl-row-icon" aria-hidden="true">{{ icon }}</span>
       <span class="cl-row-text" aria-hidden="true">
-        <b class="cl-row-title">{{ name }}</b>
-        <small v-if="hasNote" class="cl-row-note" :title="note">{{ note }}</small>
+        <b class="cl-row-title">{{ displayName }}</b>
+        <small v-if="subtitle" class="cl-row-note" :title="subtitle">{{ subtitle }}</small>
       </span>
       <span class="cl-row-amount cl-money" :class="`cl-row-amount--${type}`" aria-hidden="true">
         {{ amountText }}

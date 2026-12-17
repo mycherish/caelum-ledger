@@ -25,7 +25,7 @@ afterAll(() => { db.close() })
 
 describe('ledger repository', () => {
   it('seeds the built-in categories once', async () => {
-    expect(await ledgerRepository.categories('expense')).toHaveLength(8)
+    expect(await ledgerRepository.categories('expense')).toHaveLength(12)
     expect(await ledgerRepository.categories('income')).toHaveLength(5)
   })
   it('creates expense and income records with integer fen amounts and calendar dates', async () => {
@@ -61,5 +61,23 @@ describe('ledger repository', () => {
     await expect(ledgerRepository.save(transaction({ amount: 0 }))).rejects.toThrow('金额')
     await expect(ledgerRepository.save(transaction({ amount: 1.5 }))).rejects.toThrow('金额')
     await expect(ledgerRepository.save(transaction({ date: '2026-02-30' }))).rejects.toThrow('日期')
+  })
+  it('同日按时间倒序，没有时间的旧记录排在后面', async () => {
+    await ledgerRepository.save(transaction({ id: 'no-time', createdAt: 300 }))
+    await ledgerRepository.save(transaction({ id: 'morning', time: '08:05', createdAt: 1000 }))
+    await ledgerRepository.save(transaction({ id: 'evening', time: '17:04', createdAt: 100 }))
+    await ledgerRepository.save(transaction({ id: 'next-day', date: '2026-12-11', createdAt: 50 }))
+    expect((await ledgerRepository.list('2026-12')).map(row => row.id)).toEqual(['next-day', 'evening', 'morning', 'no-time'])
+  })
+  it('保存项目、时间和 importKey 时校验并归一空白，不写空字段', async () => {
+    await ledgerRepository.save(transaction({ project: '  Coffee   工作  ', time: '17:04', importKey: 'csv:abc' }))
+    expect(await ledgerRepository.get('tx-1')).toMatchObject({ project: 'Coffee 工作', time: '17:04', importKey: 'csv:abc' })
+    await expect(ledgerRepository.save(transaction({ id: 'bad-time', time: '24:00' }))).rejects.toThrow('时间格式')
+    await expect(ledgerRepository.save(transaction({ id: 'bad-project', project: 'x'.repeat(61) }))).rejects.toThrow('项目名称过长')
+    await ledgerRepository.save(transaction({ id: 'cleared', project: '   ', time: '', importKey: '' }))
+    const cleared = await ledgerRepository.get('cleared')
+    expect(cleared?.project).toBeUndefined()
+    expect(cleared?.time).toBeUndefined()
+    expect(cleared?.importKey).toBeUndefined()
   })
 })

@@ -5,6 +5,7 @@ import LedgerView from './views/LedgerView.vue'
 import RecordView from './views/RecordView.vue'
 import StatisticsView from './views/StatisticsView.vue'
 import SettingsView from './views/SettingsView.vue'
+import ImportView from './views/ImportView.vue'
 import { initializeDatabase } from './repositories/db'
 import { decodeGitHubPagesRedirect } from './router/github-pages'
 import './styles/base.css'
@@ -21,7 +22,8 @@ const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL
     children: [{ path: 'record', component: RecordView, meta: { overlay: true } }],
   },
   { path: '/statistics', component: StatisticsView },
-  { path: '/settings', component: SettingsView }
+  { path: '/settings', component: SettingsView },
+  { path: '/import', component: ImportView }
 ] })
 initializeDatabase().then(() => createApp(App).use(router).mount('#app')).catch(error => {
   console.error(error)

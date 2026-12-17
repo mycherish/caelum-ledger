@@ -9,6 +9,8 @@ import { isKeyboardOpen, keyboardHeight } from '../components/keyboard-viewport'
 export function useVisualViewport() {
   const height = ref(0)
   const visible = ref(false)
+  /** 键盘导致可视视口相对布局视口向下的偏移；Sheet 必须同步移动顶边。 */
+  const offsetTop = ref(0)
   let frame = 0
 
   function read() {
@@ -16,6 +18,7 @@ export function useVisualViewport() {
     if (!viewport) {
       height.value = 0
       visible.value = false
+      offsetTop.value = 0
       return
     }
     const next = keyboardHeight({
@@ -24,6 +27,7 @@ export function useVisualViewport() {
       offsetTop: viewport.offsetTop,
     })
     height.value = next
+    offsetTop.value = Number.isFinite(viewport.offsetTop) ? Math.max(0, viewport.offsetTop) : 0
     visible.value = isKeyboardOpen(next)
   }
 
@@ -51,5 +55,5 @@ export function useVisualViewport() {
     window.removeEventListener('orientationchange', schedule)
   })
 
-  return { keyboardHeight: height, keyboardOpen: visible }
+  return { keyboardHeight: height, keyboardOpen: visible, offsetTop }
 }

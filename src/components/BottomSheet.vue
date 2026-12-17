@@ -33,13 +33,15 @@ const props = withDefaults(
     initialFocus?: 'panel' | 'cancel'
     /** 软键盘高度（px）：>0 时面板底部贴到键盘上沿，内部滚动区自动收缩 */
     keyboardInset?: number
+    /** visualViewport.offsetTop（px）：iOS 键盘使可视视口下移时，面板顶边要同步下移 */
+    keyboardOffsetTop?: number
     /**
      * 是否 Teleport 到 body（默认 true）。生产环境必须为 true：dialog 留在账本滚动容器内会触发
      * iOS WebKit 的 top-layer 命中偏移（1.4.4a P0）。测试/嵌入式场景可置 false 以在原地渲染。
      */
     teleport?: boolean
   }>(),
-  { variant: 'form', closeOnBackdrop: undefined, closeOnEsc: true, busy: false, initialFocus: 'panel', keyboardInset: 0, teleport: true },
+  { variant: 'form', closeOnBackdrop: undefined, closeOnEsc: true, busy: false, initialFocus: 'panel', keyboardInset: 0, keyboardOffsetTop: 0, teleport: true },
 )
 
 const emit = defineEmits<{
@@ -70,7 +72,10 @@ const sheetClasses = computed(() => [
 ])
 const sheetStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = {}
-  if (hasKeyboardInset.value) style['--cl-sheet-kb'] = `${Math.round(props.keyboardInset)}px`
+  if (hasKeyboardInset.value) {
+    style['--cl-sheet-kb'] = `${Math.round(props.keyboardInset)}px`
+    if (props.keyboardOffsetTop > 0) style['--cl-sheet-vv-top'] = `${Math.round(props.keyboardOffsetTop)}px`
+  }
   return style
 })
 
@@ -262,6 +267,7 @@ onBeforeUnmount(() => {
 /* form：近全屏 Modal，内部 body 独立滚动，header/footer 固定 */
 /* 软键盘打开：Modal 底边贴到键盘上沿，高度同步收缩（键盘高度由 RecordSheet 写入 --cl-sheet-kb） */
 .cl-sheet--keyboard {
+  top: calc(var(--cl-safe-top) + var(--cl-space-2) + var(--cl-sheet-vv-top, 0px));
   bottom: calc(var(--cl-safe-bottom) + var(--cl-space-2) + var(--cl-sheet-kb, 0px));
 }
 

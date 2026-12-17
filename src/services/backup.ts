@@ -1,9 +1,10 @@
 import { db } from '../repositories/db'
-import { isValidLocalDate } from '../domain/date'
+import { isValidLocalDate, isValidLocalTime } from '../domain/date'
+import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
 import type { AppSettings, BackupFile, Category, Transaction, TransactionType } from '../domain/types'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 function invalid(message: string): never {
   throw new Error(message)
@@ -55,7 +56,26 @@ function validateTransaction(value: unknown, index: number): Transaction {
   const createdAt = requireTimestamp(value.createdAt, `第 ${index + 1} 条账单的创建时间无效`)
   const updatedAt = requireTimestamp(value.updatedAt, `第 ${index + 1} 条账单的更新时间无效`)
 
-  return { id, type, amount, categoryId, date, note, createdAt, updatedAt }
+  let time: string | undefined
+  if (value.time !== undefined) {
+    if (typeof value.time !== 'string' || !isValidLocalTime(value.time)) invalid(`第 ${index + 1} 条账单的时间无效`)
+    time = value.time
+  }
+
+  let project: string | undefined
+  if (value.project !== undefined) {
+    if (typeof value.project !== 'string') invalid(`第 ${index + 1} 条账单的项目无效`)
+    project = normalizeProjectName(value.project)
+    if (!project || project.length > PROJECT_MAX_LENGTH) invalid(`第 ${index + 1} 条账单的项目无效`)
+  }
+
+  let importKey: string | undefined
+  if (value.importKey !== undefined) {
+    if (typeof value.importKey !== 'string' || value.importKey.length === 0) invalid(`第 ${index + 1} 条账单的导入标识无效`)
+    importKey = value.importKey
+  }
+
+  return { id, type, amount, categoryId, date, note, createdAt, updatedAt, ...(time ? { time } : {}), ...(project ? { project } : {}), ...(importKey ? { importKey } : {}) }
 }
 
 function validateCategory(value: unknown, index: number): Category {
@@ -86,7 +106,7 @@ function validateSetting(value: unknown, index: number): AppSettings {
 export function validateBackup(data: unknown): BackupFile {
   if (!isRecord(data)) invalid('备份文件格式无效')
   if (data.format !== BACKUP_FORMAT) invalid('不支持此备份文件或版本')
-  if (data.schemaVersion !== SCHEMA_VERSION) invalid('备份文件版本不兼容，仅支持 schemaVersion 1')
+  if (data.schemaVersion !== 1 && data.schemaVersion !== SCHEMA_VERSION) invalid('备份文件版本不兼容，仅支持 schemaVersion 1 或 2')
   if (!Array.isArray(data.transactions) || !Array.isArray(data.categories) || !Array.isArray(data.settings)) {
     invalid('备份文件缺少账单、分类或设置数据')
   }
@@ -136,8 +156,12 @@ export function parseBackupJson(text: string): BackupFile {
 }
 
 export async function createBackup(): Promise<BackupFile> {
-  const [transactions, categories, settings] = await Promise.all([db.transactions.toArray(), db.categories.toArray(), db.settings.toArray()])
-  return { format: 'caelum-ledger-backup', schemaVersion: 1, exportedAt: new Date().toISOString(), transactions, categories, settings }
+  const snapshot = await db.transaction('r', db.transactions, db.categories, db.settings, async () => ({
+    transactions: await db.transactions.toArray(),
+    categories: await db.categories.toArray(),
+    settings: await db.settings.toArray(),
+  }))
+  return { format: 'caelum-ledger-backup', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
 }
 
 export async function restoreBackup(data: unknown): Promise<void> {
@@ -166,6 +190,6 @@ export async function exportCsv() {
   const categories = await db.categories.toArray()
   const names = new Map(categories.map(c => [c.id, c.name]))
   const escape = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
-  const lines = [['日期','类型','金额(元)','分类','备注'], ...rows.map(r => [r.date, r.type === 'expense' ? '支出' : '收入', (r.amount / 100).toFixed(2), names.get(r.categoryId) ?? '已删除分类', r.note])]
+  const lines = [['日期','时间','类型','金额(元)','分类','项目','备注'], ...rows.map(r => [r.date, r.time ?? '', r.type === 'expense' ? '支出' : '收入', (r.amount / 100).toFixed(2), names.get(r.categoryId) ?? '已删除分类', r.project ?? '', r.note])]
   downloadFile('caelum-ledger.csv', '\ufeff' + lines.map(line => line.map(escape).join(',')).join('\r\n'), 'text/csv;charset=utf-8')
 }

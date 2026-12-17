@@ -37,3 +37,11 @@ export function isValidLocalDate(value: string): boolean {
 export function isFutureLocalDate(value: string, today = localDate()): boolean {
   return isValidLocalDate(value) && value > today
 }
+
+export function isValidLocalTime(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+export function localTime(date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
