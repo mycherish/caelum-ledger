@@ -35,6 +35,21 @@ function el<T extends Element = HTMLElement>(selector: string): T {
   return found
 }
 
+function cssBlockAfter(source: string, marker: string): string {
+  const start = source.indexOf(marker)
+  const open = start < 0 ? -1 : source.indexOf('{', start)
+  if (open < 0) return ''
+  let depth = 0
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(open + 1, i)
+    }
+  }
+  return ''
+}
+
 async function click(selector: string): Promise<void> {
   el(selector).click()
   await nextTick()
@@ -284,6 +299,126 @@ describe('BirthdayExperience · 影片和降级', () => {
   })
 })
 
+describe('BirthdayExperience · 相框重温', () => {
+  it('纪念卡把真实照片、轻触提示和原有落款放在同一相框区域', async () => {
+    const photoUrl = 'https://example.test/family.jpg'
+    const wrapper = mountExperience({ photoUrl })
+    await nextTick()
+    await click('[data-bday-action="open-gift"]')
+    await click('[data-bday-action="go-card"]')
+
+    const trigger = el<HTMLButtonElement>('.cl-bday-photo-trigger')
+    expect(trigger.tagName).toBe('BUTTON')
+    expect(trigger.getAttribute('type')).toBe('button')
+    expect(trigger.querySelector('.cl-bday-photo-frame img.cl-bday-photo-img')?.getAttribute('src')).toBe(photoUrl)
+    const hint = trigger.querySelector('.cl-bday-photo-hint')
+    expect(hint?.textContent?.trim()).toBe('轻触相框，重温我们的故事')
+    expect(el('figure.cl-bday-photo figcaption').textContent?.trim()).toBe('我们仨 · 2026')
+    expect(bodyText()).toContain('今天这一笔，我替你记：')
+    expect(bodyText()).toContain('欠你一个生日快乐，利息是一辈子。')
+    expect(bodyText()).toContain('收下这份礼物')
+    wrapper.unmount()
+  })
+
+  it('第一次进入纪念卡时标题焦点不会把卡片滚下去，保留相框顶部与胶带', async () => {
+    const wrapper = mountExperience({ videoUrl: 'blob:local-family-film', photoUrl: 'https://example.test/family.jpg' })
+    await nextTick()
+    const scroller = el<HTMLElement>('.cl-bday-card-scroll')
+    const title = el<HTMLElement>('.cl-bday-letter-core')
+    let scrollTop = 17
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = value },
+    })
+    const titleFocus = vi.spyOn(title, 'focus').mockImplementation((options?: FocusOptions) => {
+      if (!options?.preventScroll) scrollTop = 26
+    })
+    await click('[data-bday-action="open-gift"]')
+    el<HTMLVideoElement>('video.cl-bday-video').dispatchEvent(new Event('ended'))
+    await nextTick()
+    await nextTick()
+
+    expect(document.querySelector('.cl-bday-card.is-active')).toBeTruthy()
+    expect(scroller.scrollTop).toBe(0)
+    expect(titleFocus).toHaveBeenCalledWith({ preventScroll: true })
+    wrapper.unmount()
+  })
+
+  it('从纪念卡轻触相框时复用同一个全屏播放器和视频元素，并从片头开始播放', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const wrapper = mountExperience({ videoUrl: 'blob:local-family-film', photoUrl: 'https://example.test/family.jpg' })
+    await nextTick()
+    await click('[data-bday-action="open-gift"]')
+    const video = el<HTMLVideoElement>('video.cl-bday-video')
+    Object.defineProperty(video, 'duration', { configurable: true, value: 59 })
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 59 })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await nextTick()
+    video.dispatchEvent(new Event('ended'))
+    await nextTick()
+    await nextTick()
+    expect(document.querySelector('.cl-bday-card.is-active')).toBeTruthy()
+    expect(document.querySelector('.cl-bday-film.is-active')).toBeNull()
+    expect(play).toHaveBeenCalledTimes(1)
+
+    await click('.cl-bday-photo-trigger')
+    expect(document.querySelector('.cl-bday-film.is-active')).toBeTruthy()
+    expect(document.querySelectorAll('video.cl-bday-video')).toHaveLength(1)
+    expect(el('video.cl-bday-video')).toBe(video)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(video.currentTime).toBe(0)
+    expect(document.querySelector('.cl-bday-film')?.getAttribute('data-state')).toBe('loading')
+
+    video.dispatchEvent(new Event('playing'))
+    await nextTick()
+    expect(document.querySelector('.cl-bday-film')?.getAttribute('data-state')).toBe('playing')
+    expect(el('.cl-bday-player-rail-fill').style.transform).toBe('scaleX(0)')
+    wrapper.unmount()
+  })
+
+  it('重播结束回到原纪念卡，恢复滚动位置和相框焦点，原有文案与收下入口保留', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const wrapper = mountExperience({ videoUrl: 'blob:local-family-film', photoUrl: 'https://example.test/family.jpg' })
+    await nextTick()
+    await click('[data-bday-action="open-gift"]')
+    const video = el<HTMLVideoElement>('video.cl-bday-video')
+    Object.defineProperty(video, 'duration', { configurable: true, value: 59 })
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 59 })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await nextTick()
+    video.dispatchEvent(new Event('ended'))
+    await nextTick()
+    await nextTick()
+
+    const scroller = el<HTMLElement>('.cl-bday-card-scroll')
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, writable: true, value: 327 })
+    await click('.cl-bday-photo-trigger')
+    expect(play).toHaveBeenCalledTimes(2)
+    video.dispatchEvent(new Event('playing'))
+    await nextTick()
+    video.currentTime = 59
+    video.dispatchEvent(new Event('timeupdate'))
+    await nextTick()
+    video.dispatchEvent(new Event('ended'))
+    await nextTick()
+    await nextTick()
+
+    expect(document.querySelector('.cl-bday-card.is-active')).toBeTruthy()
+    expect(document.querySelector('.cl-bday-film.is-active')).toBeNull()
+    expect(scroller.scrollTop).toBe(327)
+    const trigger = el<HTMLButtonElement>('.cl-bday-photo-trigger')
+    expect(document.activeElement).toBe(trigger)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    for (const copy of ['轻触相框，重温我们的故事', '我们仨 · 2026', '今天这一笔，我替你记：', '谢谢你一直陪着我。', '收下这份礼物']) {
+      expect(bodyText()).toContain(copy)
+    }
+    await click('[data-bday-action="accept-gift"]')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
 describe('BirthdayGiftEntry', () => {
   it('显示「今天的礼物」并发出 open', async () => {
     const wrapper = mount(BirthdayGiftEntry)
@@ -311,6 +446,12 @@ describe('PWA 沉浸式声明', () => {
     expect(film).toContain('playsinline')
     expect(film).not.toMatch(/<video[^>]*\scontrols(?:\s|>|=)/)
   })
+  it('预缓存 JPG 类型的全家福，但仍不把本地视频格式带入预缓存', () => {
+    const patterns = config.match(/globPatterns:\s*\[([^\]]*)\]/)?.[1] ?? ''
+    expect(patterns).toMatch(/jpg/)
+    expect(patterns).toMatch(/jpeg/)
+    expect(patterns).not.toMatch(/mp4|webm|mov|m4v/i)
+  })
 })
 
 describe('生日彩蛋样式契约', () => {
@@ -337,5 +478,25 @@ describe('生日彩蛋样式契约', () => {
     const style = source.slice(source.indexOf('<style>'), source.lastIndexOf('</style>'))
     const coverBlock = style.match(/\.cl-bday-cover\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(coverBlock).not.toMatch(/position\s*:/)
+  })
+  it('全家福完整等比显示，推近仅轻微放大整个相框并放在减少动态保护内', () => {
+    const source = sources[0].source
+    const style = source.slice(source.indexOf('<style>'), source.lastIndexOf('</style>'))
+    const imageBlock = style.match(/\.cl-bday-photo-img\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(imageBlock).toContain('object-fit: contain')
+    expect(imageBlock).toContain('height: auto')
+    expect(style).not.toMatch(/object-fit:\s*(?:cover|fill)/i)
+
+    const motion = cssBlockAfter(style, '@media (prefers-reduced-motion: no-preference)')
+    expect(motion).not.toBe('')
+    const pushRule = motion.match(/\.cl-bday-card\.is-active \.cl-bday-photo-push\s*\{([^}]*)\}/)?.[1] ?? ''
+    const timing = pushRule.match(/animation:\s*cl-bday-photo-push\s+(\d+(?:\.\d+)?)s/)
+    expect(timing).toBeTruthy()
+    expect(Number(timing?.[1])).toBeGreaterThanOrEqual(8)
+
+    const keyframes = cssBlockAfter(style, '@keyframes cl-bday-photo-push')
+    const scales = [...keyframes.matchAll(/scale\(([\d.]+)\)/g)].map((match) => Number(match[1]))
+    expect(scales.length).toBeGreaterThan(0)
+    expect(Math.max(...scales)).toBeLessThanOrEqual(1.03)
   })
 })

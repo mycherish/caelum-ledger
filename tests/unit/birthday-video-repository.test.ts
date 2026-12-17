@@ -5,6 +5,7 @@ import { birthdayVideoRepository } from '../../src/repositories/birthday-video'
 import { db } from '../../src/repositories/db'
 import { BIRTHDAY_VIDEO_ID, type BirthdayVideoRecord, type BirthdayVideoStoredRecord } from '../../src/domain/birthday-video'
 import { restoreBackup } from '../../src/services/backup'
+import { importBirthdayVideo } from '../../src/services/birthday-video-import'
 
 const DB_NAME = 'caelum-ledger'
 
@@ -166,5 +167,33 @@ describe('Dexie v2 升级与生日视频仓储', () => {
     } finally {
       put.mockRestore()
     }
+  })
+
+  it('保存后校验失败会真实回滚 IndexedDB：替换恢复旧视频，首次失败不留坏记录', async () => {
+    const fastHooks = { ensureCapacity: async () => undefined, requestPersist: async () => true }
+    await importBirthdayVideo(new File(['old-video-bytes'], 'old.mp4', { type: 'video/mp4' }), {
+      hooks: { ...fastHooks, probe: async () => ({ durationSeconds: 9, width: 1080, height: 1920 }) },
+    })
+    expect((await birthdayVideoRepository.get())?.fileName).toBe('old.mp4')
+
+    const failedReplacementProbe = vi.fn()
+      .mockResolvedValueOnce({ durationSeconds: 12, width: 1080, height: 1920 })
+      .mockRejectedValueOnce(new Error('saved copy failed to decode'))
+    await expect(importBirthdayVideo(new File(['new-video-bytes-longer'], 'new.mp4', { type: 'video/mp4' }), {
+      hooks: { ...fastHooks, probe: failedReplacementProbe },
+    })).rejects.toThrow(/保存后校验失败/)
+
+    const restored = await birthdayVideoRepository.get()
+    expect(restored?.fileName).toBe('old.mp4')
+    expect(await memoryOf(restored!.blob)).toBe('old-video-bytes')
+
+    await birthdayVideoRepository.remove()
+    const failedFirstProbe = vi.fn()
+      .mockResolvedValueOnce({ durationSeconds: 12, width: 1080, height: 1920 })
+      .mockRejectedValueOnce(new Error('saved copy failed to decode'))
+    await expect(importBirthdayVideo(new File(['bad-video-bytes'], 'bad.mp4', { type: 'video/mp4' }), {
+      hooks: { ...fastHooks, probe: failedFirstProbe },
+    })).rejects.toThrow(/保存后校验失败/)
+    expect(await birthdayVideoRepository.get()).toBeUndefined()
   })
 })

@@ -24,6 +24,7 @@ export interface BirthdayVideoImportHooks {
   ensureCapacity: (fileSize: number) => Promise<void>
   save: (record: BirthdayVideoRecord) => Promise<void>
   get: () => Promise<BirthdayVideoRecord | undefined>
+  remove: () => Promise<void>
   now: () => number
   requestPersist: () => Promise<unknown>
 }
@@ -144,6 +145,7 @@ export async function importBirthdayVideo(file: File, options: BirthdayVideoImpo
     ensureCapacity: options.hooks?.ensureCapacity ?? ensureBirthdayVideoStorageCapacity,
     save: options.hooks?.save ?? birthdayVideoRepository.save,
     get: options.hooks?.get ?? birthdayVideoRepository.get,
+    remove: options.hooks?.remove ?? birthdayVideoRepository.remove,
     now: options.hooks?.now ?? Date.now,
     requestPersist: options.hooks?.requestPersist ?? requestBirthdayVideoPersistence,
   }
@@ -154,6 +156,15 @@ export async function importBirthdayVideo(file: File, options: BirthdayVideoImpo
   report('reading')
   const probe = await hooks.probe(file)
   report('saving')
+  // 保存会覆盖固定主键 primary。先快照旧记录，保存后的任何校验失败都恢复它；
+  // 若还没有旧记录，失败时则删除刚写入的坏记录。
+  let previous: BirthdayVideoRecord | undefined
+  try {
+    previous = await hooks.get()
+  } catch (error) {
+    console.error('Failed to snapshot existing birthday video before import:', error)
+    throw new Error('无法读取现有本地视频，尚未替换，请重试。')
+  }
   const format = getBirthdayVideoFormat(file)
   const record: BirthdayVideoRecord = {
     id: BIRTHDAY_VIDEO_ID,
@@ -178,19 +189,29 @@ export async function importBirthdayVideo(file: File, options: BirthdayVideoImpo
 
   report('verifying')
   let verified: BirthdayVideoRecord | undefined
-  try { verified = await hooks.get() } catch { /* 下面统一提示校验失败 */ }
-  if (!verified || verified.size !== file.size || !isReadableBirthdayVideoRecord(verified)) {
-    throw new Error('视频保存后校验失败，请重新导入。')
-  }
-  // 读回后再次解码实际 Blob：仅在保存前能播、但落盘字节不可读时也不能算成功。
   try {
-    const playback = await hooks.probe(verified.blob)
+    const saved = await hooks.get()
+    if (!saved || saved.size !== file.size || !isReadableBirthdayVideoRecord(saved)) {
+      throw new Error('读回的视频缺失、大小不符或不可读取')
+    }
+    // 读回后再次探测实际 Blob：仅在保存前能播、但落盘字节不可读时也不能算成功。
+    const playback = await hooks.probe(saved.blob)
     if (!playback || !(playback.width && playback.width > 0) || !(playback.height && playback.height > 0)) {
       throw new Error('没有可播放的视频画面')
     }
+    verified = saved
   } catch {
-    throw new Error('视频保存后校验失败，请重新导入。')
+    try {
+      if (previous) await hooks.save(previous)
+      else await hooks.remove()
+    } catch (rollbackError) {
+      console.error('Failed to restore birthday video after verification failure:', rollbackError)
+      throw new Error(previous
+        ? '视频保存后校验失败，且未能恢复原视频。请在「设置 → 生日彩蛋管理」检查并重新导入。'
+        : '视频保存后校验失败，且未能清理未通过校验的视频。请在「设置 → 生日彩蛋管理」检查并重新导入。')
+    }
+    throw new Error('视频保存后校验失败，已恢复原状态，请重新导入。')
   }
   try { await hooks.requestPersist() } catch { /* 系统拒绝也不影响已保存的 Blob */ }
-  return toBirthdayVideoMetadata(verified)
+  return toBirthdayVideoMetadata(verified!)
 }

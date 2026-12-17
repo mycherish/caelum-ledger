@@ -248,6 +248,57 @@ describe('BirthdayFilmPlayer · 加载与降级', () => {
 })
 
 describe('BirthdayFilmPlayer · 样式契约', () => {
+describe('BirthdayFilmPlayer · 重播', () => {
+  it('播放结束后再次开始会回到片头，进度归零且能重新进入播放态', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const wrapper = mountPlayer()
+    await nextTick()
+    const video = videoEl()
+    Object.defineProperty(video, 'duration', { configurable: true, value: 59 })
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 59 })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await nextTick()
+    await startPlaying(wrapper)
+    video.dispatchEvent(new Event('ended'))
+    await nextTick()
+    expect(wrapper.get('.cl-bday-film').attributes('data-state')).toBe('ended')
+
+    api(wrapper).startPlayback()
+    expect(video.currentTime).toBe(0)
+    await flushPromises()
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.cl-bday-film').attributes('data-state')).toBe('loading')
+    expect(wrapper.get('.cl-bday-film').classes()).not.toContain('is-ended')
+
+    video.dispatchEvent(new Event('playing'))
+    await nextTick()
+    expect(wrapper.get('.cl-bday-film').attributes('data-state')).toBe('playing')
+    expect(document.querySelector('.cl-bday-player-rail-fill')?.style.transform).toBe('scaleX(0)')
+    wrapper.unmount()
+  })
+
+  it('暂停后继续播放保留当前位置，不把暂停误当成播完重播', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+    const wrapper = mountPlayer()
+    await nextTick()
+    const video = videoEl()
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 12.5 })
+    await startPlaying(wrapper)
+
+    await wrapper.get('.cl-bday-player-surface').trigger('click')
+    expect(pause).toHaveBeenCalledTimes(1)
+    video.dispatchEvent(new Event('pause'))
+    await nextTick()
+    expect(wrapper.get('.cl-bday-film').attributes('data-state')).toBe('paused')
+
+    await wrapper.get('.cl-bday-player-surface').trigger('click')
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(video.currentTime).toBe(12.5)
+    wrapper.unmount()
+  })
+})
+
   const source = readFileSync(resolve(process.cwd(), 'src/components/birthday/BirthdayFilmPlayer.vue'), 'utf8')
   const style = source.slice(source.indexOf('<style>'), source.lastIndexOf('</style>'))
   it('只用 token 取色，不使用 !important、filter 或 backdrop-filter', () => {

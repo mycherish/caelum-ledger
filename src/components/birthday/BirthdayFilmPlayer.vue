@@ -87,6 +87,10 @@ function armVideoTimeout(): void {
 function startPlayback(): void {
   const video = videoRef.value
   if (!video || !isSourceReady.value || isError.value) return
+  if (videoState.value === 'ended') {
+    elapsed.value = 0
+    try { video.currentTime = 0 } catch { /* 若重置被拒绝，仍交给 play() 与媒体事件处理 */ }
+  }
   videoState.value = 'loading'
   armVideoTimeout()
   try {

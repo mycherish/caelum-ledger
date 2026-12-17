@@ -13,6 +13,7 @@ function deps(overrides: Record<string, unknown> = {}) {
     saved: () => saved,
     get: async () => saved,
     save: vi.fn(async (record: BirthdayVideoRecord) => { saved = record }),
+    remove: vi.fn(async () => { saved = undefined }),
     ensureCapacity: vi.fn(async () => undefined),
     probe: vi.fn(async () => ({ durationSeconds: 12, width: 1080, height: 1920 })),
     now: () => 1_700_000_000_000,
@@ -143,6 +144,67 @@ describe('importBirthdayVideo', () => {
     })
     await expect(importBirthdayVideo(file(), { hooks: { ...d, requestPersist: d.persist } })).rejects.toThrow(/保存后校验失败/)
     expect(d.persist).not.toHaveBeenCalled()
+  })
+
+  it('保存后读回解码失败：首次导入不留下无法播放的坏记录', async () => {
+    const d = deps({
+      probe: vi.fn()
+        .mockResolvedValueOnce({ durationSeconds: 12, width: 1080, height: 1920 })
+        .mockRejectedValueOnce(new Error('decode failed')),
+    })
+
+    await expect(importBirthdayVideo(file('new.mp4', 'video/mp4', 'new-video-bytes'), {
+      hooks: { ...d, requestPersist: d.persist },
+    })).rejects.toThrow(/保存后校验失败/)
+
+    expect(d.saved()).toBeUndefined()
+    expect(d.persist).not.toHaveBeenCalled()
+  })
+
+  it('保存后读回解码失败：替换导入恢复原来的可用视频和原始字节', async () => {
+    const d = deps()
+    const oldFile = file('old.mp4', 'video/mp4', 'old-video-bytes')
+    const newFile = file('new.mp4', 'video/mp4', 'new-video-bytes-longer')
+    await importBirthdayVideo(oldFile, { hooks: { ...d, requestPersist: d.persist } })
+    const oldRecord = d.saved()!
+    const probe = vi.fn()
+      .mockResolvedValueOnce({ durationSeconds: 12, width: 1080, height: 1920 })
+      .mockRejectedValueOnce(new Error('decode failed'))
+
+    await expect(importBirthdayVideo(newFile, {
+      hooks: { ...d, probe, requestPersist: d.persist },
+    })).rejects.toThrow(/保存后校验失败/)
+
+    expect(d.save).toHaveBeenCalledTimes(3)
+    expect(d.saved()).toBe(oldRecord)
+    expect(d.saved()?.fileName).toBe('old.mp4')
+    expect(new TextDecoder().decode(await d.saved()!.blob.arrayBuffer())).toBe('old-video-bytes')
+    expect(d.persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('保存后校验失败且回滚也失败时，明确告知没有恢复原视频', async () => {
+    const d = deps()
+    await importBirthdayVideo(file('old.mp4', 'video/mp4', 'old-video-bytes'), {
+      hooks: { ...d, requestPersist: d.persist },
+    })
+    const save = vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('rollback write failed'))
+    const probe = vi.fn()
+      .mockResolvedValueOnce({ durationSeconds: 12, width: 1080, height: 1920 })
+      .mockRejectedValueOnce(new Error('decode failed'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      await expect(importBirthdayVideo(file('new.mp4', 'video/mp4', 'new-video-bytes'), {
+        hooks: { ...d, save, probe, requestPersist: d.persist },
+      })).rejects.toThrow(/未能恢复原视频/)
+    } finally {
+      log.mockRestore()
+    }
+
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(d.persist).toHaveBeenCalledTimes(1)
   })
 
   it('persist() 不可用或拒绝不影响成功的导入结果', async () => {

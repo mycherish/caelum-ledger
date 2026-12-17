@@ -1,15 +1,13 @@
 /**
- * 开发服务器可通过 .env.local 预览纪念卡照片。
- * 生产构建固定使用纪念卡占位图，避免将照片地址内联到公开前端。
+ * 纪念卡默认使用随应用构建的一家三口照片。
+ * 源文件是视频素材/全家福.jpeg 的去元数据缩放副本；应用构建会公开提供该静态资源。
  */
+import familyPhotoUrl from '../assets/birthday/family.jpg'
+
 export interface BirthdayMedia {
   photoUrl: string
 }
 
-function readMediaUrl(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
 export const birthdayMedia: BirthdayMedia = {
-  photoUrl: import.meta.env.DEV ? readMediaUrl(import.meta.env.VITE_BIRTHDAY_PHOTO_URL) : '',
+  photoUrl: familyPhotoUrl,
 }

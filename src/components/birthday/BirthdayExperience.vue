@@ -19,6 +19,7 @@ const dialogRef = ref<HTMLDialogElement | null>(null)
 const filmPlayerRef = ref<InstanceType<typeof BirthdayFilmPlayer> | null>(null)
 const cardScrollRef = ref<HTMLElement | null>(null)
 const cardTitleRef = ref<HTMLElement | null>(null)
+const cardPhotoRef = ref<HTMLButtonElement | null>(null)
 
 const scene = ref<Scene>('cover')
 const photoFailed = ref(false)
@@ -31,6 +32,8 @@ const FILM_END_FADE_MS = 760
 let endedTimeout: number | undefined
 let closeTimeout: number | undefined
 let previousFocus: HTMLElement | null = null
+let savedCardScrollTop = 0
+let replayingFromCard = false
 
 const sourceStatus = computed<SourceStatus>(() => {
   const status = props.videoSourceStatus
@@ -68,10 +71,14 @@ function onFilmEnded(): void {
 function goToCard(): void {
   clearEndedTimeout()
   filmPlayerRef.value?.pausePlayback()
+  const fromCard = replayingFromCard
+  replayingFromCard = false
   scene.value = 'card'
   void nextTick(() => {
-    if (cardScrollRef.value) cardScrollRef.value.scrollTop = 0
-    cardTitleRef.value?.focus()
+    const scroller = cardScrollRef.value
+    if (scroller) scroller.scrollTop = fromCard ? savedCardScrollTop : 0
+    if (fromCard) cardPhotoRef.value?.focus({ preventScroll: true })
+    else cardTitleRef.value?.focus({ preventScroll: true })
   })
 }
 function openFilm(): void {
@@ -80,6 +87,12 @@ function openFilm(): void {
   /* 就绪时留在这次点击的调用栈里调用 play()，iOS Safari 才会认定为用户手势。 */
   filmPlayerRef.value?.startPlayback()
   void nextTick(() => filmPlayerRef.value?.focusSurface())
+}
+function openFilmFromCard(): void {
+  if (closing.value) return
+  savedCardScrollTop = cardScrollRef.value?.scrollTop ?? 0
+  replayingFromCard = true
+  openFilm()
 }
 function onPhotoError(): void {
   photoFailed.value = true
@@ -192,19 +205,30 @@ onBeforeUnmount(() => {
 
           <div ref="cardScrollRef" class="cl-bday-card-scroll">
             <figure class="cl-bday-photo">
-              <div class="cl-bday-photo-frame">
-                <img
-                  v-if="hasPhoto"
-                  class="cl-bday-photo-img"
-                  :src="photoUrl"
-                  alt="我们仨的合照"
-                  decoding="async"
-                  @error="onPhotoError"
-                />
-                <div v-else class="cl-bday-photo-fallback" role="img" aria-label="一家三口的合照">
-                  <span aria-hidden="true">家</span>
-                </div>
-              </div>
+              <button
+                ref="cardPhotoRef"
+                type="button"
+                class="cl-bday-photo-trigger"
+                data-bday-action="replay-film"
+                @click="openFilmFromCard"
+              >
+                <span class="cl-bday-photo-push">
+                  <span class="cl-bday-photo-frame">
+                    <img
+                      v-if="hasPhoto"
+                      class="cl-bday-photo-img"
+                      :src="photoUrl"
+                      alt="我们仨的合照"
+                      decoding="async"
+                      @error="onPhotoError"
+                    />
+                    <span v-else class="cl-bday-photo-fallback" role="img" aria-label="一家三口的合照">
+                      <span aria-hidden="true">家</span>
+                    </span>
+                  </span>
+                </span>
+                <span class="cl-bday-photo-hint">轻触相框，重温我们的故事</span>
+              </button>
               <figcaption>我们仨 · 2026</figcaption>
             </figure>
 
@@ -453,7 +477,22 @@ onBeforeUnmount(() => {
 .cl-bday-card-scroll::-webkit-scrollbar { display: none; }
 
 .cl-bday-photo { width: 100%; max-width: 360px; margin: 0 auto; padding-top: var(--cl-space-3); }
+.cl-bday-photo-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cl-radius-xs);
+  background: transparent;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cl-bday-photo-trigger:focus-visible { outline: 2px solid var(--cl-bday-clay); outline-offset: 4px; }
+.cl-bday-photo-push { display: block; }
 .cl-bday-photo-frame {
+  display: block;
   position: relative;
   padding: 10px 10px 16px;
   border-radius: var(--cl-radius-xs);
@@ -493,6 +532,15 @@ onBeforeUnmount(() => {
   color: var(--cl-bday-clay);
 }
 .cl-bday-photo-fallback span { font-family: var(--cl-bday-font-serif); font-size: clamp(72px, 24vw, 110px); opacity: .55; }
+.cl-bday-photo-hint {
+  display: block;
+  margin-top: var(--cl-space-4);
+  color: var(--cl-bday-clay);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+  letter-spacing: .04em;
+  text-align: center;
+}
 .cl-bday-photo figcaption {
   margin-top: var(--cl-space-4);
   color: var(--cl-bday-ink-2);
@@ -561,6 +609,7 @@ onBeforeUnmount(() => {
 
   .cl-bday-card.is-active .cl-bday-cardbar { animation: cl-bday-fade 400ms ease both; }
   .cl-bday-card.is-active .cl-bday-photo-frame { animation: cl-bday-photo-settle 900ms var(--cl-bday-ease) both; }
+  .cl-bday-card.is-active .cl-bday-photo-push { animation: cl-bday-photo-push 14s ease-out 900ms both; }
   .cl-bday-card.is-active .cl-bday-letter-lead { animation: cl-bday-rise 600ms var(--cl-bday-ease) 170ms both; }
   .cl-bday-card.is-active .cl-bday-letter-core { animation: cl-bday-rise 700ms var(--cl-bday-ease) 260ms both; }
   .cl-bday-card.is-active .cl-bday-letter-body { animation: cl-bday-rise 700ms var(--cl-bday-ease) 380ms both; }
@@ -577,5 +626,9 @@ onBeforeUnmount(() => {
 @keyframes cl-bday-photo-settle {
   from { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(.98); }
   to { opacity: 1; transform: rotate(-1.1deg); }
+}
+@keyframes cl-bday-photo-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.025); }
 }
 </style>

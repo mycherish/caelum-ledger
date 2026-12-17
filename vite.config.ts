@@ -19,6 +19,6 @@ export default defineConfig({
         { src: `${base}icons/icon-512.png`, sizes: '512x512', type: 'image/png' }
       ]
     },
-    workbox: { navigateFallback: 'index.html', globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], cleanupOutdatedCaches: true }
+    workbox: { navigateFallback: 'index.html', globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,ico,woff2}'], cleanupOutdatedCaches: true }
   })],
 })
