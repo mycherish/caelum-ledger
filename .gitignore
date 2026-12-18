@@ -38,3 +38,7 @@ backups/
 Thumbs.db
 .idea/
 .vscode/
+
+# Generated design screenshots and local workspace
+design/**/screens/
+_工作区/
