@@ -54,6 +54,7 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
+const bodyRef = ref<HTMLElement | null>(null)
 const cancelRef = ref<HTMLButtonElement | null>(null)
 const titleId = useId()
 const closing = ref(false)
@@ -101,6 +102,14 @@ function focusInitial() {
     else panelRef.value?.focus()
   })
 }
+
+/** 切换表单后回到开头，避免沿用上一张表单的滚动位置和焦点。 */
+function focusStart() {
+  if (bodyRef.value) bodyRef.value.scrollTop = 0
+  panelRef.value?.focus({ preventScroll: true })
+}
+
+defineExpose({ focusStart })
 
 function openSheet() {
   const dialog = dialogRef.value
@@ -230,7 +239,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="cl-sheet-body">
+      <div ref="bodyRef" class="cl-sheet-body">
         <slot />
       </div>
 

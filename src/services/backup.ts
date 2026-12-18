@@ -1,10 +1,12 @@
 import { db } from '../repositories/db'
+import { ledgerRepository } from '../repositories/ledger'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
 import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
-import type { AppSettings, BackupFile, Category, Transaction, TransactionType } from '../domain/types'
+import { groupRefunds, validateRefunds } from '../domain/refund'
+import type { AppSettings, BackupFile, Category, Refund, Transaction, TransactionType } from '../domain/types'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 function invalid(message: string): never {
   throw new Error(message)
@@ -78,6 +80,21 @@ function validateTransaction(value: unknown, index: number): Transaction {
   return { id, type, amount, categoryId, date, note, createdAt, updatedAt, ...(time ? { time } : {}), ...(project ? { project } : {}), ...(importKey ? { importKey } : {}) }
 }
 
+function validateRefund(value: unknown, index: number): Refund {
+  const label = `第 ${index + 1} 条退款`
+  if (!isRecord(value)) invalid(`${label}数据无效`)
+  return {
+    id: requireNonEmptyString(value.id, `${label}缺少 ID`),
+    transactionId: requireNonEmptyString(value.transactionId, `${label}缺少原账单 ID`),
+    amount: requireAmount(value.amount, `${label}金额无效`),
+    date: requireText(value.date, `${label}日期无效`),
+    ...(value.time === undefined ? {} : { time: requireText(value.time, `${label}时间无效`) }),
+    note: requireText(value.note, `${label}备注无效`),
+    createdAt: requireTimestamp(value.createdAt, `${label}创建时间无效`),
+    updatedAt: requireTimestamp(value.updatedAt, `${label}更新时间无效`),
+  }
+}
+
 function validateCategory(value: unknown, index: number): Category {
   if (!isRecord(value)) invalid(`第 ${index + 1} 个分类数据无效`)
 
@@ -106,7 +123,11 @@ function validateSetting(value: unknown, index: number): AppSettings {
 export function validateBackup(data: unknown): BackupFile {
   if (!isRecord(data)) invalid('备份文件格式无效')
   if (data.format !== BACKUP_FORMAT) invalid('不支持此备份文件或版本')
-  if (data.schemaVersion !== 1 && data.schemaVersion !== SCHEMA_VERSION) invalid('备份文件版本不兼容，仅支持 schemaVersion 1 或 2')
+  if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== SCHEMA_VERSION) invalid('备份文件版本不兼容，仅支持 schemaVersion 1、2 或 3')
+  if (data.schemaVersion !== SCHEMA_VERSION && data.refunds !== undefined) invalid('旧版备份不应包含退款数据')
+  const rawRefunds = data.schemaVersion === SCHEMA_VERSION ? data.refunds : []
+  if (!Array.isArray(rawRefunds)) invalid('备份文件缺少退款数据')
+  const refunds = rawRefunds.map(validateRefund)
   if (!Array.isArray(data.transactions) || !Array.isArray(data.categories) || !Array.isArray(data.settings)) {
     invalid('备份文件缺少账单、分类或设置数据')
   }
@@ -116,10 +137,14 @@ export function validateBackup(data: unknown): BackupFile {
   const categories = data.categories.map((item, index) => validateCategory(item, index))
   const settings = data.settings.map((item, index) => validateSetting(item, index))
 
-  const transactionIds = new Set<string>()
+  const transactionById = new Map<string, Transaction>()
   for (const transaction of transactions) {
-    if (transactionIds.has(transaction.id)) invalid(`备份文件存在重复的账单 ID：${transaction.id}`)
-    transactionIds.add(transaction.id)
+    if (transactionById.has(transaction.id)) invalid(`备份文件存在重复的账单 ID：${transaction.id}`)
+    transactionById.set(transaction.id, transaction)
+  }
+  if (new Set(refunds.map(item => item.id)).size !== refunds.length) invalid('备份文件存在重复的退款 ID')
+  for (const [id, items] of groupRefunds(refunds)) {
+    validateRefunds(transactionById.get(id), items)
   }
 
   const categoryIds = new Set<string>()
@@ -142,7 +167,7 @@ export function validateBackup(data: unknown): BackupFile {
     if (category.type !== transaction.type) invalid(`第 ${index + 1} 条账单的分类与收支类型不一致`)
   }
 
-  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt, transactions, categories, settings }
+  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt, transactions, refunds, categories, settings }
 }
 
 export function parseBackupJson(text: string): BackupFile {
@@ -156,8 +181,9 @@ export function parseBackupJson(text: string): BackupFile {
 }
 
 export async function createBackup(): Promise<BackupFile> {
-  const snapshot = await db.transaction('r', db.transactions, db.categories, db.settings, async () => ({
+  const snapshot = await db.transaction('r', db.transactions, db.refunds, db.categories, db.settings, async () => ({
     transactions: await db.transactions.toArray(),
+    refunds: await db.refunds.toArray(),
     categories: await db.categories.toArray(),
     settings: await db.settings.toArray(),
   }))
@@ -167,11 +193,13 @@ export async function createBackup(): Promise<BackupFile> {
 export async function restoreBackup(data: unknown): Promise<void> {
   const file = validateBackup(data)
   try {
-    await db.transaction('rw', db.transactions, db.categories, db.settings, async () => {
+    await db.transaction('rw', db.transactions, db.refunds, db.categories, db.settings, async () => {
       await db.transactions.clear()
+      await db.refunds.clear()
       await db.categories.clear()
       await db.settings.clear()
       await db.transactions.bulkAdd(file.transactions)
+      await db.refunds.bulkAdd(file.refunds)
       await db.categories.bulkAdd(file.categories)
       await db.settings.bulkAdd(file.settings)
     })
@@ -185,11 +213,21 @@ export function downloadFile(name: string, content: string, type: string) {
   const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url)
 }
 
-export async function exportCsv() {
-  const rows = await db.transactions.orderBy('date').toArray()
-  const categories = await db.categories.toArray()
+export async function createLedgerCsv(): Promise<string> {
+  const [rows, categories] = await db.transaction('r', db.transactions, db.refunds, db.categories, () =>
+    Promise.all([ledgerRepository.entries(), db.categories.toArray()]))
   const names = new Map(categories.map(c => [c.id, c.name]))
   const escape = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
-  const lines = [['日期','时间','类型','金额(元)','分类','项目','备注'], ...rows.map(r => [r.date, r.time ?? '', r.type === 'expense' ? '支出' : '收入', (r.amount / 100).toFixed(2), names.get(r.categoryId) ?? '已删除分类', r.project ?? '', r.note])]
-  downloadFile('caelum-ledger.csv', '\ufeff' + lines.map(line => line.map(escape).join(',')).join('\r\n'), 'text/csv;charset=utf-8')
+  const labels = { expense: '支出', income: '收入', refund: '退款' }
+  const lines = [['日期', '时间', '类型', '金额(元)', '分类', '项目', '备注', '流水ID', '原账单ID']]
+  for (const row of rows.reverse()) {
+    const amount = `${Math.floor(row.amount / 100)}.${String(row.amount % 100).padStart(2, '0')}`
+    lines.push([row.date, row.time ?? '', labels[row.type], amount, names.get(row.categoryId) ?? '已删除分类',
+      row.project ?? '', row.note, row.id, row.type === 'refund' ? row.transactionId : ''])
+  }
+  return '\ufeff' + lines.map(line => line.map(escape).join(',')).join('\r\n')
+}
+
+export async function exportCsv() {
+  downloadFile('caelum-ledger.csv', await createLedgerCsv(), 'text/csv;charset=utf-8')
 }

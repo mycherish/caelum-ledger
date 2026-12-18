@@ -11,15 +11,21 @@ const props = defineProps<{
   label: string
   /** 当天记录条数 */
   count: number
-  /** 当天支出合计（分）；只含支出 */
+  /** 当天净支出，负数表示净退回 */
   total: number
+  hasRefund?: boolean
 }>()
 
-const hasExpense = computed(() => props.total > 0)
-const totalText = computed(() => (hasExpense.value ? `−¥${formatFen(props.total)}` : '—'))
-const totalAria = computed(() =>
-  hasExpense.value ? `当日支出合计 ${formatFen(props.total)} 元` : '当日没有支出',
-)
+const totalText = computed(() => {
+  if (props.total < 0) return `净退回 +¥${formatFen(-props.total)}`
+  if (props.total === 0) return props.hasRefund ? '¥0.00' : '—'
+  return `−¥${formatFen(props.total)}`
+})
+const totalAria = computed(() => {
+  if (props.total < 0) return `当日净退回 ${formatFen(-props.total)} 元`
+  if (props.hasRefund) return `当日净支出 ${formatFen(props.total)} 元`
+  return props.total ? `当日支出合计 ${formatFen(props.total)} 元` : '当日没有支出'
+})
 </script>
 
 <template>
@@ -59,6 +65,8 @@ const totalAria = computed(() =>
 }
 
 .cl-day-meta {
+  flex-wrap: wrap;
+  justify-content: flex-end;
   display: flex;
   align-items: baseline;
   gap: var(--cl-space-2);

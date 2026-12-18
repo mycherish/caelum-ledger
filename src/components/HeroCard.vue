@@ -10,26 +10,29 @@ import { signedBalanceFen } from '../views/ledger-summary'
 const props = defineProps<{
   /** 本月支出（分） */
   expense: number
+  refunded?: number
   /** 本月收入（分） */
   income: number
   /** 结余（分）= 收入 − 支出，可为负 */
   balance: number
 }>()
 
-const expenseText = computed(() => formatFen(props.expense))
+const caption = computed(() => props.expense < 0 ? '本月净退回' : props.refunded ? '本月净支出' : '本月支出')
+const expenseText = computed(() => formatFen(Math.abs(props.expense)))
 const incomeText = computed(() => `¥${formatFen(props.income)}`)
 const balanceText = computed(() => signedBalanceFen(props.balance))
-const expenseAria = computed(() => `本月支出 ${formatFen(props.expense)} 元`)
+const expenseAria = computed(() => `${caption.value} ${expenseText.value} 元`)
 </script>
 
 <template>
   <section class="cl-hero" aria-labelledby="cl-hero-caption">
-    <p id="cl-hero-caption" class="cl-hero-caption">本月支出</p>
+    <p id="cl-hero-caption" class="cl-hero-caption">{{ caption }}</p>
     <p class="cl-hero-amount cl-money" :aria-label="expenseAria">
       <span class="cl-hero-currency" aria-hidden="true">¥</span>
       <span aria-hidden="true">{{ expenseText }}</span>
     </p>
 
+    <p v-if="refunded" class="cl-hero-caption cl-money">支出 ¥{{ formatFen(expense + refunded) }} · 退款 ¥{{ formatFen(refunded) }}</p>
     <dl class="cl-hero-chips">
       <div class="cl-hero-chip">
         <dt>收入</dt>

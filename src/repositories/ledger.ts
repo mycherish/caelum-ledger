@@ -1,9 +1,12 @@
 import { db } from './db'
+import { groupRefunds, refundSummary, validateRefunds } from '../domain/refund'
+import { summarize } from '../domain/statistics'
+import { refundRepository } from './refund'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
 import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
-import type { Category, Transaction, TransactionType } from '../domain/types'
+import type { Category, LedgerEntry, Transaction, TransactionType } from '../domain/types'
 
-function compareTransactionsNewestFirst(a: Transaction, b: Transaction): number {
+function compareTransactionsNewestFirst(a: LedgerEntry, b: LedgerEntry): number {
   const byDate = b.date.localeCompare(a.date)
   if (byDate !== 0) return byDate
   const aHasTime = Boolean(a.time)
@@ -13,10 +16,64 @@ function compareTransactionsNewestFirst(a: Transaction, b: Transaction): number 
   return b.createdAt - a.createdAt
 }
 
+function listTransactions(month?: string) {
+  return month
+    ? db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray()
+    : db.transactions.toArray()
+}
+
+/** 一个快照内分别查本月到账的退款和本月支出的全部退款，跨月时两者不同。 */
+function entries(month?: string): Promise<LedgerEntry[]> {
+  return db.transaction('r', db.transactions, db.refunds, async () => {
+    const transactions = await listTransactions(month)
+    const arrivals = month
+      ? await db.refunds.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray()
+      : await db.refunds.toArray()
+    const originals = new Map(transactions.map((item) => [item.id, item]))
+    const history = month
+      ? await db.refunds
+          .where('transactionId')
+          .anyOf([...originals.keys()])
+          .toArray()
+      : arrivals
+    const groups = groupRefunds(history)
+    const missingIds = [...new Set(arrivals.map((item) => item.transactionId).filter((id) => !originals.has(id)))]
+    if (missingIds.length) {
+      for (const item of await db.transactions.bulkGet(missingIds)) {
+        if (item) originals.set(item.id, item)
+      }
+    }
+    const result: LedgerEntry[] = transactions.map((item) => {
+      const refunds = groups.get(item.id)
+      return refunds ? { ...item, refundSummary: refundSummary(item, refunds) } : item
+    })
+    for (const refund of arrivals) {
+      const original = originals.get(refund.transactionId)
+      if (!original || original.type !== 'expense') throw new Error('退款关联的支出不存在')
+      result.push({
+        ...refund,
+        type: 'refund',
+        project: original.project,
+        categoryId: original.categoryId,
+        originalNote: original.note,
+      })
+    }
+    return result.sort(compareTransactionsNewestFirst)
+  })
+}
+
 export const ledgerRepository = {
+  entries,
+  entryCount: () =>
+    db.transaction(
+      'r',
+      db.transactions,
+      db.refunds,
+      async () => (await db.transactions.count()) + (await db.refunds.count()),
+    ),
   get: (id: string) => db.transactions.get(id),
   count: () => db.transactions.count(),
-  list: async (month?: string) => { const rows = month ? await db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray() : await db.transactions.toArray(); return rows.sort(compareTransactionsNewestFirst) },
+  list: async (month?: string) => (await listTransactions(month)).sort(compareTransactionsNewestFirst),
   save: async (item: Transaction) => {
     if (!Number.isSafeInteger(item.amount) || item.amount <= 0) throw new Error('金额必须是大于 0 的整数分')
     if (item.type !== 'expense' && item.type !== 'income') throw new Error('收支类型无效')
@@ -25,13 +82,33 @@ export const ledgerRepository = {
     if (item.time !== undefined && item.time !== '' && !isValidLocalTime(item.time)) throw new Error('时间格式无效')
     const project = item.project ? normalizeProjectName(item.project) : ''
     if (project.length > PROJECT_MAX_LENGTH) throw new Error('项目名称过长')
-    return db.transactions.put({ ...item, time: item.time || undefined, project: project || undefined, note: item.note.trim(), importKey: item.importKey || undefined })
+    return db.transaction('rw', db.transactions, db.refunds, async () => {
+      validateRefunds(item, await refundRepository.forTransaction(item.id))
+      return db.transactions.put({
+        ...item,
+        time: item.time || undefined,
+        project: project || undefined,
+        note: item.note.trim(),
+        importKey: item.importKey || undefined,
+      })
+    })
   },
-  remove: async (id: string) => db.transactions.delete(id),
-  categories: (type?: TransactionType) => type ? db.categories.where('type').equals(type).filter(category => category.isActive).sortBy('sortOrder') : db.categories.toArray(),
+  remove: (id: string) =>
+    db.transaction('rw', db.transactions, db.refunds, async () => {
+      if (await db.refunds.where('transactionId').equals(id).count()) throw new Error('请先删除关联的退款记录')
+      await db.transactions.delete(id)
+    }),
+  categories: (type?: TransactionType) =>
+    type
+      ? db.categories
+          .where('type')
+          .equals(type)
+          .filter((category) => category.isActive)
+          .sortBy('sortOrder')
+      : db.categories.toArray(),
   saveCategory: (item: Category) => db.categories.put(item),
   totals: async (month: string) => {
-    const rows = await db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray()
-    return rows.reduce((acc, row) => { acc[row.type] += row.amount; return acc }, { income: 0, expense: 0 })
-  }
+    const { income, expense } = summarize(await entries(month))
+    return { income, expense }
+  },
 }

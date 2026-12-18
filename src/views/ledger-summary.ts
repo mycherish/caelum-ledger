@@ -1,12 +1,13 @@
 import { localDate } from '../domain/date'
 import { formatFen } from '../domain/money'
-import type { Transaction, TransactionType } from '../domain/types'
+import { summarize } from '../domain/statistics'
+import type { LedgerEntry } from '../domain/types'
 
 /**
  * 账本首页的纯展示逻辑（不碰数据库，方便单测）。
  * 口径以 design/phase-1.3/06-pages.md §2.3 为准：
  *   ① 日期标题：今天 / 昨天 / 12月13日 · 周六 / 2025年12月13日 · 周六
- *   ② 当天合计 = 只算支出（不含收入、不是净额）
+ *   ② 当天合计 = 支出减当天到账退款，不含收入
  */
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
@@ -31,14 +32,13 @@ export function dayGroupLabel(date: string, today = localDate()): string {
   return `${head} · ${weekday}`
 }
 
-/** 当天支出合计（只统计 type === 'expense'，收入不计入） */
-export function dayExpenseTotal(items: ReadonlyArray<Pick<Transaction, 'type' | 'amount'>>): number {
-  return items.reduce((sum, item) => (item.type === 'expense' ? sum + item.amount : sum), 0)
+export function dayExpenseTotal(items: ReadonlyArray<Pick<LedgerEntry, 'type' | 'amount'>>): number {
+  return summarize(items).expense
 }
 
 /** 带符号金额：支出 −¥1.00、收入 +¥1.00（分 → 格式化字符串） */
-export function signedFen(fen: number, type: TransactionType): string {
-  return `${type === 'income' ? '+' : '−'}¥${formatFen(fen)}`
+export function signedFen(fen: number, type: LedgerEntry['type']): string {
+  return `${type === 'expense' ? '−' : '+'}¥${formatFen(fen)}`
 }
 
 /** 结余金额：负数前置「−」，不用红色（深绿材质上红字对比不足） */
@@ -50,11 +50,12 @@ export interface DayGroupData<T> {
   date: string
   label: string
   expense: number
+  hasRefund: boolean
   items: T[]
 }
 
 /** 按日期倒序分组，并算好标题与当天支出合计 */
-export function groupTransactionsByDay<T extends Pick<Transaction, 'date' | 'type' | 'amount'>>(
+export function groupTransactionsByDay<T extends Pick<LedgerEntry, 'date' | 'type' | 'amount'>>(
   rows: readonly T[],
   today = localDate(),
 ): Array<DayGroupData<T>> {
@@ -70,6 +71,7 @@ export function groupTransactionsByDay<T extends Pick<Transaction, 'date' | 'typ
       date,
       label: dayGroupLabel(date, today),
       expense: dayExpenseTotal(items),
+      hasRefund: items.some(item => item.type === 'refund'),
       items,
     }))
 }

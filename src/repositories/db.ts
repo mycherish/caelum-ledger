@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import type { AppSettings, Category, Transaction } from '../domain/types'
+import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
 import type { BirthdayVideoStoredRecord } from '../domain/birthday-video'
 import { DEFAULT_CATEGORIES } from '../domain/categories'
 
@@ -15,6 +15,7 @@ export async function applyV3CategoryMigration(categories: Table<Category, strin
 
 export class LedgerDatabase extends Dexie {
   transactions!: Table<Transaction, string>
+  refunds!: Table<Refund, string>
   categories!: Table<Category, string>
   settings!: Table<AppSettings, string>
   birthdayVideos!: Table<BirthdayVideoStoredRecord, string>
@@ -41,6 +42,8 @@ export class LedgerDatabase extends Dexie {
     }).upgrade(async (tx) => {
       await applyV3CategoryMigration(tx.table<Category, string>('categories'))
     })
+    // v4 仅追加退款表，保留原账单及本地视频。
+    this.version(4).stores({ refunds: 'id, transactionId, date' })
   }
 }
 export const db = new LedgerDatabase()

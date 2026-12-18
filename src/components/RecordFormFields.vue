@@ -10,6 +10,8 @@ import type { Category, TransactionType } from '../domain/types'
  */
 const props = defineProps<{
   type: TransactionType
+  refundMinDate?: string
+  lockExpense?: boolean
   /** 金额输入串（元），由 applyAmountKey 维护 */
   amount: string
   amountError: string
@@ -154,13 +156,13 @@ onBeforeUnmount(clearProjectBlurTimer)
 <template>
   <div class="cl-record-form">
     <div class="cl-amount-hero">
-      <div class="cl-segment" role="group" aria-label="收支类型">
+      <div v-if="!refundMinDate" class="cl-segment" role="group" aria-label="收支类型">
         <button type="button" :aria-pressed="type === 'expense'" :disabled="disabled" @click="selectType('expense')">支出</button>
-        <button type="button" :aria-pressed="type === 'income'" :disabled="disabled" @click="selectType('income')">收入</button>
+        <button type="button" :aria-pressed="type === 'income'" :disabled="disabled || lockExpense" @click="selectType('income')">收入</button>
       </div>
 
       <div class="cl-amount-block">
-        <span id="cl-amount-label" class="cl-amount-label">金额</span>
+        <span id="cl-amount-label" class="cl-amount-label">{{ refundMinDate ? '退款金额' : '金额' }}</span>
         <div
           class="cl-amount-value cl-money"
           :class="{ 'cl-amount-value--empty': !amount, 'cl-amount-value--compact': amount.length >= 10 }"
@@ -173,7 +175,9 @@ onBeforeUnmount(clearProjectBlurTimer)
       </div>
     </div>
 
-    <div class="cl-category-block">
+    <slot name="refund" />
+
+    <div v-if="!refundMinDate" class="cl-category-block">
       <span class="cl-field-label" id="cl-category-label">分类</span>
       <div id="cl-cat-options" class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
         <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--chosen cl-cat-tile--disabled" aria-pressed="true" disabled>
@@ -221,6 +225,7 @@ onBeforeUnmount(clearProjectBlurTimer)
           <input
             class="cl-field-input cl-field-input--date"
             type="date"
+            :min="refundMinDate"
             :value="date"
             :max="maxDate"
             :disabled="disabled"
@@ -261,13 +266,13 @@ onBeforeUnmount(clearProjectBlurTimer)
             type="text"
             maxlength="100"
             :value="note"
-            :placeholder="notePlaceholder"
+            :placeholder="refundMinDate ? '选填，例如退货、补差价' : notePlaceholder"
             :disabled="disabled"
             @input="onNoteInput"
           />
         </span>
       </label>
-      <label class="cl-field-row">
+      <label v-if="!refundMinDate" class="cl-field-row">
         <span class="cl-field-name">项目</span>
         <span class="cl-field-control">
           <input

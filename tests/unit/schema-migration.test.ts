@@ -45,9 +45,10 @@ afterAll(async () => {
   await Dexie.delete(DB_NAME)
 })
 
-describe('Dexie v2 → v3 数据迁移', () => {
+describe('Dexie v2 → v4 数据迁移', () => {
   it('补齐新默认分类、日用改名，同时保留旧交易、设置和自建分类', async () => {
-    expect(db.verno).toBe(3)
+    expect(db.verno).toBe(4)
+    expect(await db.refunds.count()).toBe(0)
     const all = await db.categories.toArray()
     expect(all.find(category => category.id === 'expense-6')?.name).toBe('日用百货')
     expect(all.find(category => category.id === 'custom-cat')).toEqual(CUSTOM)

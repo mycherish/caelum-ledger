@@ -8,7 +8,8 @@ import BirthdayGiftEntry from '../components/birthday/BirthdayGiftEntry.vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { currentMonthKey } from '../domain/date'
 import { ledgerRepository } from '../repositories/ledger'
-import type { Category, Transaction } from '../domain/types'
+import type { Category, LedgerEntry } from '../domain/types'
+import { summarize } from '../domain/statistics'
 import { groupTransactionsByDay } from './ledger-summary'
 import { filterLedgerTransactions } from './ledger-filter'
 
@@ -23,9 +24,9 @@ const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 const headerMonth = useHeaderMonth()
 const month = headerMonth?.month ?? ref(currentMonthKey())
 
-const rows = ref<Transaction[]>([])
+const rows = ref<LedgerEntry[]>([])
 const categories = ref<Category[]>([])
-const totals = ref({ income: 0, expense: 0 })
+const totals = computed(() => summarize(rows.value))
 const totalCount = ref(0)
 const loading = ref(true)
 const error = ref('')
@@ -37,7 +38,6 @@ let savedTimer: number | undefined
 /* 请求序号：快速连点月份时只落最后一次结果（06 §2.4） */
 let requestSeq = 0
 
-const balance = computed(() => totals.value.income - totals.value.expense)
 /** 分类筛选按支出/收入分组，避免「其他」同名选项无法区分；保留停用分类以筛选历史账单。 */
 const categoryGroups = computed(() => {
   const sorted = [...categories.value].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'zh-CN'))
@@ -195,16 +195,14 @@ const categoryIcon = (id: string) => findCategory(id)?.icon ?? '其'
 async function load() {
   const seq = ++requestSeq
   try {
-    const [monthRows, categoryRows, monthTotals, count] = await Promise.all([
-      ledgerRepository.list(month.value),
+    const [monthRows, categoryRows, count] = await Promise.all([
+      ledgerRepository.entries(month.value),
       ledgerRepository.categories(),
-      ledgerRepository.totals(month.value),
-      ledgerRepository.count(),
+      ledgerRepository.entryCount(),
     ])
     if (seq !== requestSeq) return
     rows.value = monthRows
     categories.value = categoryRows
-    totals.value = monthTotals
     totalCount.value = count
     error.value = ''
     if (ledgerEmpty) ledgerEmpty.value = count === 0
@@ -219,7 +217,7 @@ async function load() {
 
 watch(month, () => { closeCategoryMenu(); query.value = ''; categoryFilter.value = ''; void load() })
 
-function openEdit(id: string) { void router.push({ path: '/record', query: { id } }) }
+function openEdit(id: string, refundId?: string) { void router.push({ path: '/record', query: { id, refundId } }) }
 function goRecord() { void router.push('/record') }
 function backToCurrentMonth() { headerMonth?.reset() }
 function retry() {
@@ -286,7 +284,7 @@ onUnmounted(() => {
   </template>
 
   <template v-else>
-    <HeroCard :expense="totals.expense" :income="totals.income" :balance="balance" />
+    <HeroCard :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded" />
 
     <div v-if="rows.length" class="ledger-section">
       <h2 class="ledger-section-title">收支明细</h2>
@@ -388,14 +386,17 @@ onUnmounted(() => {
       :label="group.label"
       :count="group.items.length"
       :total="group.expense"
+      :has-refund="group.hasRefund"
     >
       <TransactionRow
         v-for="item in group.items"
-        :key="item.id"
-        :id="item.id"
+        :key="`${item.type}:${item.id}`"
+        :id="item.type === 'refund' ? item.transactionId : item.id"
+        :refund-id="item.type === 'refund' ? item.id : undefined"
+        :refund-summary="item.type === 'expense' ? item.refundSummary : undefined"
         :name="categoryName(item.categoryId)"
         :icon="categoryIcon(item.categoryId)"
-        :note="item.note"
+        :note="item.type === 'refund' ? item.note || item.originalNote : item.note"
         :project="item.project"
         :time="item.time"
         :amount="item.amount"

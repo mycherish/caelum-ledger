@@ -8,7 +8,7 @@ import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
 import type { Transaction } from '../../src/domain/types'
 
 const repo = vi.hoisted(() => ({
-  list: vi.fn(), categories: vi.fn(), totals: vi.fn(), count: vi.fn(),
+  entries: vi.fn(), categories: vi.fn(), entryCount: vi.fn(),
 }))
 vi.mock('../../src/repositories/ledger', () => ({ ledgerRepository: repo }))
 
@@ -41,12 +41,24 @@ const rowIds = (wrapper: Awaited<ReturnType<typeof mountLedger>>) => wrapper.fin
 
 describe('LedgerView 搜索与分类筛选集成', () => {
   beforeEach(() => {
-    repo.list.mockReset().mockResolvedValue(ROWS.map((row) => ({ ...row })))
+    repo.entries.mockReset().mockResolvedValue(ROWS.map((row) => ({ ...row })))
     repo.categories.mockReset().mockResolvedValue(DEFAULT_CATEGORIES.map((row) => ({ ...row })))
-    repo.totals.mockReset().mockResolvedValue({ income: 0, expense: 1000 })
-    repo.count.mockReset().mockResolvedValue(ROWS.length)
+    repo.entryCount.mockReset().mockResolvedValue(ROWS.length)
   })
   afterEach(() => { for (const wrapper of wrappers) wrapper.unmount(); wrappers.length = 0 })
+
+  it('到账月只有退款时仍可搜索原备注，展示净退回并链接至对应退款', async () => {
+    repo.entries.mockResolvedValue([{ ...ROWS[0], type: 'refund', id: 'r', transactionId: 'a', note: '补差', originalNote: '拿铁' }])
+    const wrapper = await mountLedger()
+    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月净退回')
+    expect(wrapper.get('.cl-hero-chips').text()).toContain('收入¥0.00')
+    expect(wrapper.get('.cl-day-total').text()).toBe('净退回 +¥1.00')
+    await wrapper.get('.ledger-search input').setValue('拿铁')
+    expect(wrapper.get('.cl-row-amount').text()).toBe('+¥1.00')
+    await wrapper.get('.cl-row-main').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$route.query).toMatchObject({ id: 'a', refundId: 'r' })
+  })
 
   it('输入实时只搜项目和备注：忽略大小写与首尾空格，部分关键词即可匹配项目或备注', async () => {
     const wrapper = await mountLedger()
@@ -66,8 +78,8 @@ describe('LedgerView 搜索与分类筛选集成', () => {
   })
 
   it('当前月只占全部记录一部分时，明确提示其他月份还有多少笔，避免误判历史导入丢失', async () => {
-    repo.count.mockResolvedValue(159)
-    repo.list.mockResolvedValue([ROWS[0]])
+    repo.entryCount.mockResolvedValue(159)
+    repo.entries.mockResolvedValue([ROWS[0]])
     const wrapper = await mountLedger()
 
     expect(wrapper.get('.ledger-other-month-hint').text()).toContain('其他月份还有 158 笔')

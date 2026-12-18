@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { formatFen } from '../domain/money'
 import { signedFen } from '../views/ledger-summary'
-import type { TransactionType } from '../domain/types'
+import type { LedgerEntry, RefundSummary } from '../domain/types'
 
 /**
  * 账单行：分类标识 + 分类名 + 备注 + 金额。
@@ -22,32 +22,45 @@ const props = defineProps<{
   time?: string
   /** 金额（分，正整数） */
   amount: number
-  type: TransactionType
+  type: LedgerEntry['type']
+  refundId?: string
+  refundSummary?: RefundSummary
 }>()
 
 const emit = defineEmits<{
-  edit: [id: string]
+  edit: [id: string, refundId?: string]
 }>()
+
+function edit() {
+  if (props.refundId) emit('edit', props.id, props.refundId)
+  else emit('edit', props.id)
+}
 
 const hasNote = computed(() => props.note.trim().length > 0)
 const displayName = computed(() => props.project?.trim() || props.name)
 const noteLabel = computed(() => (hasNote.value ? props.note.trim() : '无备注'))
 const subtitle = computed(() => {
   const parts: string[] = []
+  const summary = props.refundSummary
+  if (props.type === 'refund') parts.push('退款')
+  if (summary) {
+    parts.push(summary.remaining === 0 ? '已全额退款' : `已退 ¥${formatFen(summary.refunded)}`)
+    if (summary.count > 1) parts.push(`${summary.count} 次`)
+  }
   if (props.time) parts.push(props.time)
   if (props.project?.trim() && props.name) parts.push(props.name)
   if (hasNote.value) parts.push(props.note.trim())
   return parts.join(' · ')
 })
-const typeLabel = computed(() => (props.type === 'income' ? '收入' : '支出'))
+const typeLabel = computed(() => ({ income: '收入', expense: '支出', refund: '退款' })[props.type])
 const amountText = computed(() => signedFen(props.amount, props.type))
 const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value || noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
 </script>
 
 <template>
   <div class="cl-row-item" role="listitem">
-    <button class="cl-row-main" type="button" :aria-label="rowAria" @click="emit('edit', id)">
-      <span class="cl-row-icon" aria-hidden="true">{{ icon }}</span>
+    <button class="cl-row-main" type="button" :aria-label="rowAria" @click="edit">
+      <span class="cl-row-icon" aria-hidden="true">{{ type === 'refund' ? '退' : icon }}</span>
       <span class="cl-row-text" aria-hidden="true">
         <b class="cl-row-title">{{ displayName }}</b>
         <small v-if="subtitle" class="cl-row-note" :title="subtitle">{{ subtitle }}</small>
@@ -155,6 +168,10 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
 
 .cl-row-amount--income {
   color: var(--cl-amount-income);
+}
+
+.cl-row-amount--refund {
+  color: var(--cl-accent);
 }
 
 </style>

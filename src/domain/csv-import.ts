@@ -34,7 +34,7 @@ const FIELD_ALIASES: Record<CsvImportField, string[]> = {
 }
 
 function headerKey(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replace(/[（(][^）)]*[）)]/g, '').replace(/[\s_\-]+/g, '')
+  return value.normalize('NFKC').toLowerCase().replace(/[（(][^）)]*[）)]/g, '').replace(/[\s_-]+/g, '')
 }
 
 export function emptyFieldMapping(): CsvFieldMapping {
@@ -83,7 +83,7 @@ function pad2(value: number): string { return String(value).padStart(2, '0') }
 
 export function parseImportDate(input: string): string {
   const value = textOf(input)
-  const match = /^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/.exec(value)
+  const match = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(value)
   if (!match) throw new Error(`日期格式无法识别：“${value || '空'}”`)
   const date = `${match[1]}-${pad2(Number(match[2]))}-${pad2(Number(match[3]))}`
   if (!isValidLocalDate(date)) throw new Error(`日期无效：“${value}”`)
@@ -104,7 +104,7 @@ export function parseImportTime(input: string): string | undefined {
 export function parseImportDateTime(input: string): { date: string; time?: string } {
   const value = textOf(input).replace(/\s+/g, ' ')
   if (!value) throw new Error('日期时间为空')
-  const match = /^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/.exec(value)
+  const match = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/.exec(value)
   if (!match) throw new Error(`日期时间格式无法识别：“${value}”`)
   const date = parseImportDate(match[1] + '-' + match[2] + '-' + match[3])
   if (!match[4]) return { date }
@@ -118,7 +118,7 @@ export function parseImportAmount(input: string): number {
   if (!value) throw new Error('金额为空')
   if (/^[-−]/.test(value)) throw new Error('金额不能为负数（不会自动把负数解释为支出）')
   value = value.replace(/^[¥￥]\s*/, '')
-  if (/^\+/.test(value)) value = value.slice(1)
+  if (value.startsWith('+')) value = value.slice(1)
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(value)) throw new Error(`金额格式不正确（最多两位小数）：“${input}”`)
   const clean = value.replace(/,/g, '')
   const [integerPart, fractionPart = ''] = clean.split('.')
@@ -231,6 +231,8 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
   }
 
   const rawKeyOccurrences = new Map<string, number>()
+  const detectedType = detectFieldMapping(document.headers).type
+  const originalIdColumn = document.headers.findIndex(header => headerKey(header) === '原账单id')
   const rows: CsvImportRowPreview[] = document.rows.map((row, rowIndex) => {
     const rawKey = JSON.stringify([document.headers, row])
     const occurrence = rawKeyOccurrences.get(rawKey) ?? 0
@@ -246,7 +248,13 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
     if (row.length !== document.headers.length) errors.push(`列数不符：应为 ${document.headers.length} 列，实际 ${row.length} 列`)
 
     let type: TransactionType | undefined
-    try { type = parseType(raw.type, input.defaultType) } catch (error) { errors.push(error instanceof Error ? error.message : '收支类型无效') }
+    // 即使手动忽略了类型列，也不能把导出的退款按默认收支类型写入。
+    const typeValues = [raw.type, detectedType === null ? '' : row[detectedType] ?? '']
+    if (row[originalIdColumn]?.trim() || typeValues.some(value => /^(退款|refund)$/i.test(textOf(value)))) {
+      errors.push('CSV 暂不支持导入退款，请用 JSON 恢复完整账本，或移除退款行后在原支出中记录退款')
+    } else {
+      try { type = parseType(raw.type, input.defaultType) } catch (error) { errors.push(error instanceof Error ? error.message : '收支类型无效') }
+    }
 
     let amount = 0
     try { amount = parseImportAmount(raw.amount) } catch (error) { errors.push(error instanceof Error ? error.message : '金额无效') }

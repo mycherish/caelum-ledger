@@ -12,6 +12,28 @@ export interface Transaction {
   updatedAt: number
   importKey?: string // optional provenance key for CSV import idempotency
 }
+/** 退款独立记流水，项目和分类始终取自原支出。 */
+export interface Refund {
+  id: string
+  transactionId: string
+  amount: number // positive integer fen
+  date: string
+  time?: string
+  note: string
+  createdAt: number
+  updatedAt: number
+}
+export interface RefundSummary {
+  refunded: number
+  remaining: number
+  count: number
+}
+
+/** 只读流水，退款的展示信息按原单实时补全，不写入交易表。 */
+export type LedgerEntry =
+  | (Transaction & { refundSummary?: RefundSummary })
+  | (Refund & { type: 'refund'; categoryId: string; project?: string; originalNote: string })
+
 export interface Category {
   id: string
   name: string
@@ -20,12 +42,17 @@ export interface Category {
   sortOrder: number
   isActive: boolean
 }
-export interface AppSettings { key: string; value: unknown; updatedAt: number }
+export interface AppSettings {
+  key: string
+  value: unknown
+  updatedAt: number
+}
 export interface BackupFile {
   format: 'caelum-ledger-backup'
-  schemaVersion: number
+  schemaVersion: 3
   exportedAt: string
   transactions: Transaction[]
+  refunds: Refund[]
   categories: Category[]
   settings: AppSettings[]
 }

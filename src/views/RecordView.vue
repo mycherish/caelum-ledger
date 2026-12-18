@@ -15,5 +15,5 @@ onBeforeRouteLeave(() => (sheetRef.value ? sheetRef.value.canLeaveRoute() : true
 </script>
 
 <template>
-  <RecordSheet ref="sheetRef" :editing-id="editingId" />
+  <RecordSheet ref="sheetRef" :editing-id="editingId" :refund-id="String(route.query.refundId ?? '')" />
 </template>

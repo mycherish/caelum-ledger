@@ -4,12 +4,14 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
 import type { BackupFile } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
+import { refundRepository } from '../repositories/refund'
 import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
 const pendingBackup = ref<BackupFile | null>(null)
 const currentTransactionCount = ref(0)
+const currentRefundCount = ref(0)
 const restoring = ref(false)
 const emptyConfirmed = ref(false)
 const route = useRoute()
@@ -41,6 +43,7 @@ async function restore(event: Event) {
   try {
     const backup = parseBackupJson(await file.text())
     currentTransactionCount.value = await ledgerRepository.count()
+    currentRefundCount.value = await refundRepository.count()
     pendingBackup.value = backup
     emptyConfirmed.value = false
   } catch (error) {
@@ -68,7 +71,7 @@ async function confirmRestore() {
     pendingBackup.value = null
     emptyConfirmed.value = false
     currentTransactionCount.value = backup.transactions.length
-    message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.categories.length} 个分类`
+    message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.refunds.length} 笔退款、${backup.categories.length} 个分类`
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '恢复失败，请稍后重试'
   } finally {
@@ -153,8 +156,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <p class="restore-copy">恢复会覆盖当前账本，不会合并。</p>
         <div class="restore-counts">
           <div><span>备份账单</span><strong>{{ backupTransactionCount }} 笔</strong></div>
+          <div><span>备份退款</span><strong>{{ pendingBackup.refunds.length }} 笔</strong></div>
           <div><span>备份分类</span><strong>{{ backupCategoryCount }} 个</strong></div>
           <div><span>当前账单</span><strong>{{ currentTransactionCount }} 笔</strong></div>
+          <div><span>当前退款</span><strong>{{ currentRefundCount }} 笔</strong></div>
         </div>
         <p v-if="pendingEmpty" class="restore-warning">此备份不包含任何账单，恢复后将清空当前账本数据。</p>
         <label v-if="pendingEmpty" class="restore-check">

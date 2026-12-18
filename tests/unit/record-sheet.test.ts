@@ -16,6 +16,8 @@ const repo = vi.hoisted(() => ({
 }))
 
 vi.mock('../../src/repositories/ledger', () => ({ ledgerRepository: repo }))
+const refundRepo = vi.hoisted(() => ({ forTransaction: vi.fn(), save: vi.fn(), remove: vi.fn() }))
+vi.mock('../../src/repositories/refund', () => ({ refundRepository: refundRepo }))
 
 const CATEGORIES: Category[] = [
   { id: 'expense-0', name: '餐饮', type: 'expense', icon: '餐', sortOrder: 1, isActive: true },
@@ -114,6 +116,9 @@ function deleteModeButton(wrapper: Wrapper, index: number) {
 describe('RecordSheet', () => {
   beforeEach(() => {
     stubMotionPreferences(true);
+    refundRepo.forTransaction.mockReset().mockResolvedValue([])
+    refundRepo.save.mockReset().mockResolvedValue('r')
+    refundRepo.remove.mockReset().mockResolvedValue(undefined)
     repo.categories.mockReset().mockResolvedValue(CATEGORIES.map((item) => ({ ...item })));
     repo.get.mockReset().mockResolvedValue(undefined);
     repo.save.mockReset().mockResolvedValue(undefined);
@@ -139,6 +144,102 @@ describe('RecordSheet', () => {
     expect(wrapper.get('.cl-field-value').text()).toBe(`${year}年${Number(month)}月${Number(day)}日`);
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined();
   });
+
+  const expense = { ...ROW, date: '2023-12-01', project: '通勤' }
+  const refund = { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '差价', createdAt: 1, updatedAt: 1 }
+
+  it('仅已保存的原支出可发起退款，自动填入余额，首个数字替换默认值', async () => {
+    repo.get.mockResolvedValue(expense)
+    refundRepo.forTransaction.mockResolvedValue([refund])
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    expect(wrapper.text()).toContain('剩余可退 ¥10.00')
+    expect(buttonByText(wrapper, '收入').attributes('disabled')).toBeDefined()
+    await wrapper.get('.cl-sheet-delete').trigger('click')
+    expect(wrapper.text()).toContain('请先在退款明细')
+    await buttonByText(wrapper, '记录退款').trigger('click')
+    expect(wrapper.get('.cl-amount-value').text()).toContain('10')
+    expect(wrapper.find('.cl-segment').exists()).toBe(false)
+    expect(wrapper.find('.cl-category-block').exists()).toBe(false)
+    expect(wrapper.find('.cl-sheet-delete').exists()).toBe(false)
+    expect(wrapper.get('input[type=date]').attributes('min')).toBe(expense.date)
+    await keypad(wrapper, '2').trigger('click')
+    await keypad(wrapper, '0').trigger('click')
+    expect(wrapper.text()).toContain('最多可退 ¥10.00')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
+    await buttonByText(wrapper, '全部退款').trigger('click')
+    await keypad(wrapper, '5').trigger('click')
+    await wrapper.get('input[type=text]').setValue('退差价')
+    await wrapper.get('.cl-save-button').trigger('click')
+    await settle()
+    expect(refundRepo.save).toHaveBeenCalledWith(expect.objectContaining({ transactionId: ROW.id, amount: 500, note: '退差价', date: localDate() }))
+    expect(repo.save).not.toHaveBeenCalled()
+  })
+
+  it('全额退款后只显示明细，编辑时包含自身可退额度，取消修改能返回原单', async () => {
+    repo.get.mockResolvedValue(expense)
+    refundRepo.forTransaction.mockResolvedValue([{ ...refund, amount: expense.amount }])
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    expect(wrapper.text()).toContain('已全额退款')
+    expect(wrapper.text()).not.toContain('记录退款')
+    await wrapper.get('details button').trigger('click')
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款')
+    expect(wrapper.text()).toContain('本次最多可退 ¥12.34')
+    await wrapper.get('input[type=text]').setValue('变更')
+    await wrapper.get('button.refund-row').trigger('click')
+    await buttonByText(wrapper, '放弃').trigger('click')
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单')
+    expect((wrapper.get('input[type=text]').element as HTMLInputElement).value).toBe(expense.note)
+    await wrapper.get('details button').trigger('click')
+    await wrapper.get('input[type=date]').setValue('2023-11-01')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
+    await wrapper.get('input[type=date]').setValue('2024-02-01')
+    await wrapper.get('.cl-save-button').trigger('click')
+    expect(refundRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'r', amount: 1234, date: '2024-02-01' }))
+  })
+
+  it('切换回顶部，阻止重复提交，写入失败时保留退款输入', async () => {
+    repo.get.mockResolvedValue(expense)
+    let fail!: (error: Error) => void
+    refundRepo.save.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    const body = wrapper.get('.cl-sheet-body').element
+    body.scrollTop = 100
+    await buttonByText(wrapper, '记录退款').trigger('click')
+    expect(body.scrollTop).toBe(0)
+    expect(document.activeElement).toBe(wrapper.get('.cl-sheet-panel').element)
+    await keypad(wrapper, '3').trigger('click')
+    await wrapper.get('.cl-save-button').trigger('click')
+    await wrapper.get('.cl-save-button').trigger('click')
+    expect(refundRepo.save).toHaveBeenCalledTimes(1)
+    fail(new Error('累计退款不能超过原账单金额'))
+    await settle()
+    expect(wrapper.get('.cl-form-banner').text()).toContain('累计退款不能超过')
+    expect(wrapper.get('.cl-amount-value').text()).toContain('3')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined()
+  })
+
+  it('从退款流水直接编辑与删除，先确认，保留原单', async () => {
+    repo.get.mockResolvedValue(expense)
+    refundRepo.forTransaction.mockResolvedValue([refund])
+    const { wrapper } = await mountSheet({ editingId: ROW.id, refundId: 'r' })
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款')
+    await wrapper.get('.cl-sheet-delete').trigger('click')
+    expect(wrapper.text()).toContain('删除这笔退款')
+    expect(refundRepo.remove).not.toHaveBeenCalled()
+    await buttonByText(wrapper, '确认删除').trigger('click')
+    await settle()
+    expect(refundRepo.remove).toHaveBeenCalledWith('r')
+    expect(repo.remove).not.toHaveBeenCalled()
+  })
+
+  it('收入不出现退款入口，失效退款链接不会误改原账单', async () => {
+    repo.get.mockResolvedValue({ ...expense, type: 'income', categoryId: 'income-0' })
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    expect(wrapper.find('.refund-panel').exists()).toBe(false)
+    const other = await mountSheet({ editingId: ROW.id, refundId: 'missing' })
+    expect(other.wrapper.text()).toContain('退款记录不存在')
+    expect(other.wrapper.find('.cl-save-button').exists()).toBe(false)
+  })
 
   it('编辑态回填金额 / 分类 / 日期 / 备注，并显示删除入口', async () => {
     repo.get.mockResolvedValue({ ...ROW });

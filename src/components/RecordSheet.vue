@@ -4,15 +4,19 @@ import { useRouter } from 'vue-router'
 import BottomSheet from './BottomSheet.vue'
 import NumberPad from './NumberPad.vue'
 import RecordFormFields from './RecordFormFields.vue'
+import RefundPanel from './RefundPanel.vue'
+import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { useVisualViewport } from '../composables/useVisualViewport'
-import { isValidLocalTime, localDate, localTime } from '../domain/date'
+import { isValidLocalTime, localDate, localTime, monthKey } from '../domain/date'
 import { createId } from '../domain/id'
 import { applyAmountKey, formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domain/money'
 import { ledgerRepository } from '../repositories/ledger'
+import { refundRepository } from '../repositories/refund'
+import { refundSummary } from '../domain/refund'
 import { deleteRecord, saveRecord } from '../views/record-save'
 import { suggestProjects } from '../domain/project-suggestions'
 import { buildCategoryRankings } from '../domain/category-suggestions'
-import type { Category, Transaction, TransactionType } from '../domain/types'
+import type { Category, Refund, Transaction, TransactionType } from '../domain/types'
 
 /**
  * 记账 Modal（Phase 1.4.4a 起由底部 Sheet 改为近全屏 Modal；新增 / 编辑同源）：
@@ -22,9 +26,11 @@ import type { Category, Transaction, TransactionType } from '../domain/types'
  * - 有未保存修改时，所有关闭路径先出 footer 内 44 高「放弃这笔记录？」inline bar。
  * - teleport 仅测试/嵌入场景置 false；生产必须走 BottomSheet 默认的 Teleport 到 body。
  */
-const props = withDefaults(defineProps<{ editingId?: string; teleport?: boolean }>(), { teleport: true })
+const props = withDefaults(defineProps<{ editingId?: string; refundId?: string; teleport?: boolean }>(), { teleport: true })
 const router = useRouter()
+const headerMonth = useHeaderMonth()
 const keyboard = useVisualViewport()
+const sheet = ref<InstanceType<typeof BottomSheet> | null>(null)
 
 type SheetMode = 'edit' | 'delete-confirm'
 
@@ -50,6 +56,14 @@ const note = ref('')
 const createdAt = ref(0)
 const importKey = ref('')
 const allTransactions = ref<Transaction[]>([])
+const original = ref<Transaction>()
+const refunds = ref<Refund[]>([])
+const refundDraft = ref<{ item?: Refund } | null>(null)
+const summary = computed(() => original.value && refundSummary(original.value, refunds.value))
+const refundLimit = computed(() => (summary.value?.remaining ?? 0) + (refundDraft.value?.item?.amount ?? 0))
+const firstRefundDate = computed(() => refunds.value.at(-1)?.date)
+let replaceAmount = false
+let returnToOriginal = false
 /* 打开时按真实账单计算一次；弹窗打开期间只读这份快照，关闭后下次打开再计算。 */
 const rankedCategories = ref<Record<TransactionType, Category[]>>({ expense: [], income: [] })
 
@@ -74,11 +88,15 @@ const amountError = computed(() => {
   if (!amount.value) return ''
   if (amountFen.value === null) return '金额格式不正确'
   if (amountFen.value === 0 && !amount.value.endsWith('.')) return '金额必须大于 0'
+  if (refundDraft.value && amountFen.value > refundLimit.value) return `最多可退 ¥${formatFen(refundLimit.value)}`
+  if (!refundDraft.value && summary.value && amountFen.value < summary.value.refunded) return '原金额不能低于累计退款'
   return ''
 })
 const dateError = computed(() => {
   if (!date.value) return '请选择日期'
   if (date.value > localDate()) return '不能记录未来日期'
+  if (refundDraft.value && original.value && date.value < original.value.date) return '退款日期不能早于原账单日期'
+  if (!refundDraft.value && firstRefundDate.value && date.value > firstRefundDate.value) return '账单日期不能晚于首次退款日期'
   return ''
 })
 const timeError = computed(() => (time.value && !isValidLocalTime(time.value) ? '时间格式应为 HH:mm' : ''))
@@ -88,15 +106,17 @@ const projectError = computed(() => {
   return ''
 })
 const canSave = computed(() => {
-  if (loading.value || Boolean(loadError.value) || busy.value) return false
+  if (!open.value || loading.value || Boolean(loadError.value) || busy.value || amountError.value) return false
   return isValidAmountFen(amountFen.value) && Boolean(categoryId.value) && !dateError.value && !timeError.value && !projectError.value
 })
 const saveLabel = computed(() => {
   if (saving.value) return '保存中…'
+  if (refundDraft.value) return refundDraft.value.item ? '保存退款修改' : '确认退款'
   return isEditing.value ? '保存修改' : '保存账单'
 })
 const sheetTitle = computed(() => {
-  if (mode.value === 'delete-confirm') return '删除账单'
+  if (mode.value === 'delete-confirm') return refundDraft.value ? '删除退款' : '删除账单'
+  if (refundDraft.value) return refundDraft.value.item ? '编辑退款' : '记录退款'
   return isEditing.value ? '编辑账单' : '记一笔'
 })
 
@@ -105,9 +125,9 @@ const categoryName = computed(() => {
   return found?.name ?? missingCategory.value?.name ?? '未分类'
 })
 const deleteSummary = computed(() => ({
-  amount: `¥${formatFen(amountFen.value ?? 0)}`,
-  category: categoryName.value,
-  date: date.value,
+  amount: `¥${formatFen(refundDraft.value?.item?.amount ?? original.value?.amount ?? 0)}`,
+  category: categories.value.find(item => item.id === original.value?.categoryId)?.name ?? '未分类',
+  date: refundDraft.value?.item?.date ?? original.value?.date,
 }));
 
 /* ---- 未保存修改判定：与加载完成时的快照逐字段比较 ---- */
@@ -146,6 +166,10 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
+    if (props.refundId && !isEditing.value) {
+      loadError.value = '退款缺少关联的原账单'
+      return
+    }
     const [categoryRows, historyRows] = await Promise.all([ledgerRepository.categories(), ledgerRepository.list()])
     categories.value = categoryRows
     allTransactions.value = historyRows
@@ -156,15 +180,18 @@ async function load() {
         loadError.value = '账单不存在或已被删除'
         return
       }
-      createdAt.value = row.createdAt
-      type.value = row.type
-      amount.value = formatFenInput(row.amount)
-      categoryId.value = row.categoryId
-      date.value = row.date
-      time.value = row.time ?? ''
-      project.value = row.project ?? ''
-      note.value = row.note;
-      importKey.value = row.importKey ?? ''
+      original.value = row
+      if (row.type === 'expense') {
+        const history = await refundRepository.forTransaction(row.id)
+        refunds.value = history.sort((a, b) => b.date.localeCompare(a.date)
+          || (b.time ?? '').localeCompare(a.time ?? '') || b.createdAt - a.createdAt)
+      }
+      fillOriginal()
+      if (props.refundId) {
+        const item = refunds.value.find(record => record.id === props.refundId)
+        if (!item) { loadError.value = '退款记录不存在或已被删除'; return }
+        startRefund(item)
+      }
     } else {
       categoryId.value = firstCategoryId(type.value)
       date.value = localDate()
@@ -182,19 +209,82 @@ async function load() {
   }
 }
 
+function fillOriginal() {
+  const row = original.value
+  if (!row) return
+  refundDraft.value = null
+  replaceAmount = false
+  formError.value = ''
+  createdAt.value = row.createdAt
+  type.value = row.type
+  amount.value = formatFenInput(row.amount)
+  categoryId.value = row.categoryId
+  date.value = row.date
+  time.value = row.time ?? ''
+  project.value = row.project ?? ''
+  note.value = row.note
+  importKey.value = row.importKey ?? ''
+  snapshotDraft()
+}
+
+function fillRemaining() {
+  amount.value = formatFenInput(refundLimit.value)
+  replaceAmount = true
+}
+
+function startRefund(item?: Refund) {
+  if (busy.value || pendingClose.value || isDirty.value || original.value?.type !== 'expense') return
+  refundDraft.value = { item }
+  formError.value = ''
+  if (item) amount.value = formatFenInput(item.amount)
+  else fillRemaining()
+  date.value = item?.date ?? localDate()
+  time.value = item ? item.time ?? '' : localTime()
+  note.value = item?.note ?? ''
+  snapshotDraft()
+}
+
+function showOriginal() {
+  if (busy.value) return
+  if (isDirty.value) {
+    returnToOriginal = true
+    pendingClose.value = true
+  } else fillOriginal()
+}
+
 function pressKey(key: string) {
   if (busy.value) return
-  amount.value = applyAmountKey(amount.value, key)
+  amount.value = applyAmountKey(replaceAmount && key !== 'del' ? '' : amount.value, key)
+  replaceAmount = false
 }
 
 function onTypeChange(next: TransactionType) {
-  if (busy.value || next === type.value) return
+  if (busy.value || next === type.value || refunds.value.length || refundDraft.value) return
   type.value = next
   categoryId.value = firstCategoryId(next)
 }
 
 async function save() {
   if (busy.value || !canSave.value) return
+  if (refundDraft.value && original.value) {
+    saving.value = true
+    formError.value = ''
+    try {
+      await refundRepository.save({
+        id: refundDraft.value.item?.id, transactionId: original.value.id,
+        amount: amountFen.value as number, date: date.value, time: time.value,
+        note: note.value,
+      })
+      headerMonth?.set(monthKey(date.value))
+      pendingNav.value = { path: '/', query: { saved: '1' } }
+      closeSheet()
+    } catch (error) {
+      formError.value = friendlyError(error instanceof Error ? error.message : '', '保存')
+    } finally {
+      saving.value = false
+    }
+    return
+  }
   await saveRecord(
     {
       editingId: props.editingId ?? '',
@@ -222,7 +312,11 @@ async function save() {
 }
 
 function enterDeleteMode() {
-  if (busy.value || !isEditing.value) return
+  if (busy.value || !isEditing.value || pendingClose.value) return
+  if (!refundDraft.value && refunds.value.length) {
+    formError.value = '请先在退款明细中删除关联的退款记录'
+    return
+  }
   deleteError.value = ''
   mode.value = 'delete-confirm'
   void nextTick(() => cancelDeleteRef.value?.focus())
@@ -236,9 +330,11 @@ function cancelDeleteMode() {
 }
 
 async function confirmDelete() {
-  if (deleting.value || !props.editingId) return
-  const ok = await deleteRecord(props.editingId, {
-    remove: ledgerRepository.remove,
+  if (!open.value || deleting.value || !props.editingId) return
+  const refund = refundDraft.value?.item
+  if (refundDraft.value && !refund) return
+  const ok = await deleteRecord(refund?.id ?? props.editingId, {
+    remove: refund ? refundRepository.remove : ledgerRepository.remove,
     navigate: () => {
       pendingNav.value = { path: '/' }
       closeSheet()
@@ -271,10 +367,16 @@ function onCloseRequest() {
 
 function continueEditing() {
   pendingClose.value = false
+  returnToOriginal = false
 }
 
 function discardDraft() {
   pendingClose.value = false
+  if (returnToOriginal) {
+    returnToOriginal = false
+    fillOriginal()
+    return
+  }
   closeSheet()
 }
 
@@ -301,6 +403,11 @@ function canLeaveRoute(): boolean {
 
 defineExpose({ canLeaveRoute })
 
+watch(refundDraft, () => sheet.value?.focusStart(), { flush: 'post' })
+watch(formError, message => {
+  if (message) sheet.value?.focusStart()
+}, { flush: 'post' })
+
 /* iOS 键盘会逐帧缩小 visualViewport：不能只在布尔值翻转时滚一次，
  * 每次键盘 inset 变化（nextTick 等 Sheet 完成收缩）后都要把活动输入框拉回滚动视野。 */
 watch(keyboardInset, (inset) => {
@@ -322,6 +429,7 @@ onMounted(load);
 
 <template>
   <BottomSheet
+    ref="sheet"
     :open="open"
     :title="sheetTitle"
     variant="form"
@@ -334,11 +442,11 @@ onMounted(load);
   >
     <template #actions>
       <button
-        v-if="isEditing && !loadError && mode === 'edit'"
+        v-if="isEditing && !loading && !loadError && mode === 'edit' && (!refundDraft || refundDraft.item)"
         ref="deleteButtonRef"
         class="cl-sheet-delete"
         type="button"
-        aria-label="删除这笔账单"
+        :aria-label="refundDraft ? '删除这笔退款' : '删除这笔账单'"
         :disabled="busy"
         @click="enterDeleteMode"
       >删除</button>
@@ -354,13 +462,13 @@ onMounted(load);
           <path d="M10 11v6M14 11v6" />
         </svg>
       </span>
-      <p class="cl-delete-lead">确定删除这笔账单吗？</p>
+      <p class="cl-delete-lead">{{ refundDraft ? '确定删除这笔退款吗？' : '确定删除这笔账单吗？' }}</p>
       <dl class="cl-delete-summary">
         <div><dt>金额</dt><dd class="cl-money">{{ deleteSummary.amount }}</dd></div>
         <div><dt>分类</dt><dd>{{ deleteSummary.category }}</dd></div>
         <div><dt>日期</dt><dd>{{ deleteSummary.date }}</dd></div>
       </dl>
-      <p class="cl-delete-warning">删除后无法恢复。</p>
+      <p class="cl-delete-warning">{{ refundDraft ? '原账单将保留，剩余可退金额会重新计算。' : '' }}删除后无法恢复。</p>
       <p v-if="deleteError" class="cl-form-error" role="alert">{{ deleteError }}</p>
     </div>
 
@@ -379,6 +487,9 @@ onMounted(load);
 
       <RecordFormFields
         v-else
+        :key="refundDraft ? 'refund' : 'record'"
+        :refund-min-date="refundDraft ? original?.date : undefined"
+        :lock-expense="refunds.length > 0"
         :type="type"
         :amount="amount"
         :amount-error="amountError"
@@ -400,13 +511,23 @@ onMounted(load);
         @update:time="time = $event"
         @update:project="project = $event"
         @update:note="note = $event"
-      />
+      >
+        <template #refund>
+          <RefundPanel
+            v-if="original?.type === 'expense' && type === 'expense' && summary"
+            :original="original" :category="categoryName" :refunds="refunds" :summary="summary"
+            :refunding="Boolean(refundDraft)" :editing="refundDraft?.item" :limit="refundLimit"
+            :busy="busy || pendingClose" :dirty="isDirty"
+            @start="startRefund" @fill="fillRemaining" @original="showOriginal"
+          />
+        </template>
+      </RecordFormFields>
     </template>
 
     <template #footer>
       <!-- 有未保存修改时的放弃确认条（44 高 inline bar，不是嵌套 Sheet） -->
       <div v-if="pendingClose" class="cl-discard-bar" role="alert">
-        <span>放弃这笔记录？</span>
+        <span>{{ refundDraft ? '放弃退款修改？' : '放弃这笔记录？' }}</span>
         <button type="button" class="cl-discard-keep" @click="continueEditing">继续编辑</button>
         <button type="button" class="cl-discard-confirm" @click="discardDraft">放弃</button>
       </div>
