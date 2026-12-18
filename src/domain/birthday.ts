@@ -33,6 +33,12 @@ export function isBirthdayDate(now: Date | number = new Date()): boolean {
   return beijingDateKey(now) === BIRTHDAY_DATE
 }
 
+/** 北京时间的生日次日起，同一张生日贺卡仍作为常驻入口提供；生日当天及之前不可提前显示。 */
+export function isBirthdayArchiveAvailable(now: Date | number = new Date()): boolean {
+  const date = beijingDateKey(now)
+  return date !== '' && date > BIRTHDAY_DATE
+}
+
 /** none：不是生日；auto：生日当天且还没自动展示；entry：当天已展示过，只留手动入口。 */
 export function birthdayMode(now: Date | number, autoShown: boolean): BirthdayMode {
   if (!isBirthdayDate(now)) return 'none'

@@ -8,7 +8,9 @@ const props = withDefaults(defineProps<{
   /** 由 App 的本地视频加载 composable 提供；未传时按有无 videoUrl 推断。 */
   videoSourceStatus?: 'idle' | 'loading' | 'ready' | 'missing' | 'error'
   photoUrl?: string
-}>(), { videoUrl: '', photoUrl: '' })
+  /** 生日次日起从账本常驻入口回看：仅更新卡内提示，不改当天入口或影片内容。 */
+  archived?: boolean
+}>(), { videoUrl: '', photoUrl: '', archived: false })
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -41,6 +43,9 @@ const sourceStatus = computed<SourceStatus>(() => {
   if (status === 'ready' && !props.videoUrl.trim()) return 'missing'
   return status
 })
+const rewatchHint = computed(() => props.archived
+  ? '以后想再看，可以从账本页的「生日贺卡」打开。'
+  : '今天之内，想再看可以从账本页的「今天的礼物」打开。')
 const hasPhoto = computed(() => props.photoUrl.trim().length > 0 && !photoFailed.value)
 const dialogLabel = computed(() => {
   if (scene.value === 'film') return '给老婆的生日小电影'
@@ -248,7 +253,7 @@ onBeforeUnmount(() => {
 
           <footer class="cl-bday-card-foot">
             <button class="cl-bday-primary cl-bday-primary--wide" type="button" data-bday-action="accept-gift" @click="requestClose">收下这份礼物</button>
-            <p class="cl-bday-card-hint">今天之内，想再看可以从账本页的「今天的礼物」打开。</p>
+            <p class="cl-bday-card-hint">{{ rewatchHint }}</p>
           </footer>
         </section>
       </div>

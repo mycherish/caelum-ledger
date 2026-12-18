@@ -16,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
 const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
+const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
 const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 
 /* 月份与悬浮顶栏的月份胶囊共享（壳通过 provide 注入） */
@@ -265,7 +266,7 @@ onUnmounted(() => {
       <p class="cl-eyebrow">YOUR MONEY, CLEARLY</p>
       <h1 class="cl-large-title">账本</h1>
     </div>
-    <BirthdayGiftEntry v-if="birthdayGiftVisible" @open="openBirthdayGift?.()" />
+    <BirthdayGiftEntry v-if="birthdayGiftVisible" :archived="birthdayArchiveVisible ?? false" @open="openBirthdayGift?.()" />
   </section>
 
   <template v-if="loading">

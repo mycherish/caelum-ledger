@@ -54,6 +54,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 
 const birthday = () => new Date('2026-12-17T04:00:00.000Z')
 const ordinaryDay = () => new Date('2026-12-16T04:00:00.000Z')
+const dayAfterBirthday = () => new Date('2026-12-17T16:00:00.000Z')
 
 let mounted: ReturnType<typeof mount>[] = []
 afterEach(() => {
@@ -105,7 +106,7 @@ describe('useBirthdayEasterEgg · 就绪门槛', () => {
     expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBe('1')
   })
 
-  it('不是生日时：即使视频就绪也不展示、不写标记、不读取视频', async () => {
+  it('生日之前：即使视频就绪也不展示、不写标记、不读取视频', async () => {
     const hasReadyVideo = vi.fn(async () => true)
     const local = memoryStorage()
     const { wrapper, api } = mountEgg({ local, now: ordinaryDay, hasReadyVideo })
@@ -114,6 +115,7 @@ describe('useBirthdayEasterEgg · 就绪门槛', () => {
 
     expect(api.birthdayOpen.value).toBe(false)
     expect(api.giftVisible.value).toBe(false)
+    expect(api.archiveVisible.value).toBe(false)
     expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBeNull()
     expect(hasReadyVideo).not.toHaveBeenCalled()
     api.openGift()
@@ -130,6 +132,86 @@ describe('useBirthdayEasterEgg · 就绪门槛', () => {
     expect(api.birthdayOpen.value).toBe(false)
     expect(api.giftVisible.value).toBe(true)
     expect(hasReadyVideo).not.toHaveBeenCalled()
+  })
+})
+
+describe('useBirthdayEasterEgg · 生日后的常驻贺卡', () => {
+  it('生日次日零时起不自动弹、不读取视频、不写标记，但入口常驻且可手动打开', async () => {
+    const local = memoryStorage()
+    const hasReadyVideo = vi.fn(async () => true)
+    const { wrapper, api } = mountEgg({ local, now: dayAfterBirthday, hasReadyVideo })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(api.archiveVisible.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(api.birthdayOpen.value).toBe(false)
+    expect(hasReadyVideo).not.toHaveBeenCalled()
+    expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBeNull()
+    expect(local.setItem).not.toHaveBeenCalled()
+
+    api.openGift()
+    expect(api.birthdayOpen.value).toBe(true)
+    expect(api.archiveVisible.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBeNull()
+    expect(local.setItem).not.toHaveBeenCalled()
+  })
+
+  it('生日后即使视频未就绪且已有旧标记，入口仍常驻，手动打开也无需视频', async () => {
+    const hasReadyVideo = vi.fn(async () => false)
+    const { wrapper, api } = mountEgg({ now: dayAfterBirthday, local: memoryStorage('1'), hasReadyVideo })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(api.archiveVisible.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(hasReadyVideo).not.toHaveBeenCalled()
+    api.openGift()
+    expect(api.birthdayOpen.value).toBe(true)
+  })
+
+  it('生日当天仍按原规则自动展示；跨到次日并关闭后只留常驻贺卡，不再自动弹', async () => {
+    let current = birthday()
+    const local = memoryStorage()
+    const { wrapper, api } = mountEgg({ local, now: () => current, hasReadyVideo: async () => true })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(api.archiveVisible.value).toBe(false)
+    expect(api.birthdayOpen.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBe('1')
+    api.closeGift()
+
+    current = dayAfterBirthday()
+    setVisibility('visible')
+    await flushPromises()
+    expect(api.archiveVisible.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(api.birthdayOpen.value).toBe(false)
+
+    api.openGift()
+    expect(api.birthdayOpen.value).toBe(true)
+    expect(api.archiveVisible.value).toBe(true)
+  })
+
+  it('生日当天在途的视频检查跨过午夜后不自动展示、不写标记，只保留归档入口', async () => {
+    let current = birthday()
+    const ready = deferred<boolean>()
+    const local = memoryStorage()
+    const { wrapper, api } = mountEgg({ local, now: () => current, hasReadyVideo: () => ready.promise })
+    mounted.push(wrapper)
+    await Promise.resolve()
+
+    current = dayAfterBirthday()
+    ready.resolve(true)
+    await flushPromises()
+    expect(api.birthdayOpen.value).toBe(false)
+    expect(api.archiveVisible.value).toBe(true)
+    expect(api.giftVisible.value).toBe(true)
+    expect(local.getItem(BIRTHDAY_AUTO_SHOWN_KEY)).toBeNull()
+    expect(local.setItem).not.toHaveBeenCalled()
   })
 })
 

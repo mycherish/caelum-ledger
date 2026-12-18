@@ -43,6 +43,7 @@ const birthdayReadinessOptions = {
 const {
   birthdayOpen,
   giftVisible: birthdayGiftVisible,
+  archiveVisible: birthdayArchiveVisible,
   openGift: openBirthdayGift,
   closeGift: closeBirthday,
   refresh: refreshBirthday,
@@ -53,6 +54,7 @@ const {
   now: () => devBirthdayPreview.value ? new Date(`${BIRTHDAY_DATE}T12:00:00+08:00`) : new Date(),
 } : birthdayReadinessOptions)
 provide('birthdayGiftVisible', birthdayGiftVisible)
+provide('birthdayArchiveVisible', birthdayArchiveVisible)
 provide('openBirthdayGift', openBirthdayGift)
 /* 设置里「完成准备，下次打开时展示」：仅抑制当前前台会话，不写已展示标记。 */
 provide('deferBirthdayAutoShow', deferBirthdayAutoShow)
@@ -170,6 +172,7 @@ async function applyUpdate() {
       :video-url="birthdayVideoUrl"
       :video-source-status="birthdayVideoStatus"
       :photo-url="birthdayMedia.photoUrl"
+      :archived="birthdayArchiveVisible"
       @close="closeBirthday"
     />
   </div>

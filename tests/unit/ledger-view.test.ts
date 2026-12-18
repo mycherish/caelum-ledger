@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import LedgerView from '../../src/views/LedgerView.vue'
 import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
 import type { Transaction } from '../../src/domain/types'
@@ -21,7 +21,7 @@ const ROWS: Transaction[] = [
 const Blank = { render: () => null }
 const wrappers: Array<{ unmount: () => void }> = []
 
-async function mountLedger() {
+async function mountLedger(provide: Record<string, unknown> = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -32,7 +32,7 @@ async function mountLedger() {
     ],
   })
   await router.push('/'); await router.isReady()
-  const wrapper = mount(LedgerView, { global: { plugins: [router] }, attachTo: document.body })
+  const wrapper = mount(LedgerView, { global: { plugins: [router], provide }, attachTo: document.body })
   wrappers.push(wrapper)
   await flushPromises(); await nextTick()
   return wrapper
@@ -188,5 +188,20 @@ describe('LedgerView 搜索与分类筛选集成', () => {
     expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
     expect(trigger.text()).toContain(options[1].text())
     expect(rowIds(wrapper)).toEqual(['编辑：Coffee'])
+  })
+
+  it('生日过后账本页显示归档「生日贺卡」入口，点击仍打开同一生日体验', async () => {
+    const openBirthdayGift = vi.fn()
+    const wrapper = await mountLedger({
+      birthdayGiftVisible: ref(true),
+      birthdayArchiveVisible: ref(true),
+      openBirthdayGift,
+    })
+
+    const entry = wrapper.get('.cl-bday-entry')
+    expect(entry.text()).toContain('生日贺卡')
+    expect(entry.attributes('aria-label')).toBe('重看生日贺卡')
+    await entry.trigger('click')
+    expect(openBirthdayGift).toHaveBeenCalledTimes(1)
   })
 })

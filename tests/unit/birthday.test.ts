@@ -6,6 +6,7 @@ import {
   beijingDateKey,
   birthdayMode,
   hasBirthdayAutoShown,
+  isBirthdayArchiveAvailable,
   isBirthdayDate,
   markBirthdayAutoShown,
   type BirthdayStorage,
@@ -38,6 +39,16 @@ describe('生日日期（北京时间）', () => {
     expect(birthdayMode(at('2026-12-17T04:00:00.000Z'), false)).toBe('auto')
     expect(birthdayMode(at('2026-12-17T04:00:00.000Z'), true)).toBe('entry')
     expect(birthdayMode(at('2026-12-16T04:00:00.000Z'), false)).toBe('none')
+  })
+
+  it('生日从 12-18 零时起视为已过去；生日当天、之前和无效日期都不能提前显示贺卡', () => {
+    expect(isBirthdayArchiveAvailable(at('2026-12-16T15:59:59.999Z'))).toBe(false)
+    expect(isBirthdayArchiveAvailable(at('2026-12-17T04:00:00.000Z'))).toBe(false)
+    expect(isBirthdayArchiveAvailable(at('2026-12-17T15:59:59.999Z'))).toBe(false)
+    expect(isBirthdayArchiveAvailable(at('2026-12-17T16:00:00.000Z'))).toBe(true)
+    expect(isBirthdayArchiveAvailable(at('2026-12-18T04:00:00.000Z'))).toBe(true)
+    expect(isBirthdayArchiveAvailable(at('2027-12-17T04:00:00.000Z'))).toBe(true)
+    expect(isBirthdayArchiveAvailable(new Date('invalid'))).toBe(false)
   })
 })
 

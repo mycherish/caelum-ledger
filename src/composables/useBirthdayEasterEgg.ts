@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import {
   hasBirthdayAutoShown,
+  isBirthdayArchiveAvailable,
   isBirthdayDate,
   markBirthdayAutoShown,
   type BirthdayStorage,
@@ -21,6 +22,8 @@ export interface BirthdayEasterEggOptions {
 export interface BirthdayEasterEggApi {
   birthdayOpen: Ref<boolean>
   giftVisible: Ref<boolean>
+  /** 生日次日起为 true：账本保留常驻入口，但不自动展示也不写当天标记。 */
+  archiveVisible: Ref<boolean>
   /** 最近一次就绪检查的结果，与是否已展示分离。 */
   videoReady: Ref<boolean>
   openGift: () => void
@@ -40,8 +43,8 @@ function windowStorage(kind: 'localStorage' | 'sessionStorage'): BirthdayStorage
 }
 
 /**
- * 生日彩蛋只做三件事：判北京日期、当天第一次自动出示、当天留一个重看入口。
- * 不碰账本数据库；写入的只有 localStorage 的「已自动展示」标记。
+ * 生日彩蛋按北京日期工作：当天第一次自动出示并留重看入口；次日起只保留常驻手动回看入口。
+ * 不碰账本数据库；写入的只有生日当天 localStorage 的「已自动展示」标记，归档回看不写标记。
  * 自动展示必须先确认本地视频就绪，且只在真正打开封面的那一刻写标记。
  */
 export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): BirthdayEasterEggApi {
@@ -53,6 +56,7 @@ export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): Bi
 
   const birthdayOpen = ref(false)
   const giftVisible = ref(false)
+  const archiveVisible = ref(false)
   const videoReady = ref(false)
   let claimedThisPage = false
   let evaluationToken = 0
@@ -73,13 +77,27 @@ export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): Bi
     return typeof document === 'undefined' || document.visibilityState !== 'hidden'
   }
 
-  async function evaluate(): Promise<void> {
-    const token = ++evaluationToken
-    if (!isBirthdayDate(now())) {
+  /** 同步入口状态；返回 true 表示仍是生日当天，继续评估当天首次自动展示。 */
+  function syncDateMode(): boolean {
+    const current = now()
+    if (isBirthdayArchiveAvailable(current)) {
+      videoReady.value = false
+      archiveVisible.value = true
+      giftVisible.value = true
+      return false
+    }
+    archiveVisible.value = false
+    if (!isBirthdayDate(current)) {
       videoReady.value = false
       giftVisible.value = false
-      return
+      return false
     }
+    return true
+  }
+
+  async function evaluate(): Promise<void> {
+    const token = ++evaluationToken
+    if (!syncDateMode()) return
     if (wasShown()) {
       giftVisible.value = true
       return
@@ -99,11 +117,7 @@ export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): Bi
     // 异步期间可能路由切换/隐藏页面/重新评估；迟到的结果直接丢弃。
     if (token !== evaluationToken) return
 
-    if (!isBirthdayDate(now())) {
-      videoReady.value = false
-      giftVisible.value = false
-      return
-    }
+    if (!syncDateMode()) return
     if (wasShown()) {
       giftVisible.value = true
       return
@@ -152,7 +166,16 @@ export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): Bi
   })
 
   function openGift(): void {
-    if (!isBirthdayDate(now())) return
+    const current = now()
+    if (isBirthdayArchiveAvailable(current)) {
+      // 生日过后只提供手动回看；不写当天已展示标记，也不依赖视频是否就绪。
+      archiveVisible.value = true
+      giftVisible.value = true
+      birthdayOpen.value = true
+      return
+    }
+    if (!isBirthdayDate(current)) return
+    archiveVisible.value = false
     // 手动打开也是在真正展示封面时才写标记，关闭后当天不再自动弹。
     claim()
     giftVisible.value = true
@@ -167,5 +190,5 @@ export function useBirthdayEasterEgg(options: BirthdayEasterEggOptions = {}): Bi
     deferredUntilNextOpen = true
   }
 
-  return { birthdayOpen, giftVisible, videoReady, openGift, closeGift, refresh: evaluate, deferUntilNextOpen }
+  return { birthdayOpen, giftVisible, archiveVisible, videoReady, openGift, closeGift, refresh: evaluate, deferUntilNextOpen }
 }

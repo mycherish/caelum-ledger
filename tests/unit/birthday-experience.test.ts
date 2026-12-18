@@ -428,6 +428,38 @@ describe('BirthdayGiftEntry', () => {
     await wrapper.trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
   })
+
+  it('生日过后显示常驻「生日贺卡」并发出 open', async () => {
+    const wrapper = mount(BirthdayGiftEntry, { props: { archived: true } })
+    expect(wrapper.text()).toContain('生日贺卡')
+    expect(wrapper.text()).not.toContain('今天的礼物')
+    expect(wrapper.get('button').attributes('aria-label')).toBe('重看生日贺卡')
+
+    await wrapper.trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+  })
+})
+
+describe('BirthdayExperience · 生日后回看提示', () => {
+  it('生日过后提示可从账本页的「生日贺卡」再次打开', async () => {
+    const wrapper = mountExperience({ archived: true })
+    await nextTick()
+    await click('[data-bday-action="open-gift"]')
+    await click('[data-bday-action="go-card"]')
+
+    expect(el('.cl-bday-card-hint').textContent?.trim()).toBe('以后想再看，可以从账本页的「生日贺卡」打开。')
+    wrapper.unmount()
+  })
+
+  it('生日当天仍提示当日可在账本页打开「今天的礼物」', async () => {
+    const wrapper = mountExperience()
+    await nextTick()
+    await click('[data-bday-action="open-gift"]')
+    await click('[data-bday-action="go-card"]')
+
+    expect(el('.cl-bday-card-hint').textContent?.trim()).toBe('今天之内，想再看可以从账本页的「今天的礼物」打开。')
+    wrapper.unmount()
+  })
 })
 
 describe('PWA 沉浸式声明', () => {
