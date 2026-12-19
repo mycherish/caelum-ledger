@@ -171,7 +171,8 @@ async function load() {
       return
     }
     const [categoryRows, historyRows] = await Promise.all([ledgerRepository.categories(), ledgerRepository.list()])
-    categories.value = categoryRows
+    // 自定义分类的 UUID 可能排在内置 ID 前面，首选分类仍按分类顺序确定。
+    categories.value = [...categoryRows].sort((a, b) => a.sortOrder - b.sortOrder)
     allTransactions.value = historyRows
     rankedCategories.value = buildCategoryRankings(historyRows, categoryRows, localDate())
     if (isEditing.value) {

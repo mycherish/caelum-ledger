@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { ledgerRepository } from '../repositories/ledger'
+import CategoryIcon from '../components/CategoryIcon.vue'
 import { formatFen } from '../domain/money'
 import { localDate, monthKey, monthLabel, shiftMonthKey } from '../domain/date'
 import { projectExpenses, rankCategoriesByExpense, summarize } from '../domain/statistics'
@@ -21,8 +22,11 @@ const error = ref(false)
 const rows = computed(() => allRows.value.filter(item => monthKey(item.date) === month.value))
 const totals = computed(() => summarize(rows.value))
 const ranking = computed(() => {
-  const names = new Map(categories.value.map(category => [category.id, category.name]))
-  return rankCategoriesByExpense(rows.value).map(item => ({ ...item, name: names.get(item.id) ?? '其他' }))
+  const byId = new Map(categories.value.map(category => [category.id, category]))
+  return rankCategoriesByExpense(rows.value).map(item => {
+    const category = byId.get(item.id)
+    return { ...item, name: category?.name ?? '其他', icon: category?.icon }
+  })
 })
 const projects = computed(() => projectExpenses(allRows.value))
 const projectRanking = computed(() => {
@@ -79,7 +83,7 @@ onMounted(load)
       <div v-if="!ranking.length" class="muted-empty">本月还没有支出记录</div>
       <div v-for="item in ranking" :key="item.id" class="rank-row">
         <div class="rank-title">
-          <strong>{{ item.name }}</strong>
+          <strong class="rank-category"><CategoryIcon :icon="item.icon" />{{ item.name }}</strong>
           <span v-if="item.value < 0">净退回 ¥{{ formatFen(-item.value) }}</span>
           <span v-else-if="item.value === 0">净支出 ¥0.00</span>
           <span v-else>¥{{ formatFen(item.value) }} · {{ Math.round(item.percent) }}%</span>
@@ -192,7 +196,8 @@ onMounted(load)
   color: var(--cl-text-1);
   font-weight: var(--cl-weight-semibold);
 }
-.rank-title span {
+.rank-category { display: flex; align-items: center; gap: var(--cl-space-2); }
+.rank-title > span {
   flex: none;
   color: var(--cl-text-3);
   font-size: var(--cl-fs-footnote);

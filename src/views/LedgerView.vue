@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch, type Re
 import { useRoute, useRouter } from 'vue-router'
 import DayGroup from '../components/DayGroup.vue'
 import HeroCard from '../components/HeroCard.vue'
+import CategoryIcon from '../components/CategoryIcon.vue'
 import TransactionRow from '../components/TransactionRow.vue'
 import BirthdayGiftEntry from '../components/birthday/BirthdayGiftEntry.vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
@@ -319,6 +320,7 @@ onUnmounted(() => {
           @keydown="onCategoryTriggerKeydown"
         >
           <span class="cl-visually-hidden">按分类筛选：</span>
+          <CategoryIcon v-if="categoryFilter" class="filter-icon" :icon="categoryIcon(categoryFilter)" />
           <span class="ledger-category-value">{{ selectedCategoryLabel }}</span>
           <svg class="ledger-category-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
@@ -372,6 +374,7 @@ onUnmounted(() => {
               :aria-selected="categoryFilter === category.id"
               @click="selectCategoryFilter(category.id)"
             >
+              <CategoryIcon class="filter-icon" :icon="category.icon" />
               <span class="ledger-category-option-label">{{ category.name }}</span>
               <svg v-if="categoryFilter === category.id" class="ledger-category-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
             </button>
@@ -583,7 +586,8 @@ onUnmounted(() => {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.ledger-category-option-label { min-inline-size: 0; overflow-wrap: anywhere; }
+.filter-icon { inline-size: var(--cl-space-6); block-size: var(--cl-space-6); font-size: var(--cl-fs-footnote); }
+.ledger-category-option-label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .ledger-category-option--active { background: var(--cl-fill-1); }
 .ledger-category-option--selected {
   background: var(--cl-accent-soft);

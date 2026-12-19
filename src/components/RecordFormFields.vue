@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { localDate } from '../domain/date'
+import CategoryIcon from './CategoryIcon.vue'
 import type { ProjectSuggestionGroups } from '../domain/project-suggestions'
 import type { Category, TransactionType } from '../domain/types'
 
@@ -181,7 +182,7 @@ onBeforeUnmount(clearProjectBlurTimer)
       <span class="cl-field-label" id="cl-category-label">分类</span>
       <div id="cl-cat-options" class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
         <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--chosen cl-cat-tile--disabled" aria-pressed="true" disabled>
-          <span class="cl-cat-icon" aria-hidden="true">{{ missingCategory.icon }}</span>
+          <CategoryIcon class="cl-cat-icon" :icon="missingCategory.icon" />
           <small>{{ missingCategory.name }}</small>
           <em>已停用</em>
         </button>
@@ -195,7 +196,7 @@ onBeforeUnmount(clearProjectBlurTimer)
           :disabled="disabled"
           @click="selectCategory(category.id)"
         >
-          <span class="cl-cat-icon" aria-hidden="true">{{ category.icon }}</span>
+          <CategoryIcon class="cl-cat-icon" :icon="category.icon" />
           <small>{{ category.name }}</small>
         </button>
       </div>

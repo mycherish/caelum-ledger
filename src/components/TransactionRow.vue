@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import CategoryIcon from './CategoryIcon.vue'
 import { formatFen } from '../domain/money'
 import { signedFen } from '../views/ledger-summary'
 import type { LedgerEntry, RefundSummary } from '../domain/types'
@@ -60,7 +61,7 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
 <template>
   <div class="cl-row-item" role="listitem">
     <button class="cl-row-main" type="button" :aria-label="rowAria" @click="edit">
-      <span class="cl-row-icon" aria-hidden="true">{{ type === 'refund' ? '退' : icon }}</span>
+      <CategoryIcon class="cl-row-icon" :icon="type === 'refund' ? '退' : icon" />
       <span class="cl-row-text" aria-hidden="true">
         <b class="cl-row-title">{{ displayName }}</b>
         <small v-if="subtitle" class="cl-row-note" :title="subtitle">{{ subtitle }}</small>
@@ -110,19 +111,6 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
 
 .cl-row-main:focus-visible {
   outline-offset: -2px;
-}
-
-.cl-row-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--cl-row-icon);
-  height: var(--cl-row-icon);
-  border-radius: var(--cl-radius-row-icon);
-  background: var(--cl-accent-soft);
-  color: var(--cl-accent);
-  font-size: var(--cl-fs-subhead);
-  line-height: 1;
 }
 
 .cl-row-text {

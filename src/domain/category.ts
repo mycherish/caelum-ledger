@@ -1,0 +1,46 @@
+import { DEFAULT_CATEGORIES } from './categories'
+import { isCategoryIcon } from './category-icons'
+import type { Category } from './types'
+
+export const CATEGORY_NAME_LIMIT = 12
+const defaultIds = new Set(DEFAULT_CATEGORIES.map((item) => item.id))
+
+export function isDefaultCategory(id: string): boolean {
+  return defaultIds.has(id)
+}
+
+export type CategoryDraft = Pick<Category, 'type' | 'name' | 'icon' | 'isActive'>
+
+function nameKey(name: string): string {
+  return name.trim().normalize('NFKC').toLowerCase()
+}
+
+/** 只校验新增或变更的值，允许旧分类在保留原名、原图标的情况下单独修改另一项。 */
+export function prepareCategory(
+  rows: readonly Category[],
+  draft: CategoryDraft,
+  original?: Category,
+): Omit<Category, 'id'> {
+  const { type, icon, isActive } = draft
+  if (type !== 'expense' && type !== 'income') throw new Error('分类类型无效')
+  if (typeof isActive !== 'boolean' || (!original && !isActive)) throw new Error('分类启用状态无效')
+  if (original && original.type !== type) throw new Error('不能更改分类类型')
+  if (original && isDefaultCategory(original.id) && (draft.name !== original.name || isActive !== original.isActive)) {
+    throw new Error('默认分类只能修改图标')
+  }
+  if (!isCategoryIcon(icon) && (!original || icon !== original.icon)) throw new Error('请选择目录中的图标')
+
+  const renamed = !original || draft.name !== original.name
+  const name = renamed ? draft.name.trim() : original.name
+  if (renamed && (!name || [...name].length > CATEGORY_NAME_LIMIT)) {
+    throw new Error(`分类名称需为 1～${CATEGORY_NAME_LIMIT} 个字符`)
+  }
+  const peers = rows.filter((row) => row.type === type && row.id !== original?.id)
+  if (renamed || (isActive && !original?.isActive)) {
+    const duplicate = peers.find((row) => nameKey(row.name) === nameKey(name))
+    if (duplicate) throw new Error(duplicate.isActive ? '已有同名分类' : '已有同名停用分类，请恢复使用')
+  }
+  const sortOrder = original?.sortOrder ?? peers.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1
+  if (!Number.isSafeInteger(sortOrder)) throw new Error('分类排序已超出范围')
+  return { name, icon, type, isActive, sortOrder }
+}

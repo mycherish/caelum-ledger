@@ -1,0 +1,144 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import SettingsView from '../../src/views/SettingsView.vue'
+import LedgerView from '../../src/views/LedgerView.vue'
+import RecordView from '../../src/views/RecordView.vue'
+import StatisticsView from '../../src/views/StatisticsView.vue'
+import { db, initializeDatabase } from '../../src/repositories/db'
+import { ledgerRepository } from '../../src/repositories/ledger'
+import { localDate } from '../../src/domain/date'
+
+let wrapper: VueWrapper
+async function openManager() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/settings', component: SettingsView },
+      {
+        path: '/',
+        component: LedgerView,
+        children: [{ path: 'record', component: RecordView, meta: { overlay: true } }],
+      },
+      { path: '/statistics', component: StatisticsView },
+      { path: '/import', component: { render: () => null } },
+    ],
+  })
+  await router.push('/settings')
+  wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [router], stubs: { teleport: true, BirthdayVideoManager: true } },
+  })
+  await wrapper.get('[aria-haspopup="dialog"]').trigger('click')
+  await vi.waitFor(() => expect(wrapper.find('.category-row').exists()).toBe(true))
+  return router
+}
+const row = (name: string) =>
+  wrapper.findAll('.category-row').find((button) => button.get('.row-name').text() === name)!
+async function save() {
+  await wrapper.get('#category-editor').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.find('.notice-text').exists()).toBe(true))
+}
+beforeEach(async () => {
+  await db.open()
+  await db.categories.clear()
+  await db.transactions.clear()
+  await initializeDatabase()
+})
+afterEach(() => {
+  wrapper?.unmount()
+  vi.restoreAllMocks()
+  db.close()
+})
+
+describe('设置中的分类管理', () => {
+  it('移动端触控按钮提供分组、选中状态和即时预览，保存后可停用和恢复', async () => {
+    await openManager()
+    await wrapper.get('[aria-label="新增支出分类"]').trigger('click')
+    await wrapper.get('#category-name').setValue('宠物用品')
+    const icon = wrapper.get('[aria-label="家庭与健康"] [aria-label="选择图标「宠」"]')
+    await icon.trigger('click')
+    expect(wrapper.get('[aria-label="选择图标「宠」"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.choices [aria-pressed="true"]')).toHaveLength(1)
+    expect(wrapper.get('.preview').text()).toBe('宠')
+    await save()
+    expect(row('宠物用品').get('.category-glyph').text()).toBe('宠')
+    await row('宠物用品').trigger('click')
+    await wrapper.get('#category-name').setValue('宠物食品')
+    await wrapper.get('[role="switch"]').setValue(false)
+    await save()
+    expect(row('宠物食品').text()).toContain('已停用')
+    await row('宠物食品').trigger('click')
+    await wrapper.get('[role="switch"]').setValue(true)
+    await save()
+    expect(row('宠物食品').text()).not.toContain('已停用')
+    await wrapper.findAll('.switcher button')[1].trigger('click')
+    await wrapper.get('[aria-label="新增收入分类"]').trigger('click')
+    await wrapper.get('#category-name').setValue('宠物食品')
+    await save()
+    expect((await ledgerRepository.categories('income')).some((item) => item.name === '宠物食品')).toBe(true)
+  })
+
+  it('保存同名分类提示错误并保留输入，取消与路由返回均保护草稿', async () => {
+    const router = await openManager()
+    await wrapper.get('.add').trigger('click')
+    await wrapper.get('#category-name').setValue('餐饮')
+    await wrapper.get('#category-editor').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.get('.save-error').text()).toContain('同名'))
+    expect((wrapper.get('#category-name').element as HTMLInputElement).value).toBe('餐饮')
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/settings')
+    await wrapper.get('.confirm button').trigger('click')
+    await wrapper.get('.cl-sheet-cancel').trigger('click')
+    await wrapper.get('.abandon').trigger('click')
+    expect(wrapper.findAll('.category-row')).toHaveLength(12)
+    expect(await db.categories.count()).toBe(17)
+  })
+
+  it('默认分类只能更换图标，账本、分类筛选、统计和记账都显示新值', async () => {
+    await db.categories.add({ id: '0000', name: '自定义', type: 'expense', icon: '旧', isActive: true, sortOrder: 12 })
+    await ledgerRepository.save({
+      id: 'demo',
+      type: 'expense',
+      categoryId: 'expense-0',
+      amount: 100,
+      date: localDate(),
+      note: '',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const router = await openManager()
+    expect(row('自定义').get('.category-glyph').text()).toBe('旧')
+    await row('餐饮').trigger('click')
+    expect(wrapper.get('#category-name').attributes('readonly')).toBeDefined()
+    expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="选择图标「食」"]').trigger('click')
+    await save()
+    await wrapper.get('.cl-sheet-cancel').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.switcher').exists()).toBe(false))
+    await router.push('/')
+    await vi.waitFor(() => expect(wrapper.get('.cl-row-icon').text()).toBe('食'))
+    await wrapper.get('.ledger-category-trigger').trigger('click')
+    const option = wrapper.get('#ledger-category-option-expense-0')
+    expect(option.get('.filter-icon').text()).toBe('食')
+    await option.trigger('click')
+    expect(wrapper.get('.ledger-category-trigger .filter-icon').text()).toBe('食')
+    await router.push('/statistics')
+    await vi.waitFor(() => expect(wrapper.get('.rank-category .category-glyph').text()).toBe('食'))
+    await router.push('/record')
+    await vi.waitFor(() => expect(wrapper.get('.cl-cat-tile--chosen .cl-cat-icon').text()).toBe('食'))
+  })
+
+  it('加载失败可重试，不从空列表盲目创建', async () => {
+    vi.spyOn(ledgerRepository, 'categories').mockRejectedValueOnce(new Error('读取失败'))
+    const promise = openManager()
+    await vi.waitFor(() => expect(wrapper.get('.cl-inline-error').text()).toContain('重试'))
+    expect(wrapper.find('.add').exists()).toBe(false)
+    await wrapper.get('.cl-inline-error button').trigger('click')
+    await promise
+    await flushPromises()
+    expect(row('餐饮').exists()).toBe(true)
+  })
+})

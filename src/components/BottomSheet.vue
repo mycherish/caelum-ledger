@@ -21,6 +21,7 @@ const props = withDefaults(
     open: boolean
     /** 标题（读屏与可见标题共用） */
     title: string
+    cancelLabel?: string
     /** form：记账类（遮罩默认不关闭）；confirm：确认类（遮罩关闭 = 取消） */
     variant?: 'form' | 'confirm'
     /** 覆盖默认行为：点遮罩是否关闭 */
@@ -232,7 +233,7 @@ onBeforeUnmount(() => {
   >
     <div ref="panelRef" class="cl-sheet-panel" tabindex="-1">
       <header class="cl-sheet-head">
-        <button ref="cancelRef" class="cl-sheet-cancel" type="button" @click="requestClose('cancel')">取消</button>
+        <button ref="cancelRef" class="cl-sheet-cancel" type="button" @click="requestClose('cancel')">{{ cancelLabel ?? '取消' }}</button>
         <h2 :id="titleId" class="cl-sheet-title">{{ title }}</h2>
         <div class="cl-sheet-actions">
           <slot name="actions"><span class="cl-sheet-spacer" aria-hidden="true" /></slot>

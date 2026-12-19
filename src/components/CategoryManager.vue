@@ -1,0 +1,410 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { useVisualViewport } from '../composables/useVisualViewport'
+import { CATEGORY_NAME_LIMIT, isDefaultCategory, type CategoryDraft } from '../domain/category'
+import { isCategoryIcon } from '../domain/category-icons'
+import type { Category, TransactionType } from '../domain/types'
+import { ledgerRepository } from '../repositories/ledger'
+import BottomSheet from './BottomSheet.vue'
+import CategoryIcon from './CategoryIcon.vue'
+import CategoryIconPicker from './CategoryIconPicker.vue'
+
+const emit = defineEmits<{ closed: [] }>()
+const sheet = ref<InstanceType<typeof BottomSheet>>()
+const { keyboardOpen, keyboardHeight, offsetTop } = useVisualViewport()
+const open = ref(true)
+const loading = ref(true)
+const saving = ref(false)
+const error = ref('')
+const notice = ref('')
+const discard = ref(false)
+const type = ref<TransactionType>('expense')
+const tabs = { expense: '支出', income: '收入' }
+const categories = ref<Category[]>([])
+const draft = ref<CategoryDraft>()
+const original = ref<Category>()
+const nameInput = ref<HTMLInputElement>()
+const builtin = computed(() => !!original.value && isDefaultCategory(original.value.id))
+const title = computed(() => (draft.value ? (original.value ? '编辑分类' : '新增分类') : '分类管理'))
+const groups = computed(() => {
+  const rows = categories.value.filter((row) => row.type === type.value).sort((a, b) => a.sortOrder - b.sortOrder)
+  return [
+    { label: '自定义分类', items: rows.filter((row) => !isDefaultCategory(row.id)) },
+    { label: '默认分类', items: rows.filter((row) => isDefaultCategory(row.id)) },
+  ].filter((group) => group.items.length)
+})
+
+function newDraft(): CategoryDraft {
+  return { name: '', type: type.value, icon: '其', isActive: true }
+}
+const dirty = computed(() => {
+  const before = original.value ?? newDraft()
+  const after = draft.value
+  return !!after && (before.name !== after.name || before.icon !== after.icon || before.isActive !== after.isActive)
+})
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    categories.value = await ledgerRepository.categories()
+  } catch {
+    error.value = '分类暂时读不出来，请重试'
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+function selectType(next: TransactionType) {
+  type.value = next
+  notice.value = ''
+}
+
+function edit(item?: Category) {
+  original.value = item
+  draft.value = item ? { name: item.name, type: item.type, icon: item.icon, isActive: item.isActive } : newDraft()
+  notice.value = ''
+  void nextTick(() => sheet.value?.focusStart())
+}
+
+function backToList() {
+  discard.value = false
+  draft.value = undefined
+  original.value = undefined
+  error.value = ''
+  void nextTick(() => sheet.value?.focusStart())
+}
+
+function cancel() {
+  if (saving.value) return
+  if (discard.value) discard.value = false
+  else if (dirty.value) discard.value = true
+  else if (draft.value) backToList()
+  else open.value = false
+}
+
+onBeforeRouteLeave(() => {
+  if (!open.value) return true
+  cancel()
+  return false
+})
+
+watch(keyboardHeight, () => {
+  if (keyboardOpen.value && nameInput.value === document.activeElement) {
+    void nextTick(() => nameInput.value?.scrollIntoView?.({ block: 'center' }))
+  }
+})
+
+async function save() {
+  if (!draft.value || saving.value || discard.value || !dirty.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const saved = await ledgerRepository.saveCategory({ ...draft.value }, original.value)
+    categories.value = [...categories.value.filter((row) => row.id !== saved.id), saved]
+    notice.value = original.value ? '修改已保存' : '分类已添加'
+    backToList()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : '保存失败，请重试'
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <BottomSheet
+    ref="sheet"
+    :open="open"
+    :title="title"
+    :busy="saving"
+    :cancel-label="draft ? '取消' : '完成'"
+    :keyboard-inset="keyboardOpen ? keyboardHeight : 0"
+    :keyboard-offset-top="keyboardOpen ? offsetTop : 0"
+    @close="cancel"
+    @closed="emit('closed')"
+  >
+    <template #actions>
+      <button
+        v-if="!draft && !loading && !error"
+        class="add"
+        type="button"
+        :aria-label="`新增${tabs[type]}分类`"
+        @click="edit()"
+      >
+        新增
+      </button>
+    </template>
+    <p v-if="loading" role="status">正在读取分类…</p>
+    <form v-else-if="draft" id="category-editor" @submit.prevent="save">
+      <fieldset :disabled="saving || discard">
+        <div class="identity">
+          <CategoryIcon class="preview" :icon="draft.icon" />
+          <div class="name">
+            <label for="category-name">{{ tabs[type] }}分类名称</label>
+            <input
+              id="category-name"
+              ref="nameInput"
+              v-model="draft.name"
+              :readonly="builtin"
+              :placeholder="`输入 1～${CATEGORY_NAME_LIMIT} 个字符`"
+              autocomplete="off"
+              enterkeyhint="done"
+            />
+          </div>
+        </div>
+        <p v-if="builtin" class="hint">默认分类仅可更换图标</p>
+        <label v-else-if="original" class="availability">
+          <span>启用分类<small>停用后仍可查看历史账单</small></span>
+          <input v-model="draft.isActive" type="checkbox" role="switch" aria-label="启用分类" />
+        </label>
+        <div class="section-heading">
+          <h3>选择图标</h3>
+          <span aria-live="polite">{{ isCategoryIcon(draft.icon) ? '已选' : '保留原图标' }}「{{ draft.icon }}」</span>
+        </div>
+        <CategoryIconPicker v-model="draft.icon" />
+      </fieldset>
+    </form>
+    <div v-else-if="error" class="cl-inline-error" role="alert">
+      {{ error }}<button class="cl-button cl-button--ghost" type="button" @click="load">重试</button>
+    </div>
+    <template v-else>
+      <div class="switcher" role="group" aria-label="收支类型">
+        <button
+          v-for="(label, key) in tabs"
+          :key="key"
+          type="button"
+          :aria-pressed="type === key"
+          @click="selectType(key)"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <p v-if="notice" class="notice-text" role="status">{{ notice }}</p>
+      <p v-if="!groups.length" class="hint">暂无{{ tabs[type] }}分类，点右上角新增</p>
+      <section v-for="group in groups" :key="group.label">
+        <h3>{{ group.label }}</h3>
+        <div class="rows">
+          <button v-for="item in group.items" :key="item.id" type="button" class="category-row" @click="edit(item)">
+            <CategoryIcon :icon="item.icon" />
+            <span class="row-name">{{ item.name }}</span>
+            <small v-if="!item.isActive">已停用</small>
+            <span class="chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </section>
+    </template>
+    <template v-if="draft" #footer>
+      <div v-if="discard" class="confirm">
+        <p>放弃本次修改？</p>
+        <button class="cl-button cl-button--ghost" type="button" @click="discard = false">继续编辑</button>
+        <button class="cl-button cl-button--ghost abandon" type="button" @click="backToList">放弃</button>
+      </div>
+      <template v-else>
+        <p v-if="error" class="save-error" role="alert">{{ error }}</p>
+        <button type="submit" form="category-editor" class="cl-button cl-button--primary" :disabled="saving || !dirty">
+          {{ saving ? '保存中…' : '保存分类' }}
+        </button>
+      </template>
+    </template>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.add,
+.switcher button {
+  min-height: var(--cl-hit-min);
+  min-width: var(--cl-hit-min);
+  font-size: var(--cl-fs-body);
+  font-weight: var(--cl-weight-semibold);
+  color: var(--cl-accent);
+}
+.switcher {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: var(--cl-space-1);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-fill-2);
+}
+.switcher button {
+  color: var(--cl-text-3);
+  border-radius: var(--cl-radius-sm);
+}
+.switcher button[aria-pressed='true'] {
+  background: var(--cl-surface);
+  color: var(--cl-accent);
+  box-shadow: var(--cl-shadow-1);
+}
+section {
+  margin-block-start: var(--cl-space-5);
+}
+section h3,
+.name label,
+small,
+.hint,
+.notice-text,
+.section-heading span,
+.save-error {
+  display: block;
+  font-size: var(--cl-fs-footnote);
+  color: var(--cl-text-3);
+  font-weight: var(--cl-weight-medium);
+  overflow-wrap: anywhere;
+}
+.hint,
+.notice-text {
+  margin-block-start: var(--cl-space-3);
+}
+.notice-text {
+  color: var(--cl-accent);
+}
+.rows {
+  margin-block-start: var(--cl-space-2);
+  background: var(--cl-surface);
+  border: var(--cl-hairline) solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  overflow: hidden;
+}
+.category-row,
+.availability,
+.identity,
+.section-heading,
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-3);
+  justify-content: space-between;
+}
+.category-row {
+  inline-size: 100%;
+  padding: var(--cl-space-3) var(--cl-space-4);
+  text-align: start;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-subhead);
+}
+.category-row:active {
+  background: var(--cl-fill-1);
+}
+.category-row:focus-visible {
+  outline-offset: -2px;
+}
+.category-row + .category-row {
+  border-block-start: var(--cl-hairline) solid var(--cl-line);
+}
+.category-row small {
+  flex: none;
+}
+.row-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chevron {
+  font-size: var(--cl-fs-title-3);
+  color: var(--cl-text-3);
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.identity {
+  padding-block: var(--cl-space-2);
+}
+.preview {
+  inline-size: var(--cl-row-height);
+  block-size: var(--cl-row-height);
+  font-size: var(--cl-fs-title-1);
+  border-radius: var(--cl-radius-md);
+}
+.name {
+  flex: 1;
+  min-inline-size: 0;
+}
+.name input {
+  margin-block-start: var(--cl-space-1);
+  width: 100%;
+  min-height: var(--cl-hit-min);
+  padding-inline: var(--cl-space-3);
+  font-size: var(--cl-fs-body);
+  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface);
+  color: var(--cl-text-1);
+}
+.name input:read-only {
+  background: var(--cl-fill-1);
+  border-color: transparent;
+}
+.availability {
+  cursor: pointer;
+  min-height: var(--cl-hit-min);
+  margin-block-start: var(--cl-space-3);
+  font-size: var(--cl-fs-subhead);
+}
+.availability small {
+  margin-block-start: var(--cl-space-1);
+}
+.availability input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: var(--cl-space-9);
+  height: var(--cl-hit-min);
+  margin: 0;
+  cursor: pointer;
+}
+.availability input::before,
+.availability input::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: var(--cl-radius-pill);
+}
+.availability input::before {
+  inset-inline: 0;
+  height: var(--cl-space-7);
+  background: var(--cl-text-4);
+}
+.availability input::after {
+  left: var(--cl-space-1);
+  width: var(--cl-space-6);
+  height: var(--cl-space-6);
+  background: var(--cl-on-accent);
+}
+.availability input:checked::before {
+  background: var(--cl-accent-fill);
+}
+.availability input:checked::after {
+  left: var(--cl-space-5);
+}
+.section-heading {
+  margin-block: var(--cl-space-5) var(--cl-space-4);
+  padding-block-start: var(--cl-space-5);
+  border-block-start: var(--cl-hairline) solid var(--cl-line);
+}
+.section-heading h3 {
+  flex: none;
+  font-size: var(--cl-fs-headline);
+}
+.section-heading span {
+  color: var(--cl-accent);
+}
+.confirm {
+  flex-wrap: wrap;
+  gap: var(--cl-space-1);
+  font-size: var(--cl-fs-footnote);
+}
+.confirm button {
+  padding-inline: var(--cl-space-1);
+  min-width: var(--cl-hit-min);
+}
+.save-error,
+.abandon {
+  color: var(--cl-danger);
+}
+</style>

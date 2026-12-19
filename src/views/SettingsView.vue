@@ -6,6 +6,7 @@ import type { BackupFile } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
 import { refundRepository } from '../repositories/refund'
 import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
+import CategoryManager from '../components/CategoryManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
@@ -17,6 +18,7 @@ const emptyConfirmed = ref(false)
 const route = useRoute()
 const router = useRouter()
 const videoManagerOpen = ref(false)
+const categoryManagerOpen = ref(false)
 const openBirthdayPreview = inject<(() => void) | null>('openBirthdayPreview', null)
 const deferBirthdayAutoShow = inject<(() => void) | null>('deferBirthdayAutoShow', null)
 const isDev = import.meta.env.DEV
@@ -117,6 +119,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     <p class="cl-eyebrow">PREFERENCES & DATA</p>
     <h1 class="cl-large-title">设置</h1>
     <div class="settings-group">
+      <h2>账本管理</h2>
+      <div class="settings-card">
+        <button class="setting-row" type="button" aria-haspopup="dialog" @click="categoryManagerOpen = true">
+          <span><strong>分类管理</strong><small>添加收支分类，更换图标</small></span><b aria-hidden="true">›</b>
+        </button>
+      </div>
+    </div>
+    <div class="settings-group">
       <h2>数据管理</h2>
       <div class="settings-card">
         <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
@@ -174,6 +184,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       </section>
     </div>
   </Teleport>
+  <CategoryManager v-if="categoryManagerOpen" @closed="categoryManagerOpen = false" />
   <BirthdayVideoManager :open="videoManagerOpen" @close="closeVideoManager" @finish-later="finishBirthdayPreparation" />
 </template>
 <style scoped>

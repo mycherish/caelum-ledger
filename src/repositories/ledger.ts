@@ -1,4 +1,6 @@
 import { db } from './db'
+import { prepareCategory, type CategoryDraft } from '../domain/category'
+import { createId } from '../domain/id'
 import { groupRefunds, refundSummary, validateRefunds } from '../domain/refund'
 import { summarize } from '../domain/statistics'
 import { refundRepository } from './refund'
@@ -82,8 +84,14 @@ export const ledgerRepository = {
     if (item.time !== undefined && item.time !== '' && !isValidLocalTime(item.time)) throw new Error('时间格式无效')
     const project = item.project ? normalizeProjectName(item.project) : ''
     if (project.length > PROJECT_MAX_LENGTH) throw new Error('项目名称过长')
-    return db.transaction('rw', db.transactions, db.refunds, async () => {
+    return db.transaction('rw', db.transactions, db.refunds, db.categories, async () => {
       validateRefunds(item, await refundRepository.forTransaction(item.id))
+      const category = await db.categories.get(item.categoryId)
+      if (!category || category.type !== item.type) throw new Error('请选择有效的收支分类')
+      // 停用前已打开的表单不能再新增该分类的账单，历史原单仍可保留原分类。
+      if (!category.isActive && (await db.transactions.get(item.id))?.categoryId !== category.id) {
+        throw new Error('分类已停用，请重新选择')
+      }
       return db.transactions.put({
         ...item,
         time: item.time || undefined,
@@ -106,7 +114,26 @@ export const ledgerRepository = {
           .filter((category) => category.isActive)
           .sortBy('sortOrder')
       : db.categories.toArray(),
-  saveCategory: (item: Category) => db.categories.put(item),
+  saveCategory: (draft: CategoryDraft, original?: Category) =>
+    db.transaction('rw', db.categories, async () => {
+      const rows = await db.categories.toArray()
+      const current = original && rows.find((row) => row.id === original.id)
+      if (
+        original &&
+        (!current ||
+          current.name !== original.name ||
+          current.icon !== original.icon ||
+          current.isActive !== original.isActive ||
+          current.type !== original.type)
+      ) {
+        throw new Error('分类已变更，请重新打开分类管理')
+      }
+      const fields = prepareCategory(rows, draft, current)
+      const item = { ...current, ...fields, id: current?.id ?? createId() }
+      if (current) await db.categories.put(item)
+      else await db.categories.add(item)
+      return item
+    }),
   totals: async (month: string) => {
     const { income, expense } = summarize(await entries(month))
     return { income, expense }

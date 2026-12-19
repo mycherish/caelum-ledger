@@ -1,0 +1,57 @@
+# 云岫账本 · 功能扩展进度
+
+执行依据为 [已审核的技术方案](feature-expansion-plan.md)。各阶段独立交付，验收后需另行授权下一阶段。
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| Phase 0 | 技术审计及方案审核 | 已完成 |
+| Phase 1 | 分类管理及图标选择 | 已开发，待人工验收 |
+| Phase 2 | 人情往来及礼金分类 | 待开始，未授权 |
+| Phase 3 | 可选借贷管理 | 待开始，未授权 |
+
+## Phase 0
+
+审计基线 main / 83cee2a。原有 Dexie v4、JSON v3、五张表。已完成代码审计和产品决策，规划文件在 docs/development/。本轮授权范围仅为文档和 Phase 1。保护已有 .gitignore 修改和 diagnostics/phase-1.4.4b/。审计阶段未执行迁移。
+
+## 后续记录要求
+
+每次交付追加完成内容、修改文件、数据库和备份版本、测试与构建、Git 提交、待处理问题及人工验收状态。记录真实执行范围，区分模拟测试和真机验证。
+
+## Phase 1 · 已开发，待人工验收
+
+- 本地提交与本记录同一提交，标题为 `feat: 支持收支分类管理及自定义图标选择`。基线为 83cee2a。可用 `git log -1 --format='%h %s' --diff-filter=A -- docs/development/feature-expansion-progress.md` 定位该提交。不推送、不部署。
+- 设置 → 账本管理 → 分类管理。在单个弹窗中切换收支、新建、编辑、切换自定义分类启用状态并保存。默认分类按内置 ID 识别，只能换图标。未保存更改可取消或继续编辑。
+- 本地 5 组共 43 个单字，选中标记、预览和读屏名称。新名称去首尾空白后 1～12 字符，同类型按 NFKC 和小写比较，包含停用项。旧名称和目录外图标不强制重写。
+- 分类事务内查重并防止过期编辑覆盖。停用后旧账可保留该分类，新增交易不能使用停用分类。自定义 UUID 不改变默认记账首选分类。账本、筛选、排行和记账共用图标，退款行保留“退”。
+- Dexie v4、JSON v3、原 17 个内置分类均保持不变。无版本变更或用户库迁移，未更改交易模型、退款仓储、备份和 CSV 格式。Phase 2、3 未开发。
+
+### 文件清单
+
+| 范围 | 新增 | 修改 |
+| --- | --- | --- |
+| 文档 | docs/development/feature-expansion-plan.md、docs/development/feature-expansion-progress.md | 无 |
+| 规则与存储 | src/domain/category-icons.ts、src/domain/category.ts | src/repositories/ledger.ts |
+| 分类界面 | src/components/CategoryManager.vue、src/components/CategoryIcon.vue、src/components/CategoryIconPicker.vue | src/views/SettingsView.vue、src/components/BottomSheet.vue |
+| 记账与展示 | 无 | src/components/RecordSheet.vue、src/components/RecordFormFields.vue、src/components/TransactionRow.vue、src/views/LedgerView.vue、src/views/StatisticsView.vue |
+| 测试 | tests/unit/category.test.ts、tests/unit/category-manager.test.ts | tests/unit/mobile-ui-polish.test.ts 新增第五组设置卡片的约束，并单独验证原数据管理四行仍在同一卡片 |
+
+### 验证记录
+
+| 检查 | 结果 |
+| --- | --- |
+| 开发前 | 42 文件、419 用例全部通过，vue-tsc 和生产构建通过 |
+| 开发后 | 44 文件、439 用例全部通过，含新增 20 例。node_modules/.bin/vue-tsc -b --force 通过，npm run build 输出到独立临时目录，生成 Service Worker，预缓存 12 项 |
+| 格式与检查 | 使用项目外临时工具，未修改依赖。Prettier 3.8.1 已格式化并检查所有新增代码和测试及 ledger.ts。Oxlint 1.76.0 启用 Vue 插件，16 个变动代码和测试文件，零诊断 |
+| 数据隔离 | fake-indexeddb 构造记录，验证并发同名、过期编辑、写入回滚、启停、原账及跨月退款关联、JSON v1/v2/v3 历史图标及新分类往返。收支、退款、统计、CSV 回归通过 |
+| 界面 | Vue Test Utils + happy-dom 覆盖表单、未保存确认、错误重试、路由和跨页面图标。独立无头 Chrome 在 320、375、390、430、1100px 检查触控、横向溢出及刷新，含 390px 暗色。生产预览通过本机回环地址加载，确认 Service Worker 控制页面后断网，新增收支分类、切换启用、改默认图标及刷新重开通过。仅使用合成数据 |
+
+中间回归发现分类校验抢先返回，已恢复退款校验优先级，保留原断言。未连接真实账本、未做线上验证。
+
+### 待验收
+
+- [ ] iPhone Safari 与主屏幕 PWA 各检查一次列表、长名称、图标选中、输入法、安全区、滚动及取消返回。用 VoiceOver 确认分组、选中和开关状态。
+- [ ] 在隔离验收账本创建两个方向同名分类，同方向重复应被拒绝。修改默认图标和自定义名称，在记账、列表、筛选和统计核对。
+- [ ] 用合成账单及退款验证停用后新单不可选、旧单仍可查看，恢复后重新可选。仅在隔离环境用测试 JSON 做覆盖恢复。
+- [ ] 后续获准发布后验证 HTTPS 安装、更新提示、断网关闭后重开及数据持久化。当前仅为本地交付。
+
+人工验收未完成。等待用户验收和明确授权，禁止自动进入 Phase 2 或 Phase 3。
