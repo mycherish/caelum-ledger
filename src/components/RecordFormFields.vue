@@ -219,60 +219,6 @@ onBeforeUnmount(clearProjectBlurTimer)
     </div>
 
     <div class="cl-field-card">
-      <label class="cl-field-row">
-        <span class="cl-field-name">日期</span>
-        <span class="cl-field-control">
-          <span class="cl-field-value" :class="{ 'cl-field-value--empty': !date }" aria-hidden="true">{{ dateLabel || '选择日期' }}</span>
-          <input
-            class="cl-field-input cl-field-input--date"
-            type="date"
-            :min="refundMinDate"
-            :value="date"
-            :max="maxDate"
-            :disabled="disabled"
-            aria-label="日期"
-            @input="onDateInput"
-          />
-        </span>
-      </label>
-      <div class="cl-field-row">
-        <span class="cl-field-name">时间</span>
-        <span class="cl-field-control cl-field-control--time">
-          <span class="cl-field-time-value">
-            <span class="cl-field-value" :class="{ 'cl-field-value--empty': !time }" aria-hidden="true">{{ time || '选择时间' }}</span>
-            <input
-              class="cl-field-input cl-field-input--time"
-              type="time"
-              :value="time"
-              :disabled="disabled"
-              aria-label="时间"
-              @input="onTimeInput"
-            />
-          </span>
-          <button
-            v-if="time"
-            type="button"
-            class="cl-field-clear"
-            :disabled="disabled"
-            aria-label="清除时间"
-            @click="clearTime"
-          >清除</button>
-        </span>
-      </div>
-      <label class="cl-field-row">
-        <span class="cl-field-name">备注</span>
-        <span class="cl-field-control">
-          <input
-            class="cl-field-input"
-            type="text"
-            maxlength="100"
-            :value="note"
-            :placeholder="refundMinDate ? '选填，例如退货、补差价' : notePlaceholder"
-            :disabled="disabled"
-            @input="onNoteInput"
-          />
-        </span>
-      </label>
       <label v-if="!refundMinDate" class="cl-field-row">
         <span class="cl-field-name">项目</span>
         <span class="cl-field-control">
@@ -291,67 +237,135 @@ onBeforeUnmount(clearProjectBlurTimer)
           />
         </span>
       </label>
-    </div>
-    <div
-      v-if="showProjectSuggestions && projectSuggestions"
-      class="cl-project-suggestions"
-      role="group"
-      aria-label="项目推荐"
-      @focusin="onProjectSuggestionsFocusIn"
-    >
-      <template v-if="!projectSuggestions.query">
-        <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
-          <span class="cl-suggestion-label">常用</span>
-          <div class="cl-suggestion-tags">
-            <button
-              v-for="item in projectSuggestions.frequent"
-              :key="'frequent-' + item.name"
-              type="button"
-              class="cl-project-tag"
+      <div
+        v-if="!refundMinDate && showProjectSuggestions && projectSuggestions"
+        class="cl-project-suggestions"
+        role="group"
+        aria-label="项目推荐"
+        @focusin="onProjectSuggestionsFocusIn"
+      >
+        <template v-if="!projectSuggestions.query">
+          <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
+            <span class="cl-suggestion-label">常用</span>
+            <div class="cl-suggestion-tags">
+              <button
+                v-for="item in projectSuggestions.frequent"
+                :key="'frequent-' + item.name"
+                type="button"
+                class="cl-project-tag"
+                :disabled="disabled"
+                :aria-label="`${item.name}，常用 ${item.count} 次`"
+                @mousedown.prevent
+                @click="selectProjectSuggestion(item.name)"
+              >
+                <span>{{ item.name }}</span>
+                <small>{{ item.count }}次</small>
+              </button>
+            </div>
+          </div>
+          <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
+            <span class="cl-suggestion-label">最近</span>
+            <div class="cl-suggestion-tags">
+              <button
+                v-for="item in projectSuggestions.recent"
+                :key="'recent-' + item.name"
+                type="button"
+                class="cl-project-tag"
+                :disabled="disabled"
+                :aria-label="`${item.name}，最近使用`"
+                @mousedown.prevent
+                @click="selectProjectSuggestion(item.name)"
+              >
+                <span>{{ item.name }}</span>
+              </button>
+            </div>
+          </div>
+          <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
+        </template>
+        <template v-else>
+          <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
+            <span class="cl-suggestion-label">匹配项目</span>
+            <div class="cl-suggestion-tags">
+              <button
+                v-for="item in projectSuggestions.matches"
+                :key="'match-' + item.name"
+                type="button"
+                class="cl-project-tag"
+                :disabled="disabled"
+                :aria-label="`${item.name}，使用 ${item.count} 次`"
+                @mousedown.prevent
+                @click="selectProjectSuggestion(item.name)"
+              >
+                <span>{{ item.name }}</span>
+              </button>
+            </div>
+          </div>
+          <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
+        </template>
+      </div>
+      <div :class="{ 'cl-field-pair': !refundMinDate }">
+        <label class="cl-field-row">
+          <span class="cl-field-name">日期</span>
+          <span class="cl-field-control">
+            <span class="cl-field-value" :class="{ 'cl-field-value--empty': !date }" aria-hidden="true">{{
+              dateLabel || '选择日期'
+            }}</span>
+            <input
+              class="cl-field-input cl-field-input--date"
+              type="date"
+              :min="refundMinDate"
+              :value="date"
+              :max="maxDate"
               :disabled="disabled"
-              :aria-label="`${item.name}，常用 ${item.count} 次`"
-              @mousedown.prevent
-              @click="selectProjectSuggestion(item.name)"
+              aria-label="日期"
+              @input="onDateInput"
+            />
+          </span>
+        </label>
+        <div class="cl-field-row">
+          <span class="cl-field-name">时间</span>
+          <span class="cl-field-control cl-field-control--time">
+            <span class="cl-field-time-value">
+              <span class="cl-field-value" :class="{ 'cl-field-value--empty': !time }" aria-hidden="true">{{
+                time || '选择时间'
+              }}</span>
+              <input
+                class="cl-field-input cl-field-input--time"
+                type="time"
+                :value="time"
+                :disabled="disabled"
+                aria-label="时间"
+                @input="onTimeInput"
+              />
+            </span>
+            <button
+              v-if="time"
+              type="button"
+              class="cl-field-clear"
+              :disabled="disabled"
+              aria-label="清除时间"
+              @click="clearTime"
             >
-              <span>{{ item.name }}</span><small>{{ item.count }}次</small>
+              清除
             </button>
-          </div>
+          </span>
         </div>
-        <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
-          <span class="cl-suggestion-label">最近</span>
-          <div class="cl-suggestion-tags">
-            <button
-              v-for="item in projectSuggestions.recent"
-              :key="'recent-' + item.name"
-              type="button"
-              class="cl-project-tag"
-              :disabled="disabled"
-              :aria-label="`${item.name}，最近使用`"
-              @mousedown.prevent
-              @click="selectProjectSuggestion(item.name)"
-            ><span>{{ item.name }}</span></button>
-          </div>
-        </div>
-        <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
-      </template>
-      <template v-else>
-        <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
-          <span class="cl-suggestion-label">匹配项目</span>
-          <div class="cl-suggestion-tags">
-            <button
-              v-for="item in projectSuggestions.matches"
-              :key="'match-' + item.name"
-              type="button"
-              class="cl-project-tag"
-              :disabled="disabled"
-              :aria-label="`${item.name}，使用 ${item.count} 次`"
-              @mousedown.prevent
-              @click="selectProjectSuggestion(item.name)"
-            ><span>{{ item.name }}</span></button>
-          </div>
-        </div>
-        <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
-      </template>
+      </div>
+      <label class="cl-field-row">
+        <span class="cl-field-name">备注</span>
+        <span class="cl-field-control">
+          <input
+            class="cl-field-input"
+            type="text"
+            aria-label="备注"
+            maxlength="100"
+            :value="note"
+            :placeholder="refundMinDate ? '选填，例如退货、补差价' : notePlaceholder"
+            :disabled="disabled"
+            @input="onNoteInput"
+          />
+        </span>
+      </label>
     </div>
     <p v-if="dateError" class="cl-form-error" role="alert">{{ dateError }}</p>
     <p v-if="timeError" class="cl-form-error" role="alert">{{ timeError }}</p>
@@ -362,6 +376,7 @@ onBeforeUnmount(clearProjectBlurTimer)
 <style scoped>
 .cl-record-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-3);
 }
 
@@ -605,7 +620,7 @@ onBeforeUnmount(clearProjectBlurTimer)
   color: var(--cl-danger);
 }
 
-/* ── 日期 / 备注：同一张 inset 表单卡，行高、标签列、输入边界完全一致 ──── */
+/* 项目、日期与时间、备注共用一张表单卡。 */
 .cl-field-card {
   overflow: hidden;
   border-radius: var(--cl-radius-md);
@@ -621,6 +636,8 @@ onBeforeUnmount(clearProjectBlurTimer)
   transition: background-color var(--cl-dur-press) var(--cl-ease-press);
 }
 
+.cl-field-card > * + .cl-field-row,
+.cl-field-pair,
 .cl-field-row + .cl-field-row {
   border-block-start: var(--cl-hairline) solid var(--cl-line);
 }
@@ -641,7 +658,7 @@ onBeforeUnmount(clearProjectBlurTimer)
   line-height: var(--cl-lh-subhead);
 }
 
-/* 每一行只有「标签 + 控件区」两层；日期与备注的控件区都从这里起算，左右边界天然一致 */
+/* 透明原生输入覆盖可见值，保留系统日期和时间选择器。 */
 .cl-field-control {
   position: relative;
   display: flex;
@@ -714,7 +731,6 @@ onBeforeUnmount(clearProjectBlurTimer)
 .cl-project-suggestions {
   display: grid;
   gap: var(--cl-space-2);
-  margin-top: calc(var(--cl-space-2) * -1);
   padding: var(--cl-space-2) var(--cl-space-3);
   border-radius: var(--cl-radius-md);
   background: var(--cl-fill-1);
@@ -793,6 +809,59 @@ onBeforeUnmount(clearProjectBlurTimer)
 
 .cl-field-clear:disabled {
   opacity: 0.5;
+}
+
+/* 记账卡片中并排显示，退款表单沿用原有的两行布局。 */
+.cl-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+
+.cl-field-pair .cl-field-row {
+  position: relative;
+  padding-inline: var(--cl-space-4) var(--cl-space-2);
+}
+
+.cl-field-pair .cl-field-row + .cl-field-row {
+  border-block-start: none;
+  border-inline-start: var(--cl-hairline) solid var(--cl-line);
+}
+
+.cl-field-pair .cl-field-name {
+  position: absolute;
+  top: var(--cl-space-2);
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+  pointer-events: none;
+}
+
+.cl-field-pair .cl-field-control {
+  block-size: 58px;
+  gap: var(--cl-space-1);
+}
+
+.cl-field-pair .cl-field-value {
+  padding-block-start: var(--cl-space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-field-pair .cl-field-clear {
+  padding-inline: 0;
+  color: var(--cl-accent);
+}
+
+@media (max-width: 374px) {
+  .cl-field-pair .cl-field-row {
+    padding-inline: var(--cl-space-2) var(--cl-space-1);
+  }
+
+  .cl-field-pair .cl-field-value {
+    font-size: var(--cl-fs-subhead);
+  }
+
+  .cl-cat-tile {
+    padding-inline: 2px;
+  }
 }
 
 /* 原生 date 只负责唤起系统 picker：铺满控件区但透明，值由上面的 .cl-field-value 绘制 */

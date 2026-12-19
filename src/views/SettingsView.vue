@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
+import { planV5Categories } from '../domain/category'
 import type { BackupFile } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
 import { refundRepository } from '../repositories/refund'
@@ -25,6 +26,7 @@ const isDev = import.meta.env.DEV
 
 const backupTransactionCount = computed(() => pendingBackup.value?.transactions.length ?? 0)
 const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
+const categoryPlan = computed(() => pendingBackup.value && planV5Categories(pendingBackup.value.categories))
 const pendingEmpty = computed(() => backupTransactionCount.value === 0)
 const canConfirm = computed(() => !!pendingBackup.value && !restoring.value && (!pendingEmpty.value || emptyConfirmed.value))
 
@@ -65,6 +67,7 @@ function cancelRestore() {
 async function confirmRestore() {
   if (!canConfirm.value || !pendingBackup.value) return
   const backup = pendingBackup.value
+  const added = categoryPlan.value?.missing.length ?? 0
   restoring.value = true
   message.value = ''
   errorMessage.value = ''
@@ -74,6 +77,7 @@ async function confirmRestore() {
     emptyConfirmed.value = false
     currentTransactionCount.value = backup.transactions.length
     message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.refunds.length} 笔退款、${backup.categories.length} 个分类`
+    if (added) message.value += `，另补齐 ${added} 个默认分类`
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '恢复失败，请稍后重试'
   } finally {
@@ -168,9 +172,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div><span>备份账单</span><strong>{{ backupTransactionCount }} 笔</strong></div>
           <div><span>备份退款</span><strong>{{ pendingBackup.refunds.length }} 笔</strong></div>
           <div><span>备份分类</span><strong>{{ backupCategoryCount }} 个</strong></div>
+          <div v-if="categoryPlan?.missing.length">
+            <span>另补齐默认分类</span><strong>{{ categoryPlan.missing.length }} 个</strong>
+          </div>
           <div><span>当前账单</span><strong>{{ currentTransactionCount }} 笔</strong></div>
           <div><span>当前退款</span><strong>{{ currentRefundCount }} 笔</strong></div>
         </div>
+        <p v-for="item in categoryPlan?.conflicts" :key="item.id" class="restore-warning">
+          「{{ item.name }}」的默认 ID 已被占用，将保留备份中的原分类。
+        </p>
         <p v-if="pendingEmpty" class="restore-warning">此备份不包含任何账单，恢复后将清空当前账本数据。</p>
         <label v-if="pendingEmpty" class="restore-check">
           <input v-model="emptyConfirmed" type="checkbox" :disabled="restoring" />

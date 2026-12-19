@@ -44,8 +44,8 @@ beforeEach(async () => {
 afterAll(() => db.close())
 
 describe('关联退款', () => {
-  it('从 v3 升级至 v4，保留导入标识及视频，按原单和日期查退款', async () => {
-    expect(db.verno).toBe(4)
+  it('从 v3 升级至 v5，保留导入标识及视频，按原单和日期查退款', async () => {
+    expect(db.verno).toBe(5)
     expect(await ledger.get(original.id)).toEqual(original)
     expect(await db.birthdayVideos.get('video')).toMatchObject({ size: 12 })
     expect(db.refunds.schema.indexes.map((index) => index.name)).toEqual(

@@ -108,9 +108,10 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(record).toContain('ledgerRepository.list()');
   });
 
-  it('日期、时间、备注与项目在同一张 inset 表单卡里：行高、标签列、输入边界完全一致', () => {
+  it('项目、并排日期和时间、备注共用表单卡并保留四个输入控件', () => {
     const inputCount = (fields.match(/class="cl-field-input(?:\s|")/g) || []).length;
     expect(inputCount).toBe(4);
+    expect(fieldsStyle).toMatch(/\.cl-field-pair\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:/)
     expect(fields.match(/class="cl-field-row"/g)?.length).toBe(4);
     expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*background:\s*var\(--cl-fill-1\)/);
     expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*border-radius:\s*var\(--cl-radius-md\)/);
@@ -139,7 +140,7 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
   it('时间同样使用可见左对齐文本 + 透明原生 time 输入，清除按钮独立可点', () => {
     expect(fields).toContain('cl-field-time-value');
     expect(fields).toContain('cl-field-input--time');
-    expect(fields).toContain("{{ time || '选择时间' }}");
+    expect(fields.replace(/\s+/g, ' ')).toContain("{{ time || '选择时间' }}")
     expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*position:\s*relative/);
     expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*display:\s*flex/);
     expect(fieldsStyle).toMatch(/\.cl-field-time-value\s*\{[^}]*min-inline-size:\s*0/);

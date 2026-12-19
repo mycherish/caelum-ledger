@@ -8,6 +8,7 @@ import {
   CategoryNameError,
   validateCategoryName,
   isDefaultCategory,
+  planV5Categories,
   type CategoryDraft,
 } from '../domain/category'
 import { resolveCategoryIcon } from '../domain/category-icons'
@@ -34,13 +35,14 @@ const draft = ref<CategoryDraft>()
 const original = ref<Category>()
 const nameInput = ref<HTMLInputElement>()
 const selectedIcon = computed(() => resolveCategoryIcon(draft.value?.icon))
-const builtin = computed(() => !!original.value && isDefaultCategory(original.value.id))
+const builtin = computed(() => !!original.value && isDefaultCategory(original.value))
 const title = computed(() => (draft.value ? (original.value ? '编辑分类' : '新增分类') : '分类管理'))
+const conflicts = computed(() => planV5Categories(categories.value).conflicts.filter((row) => row.type === type.value))
 const groups = computed(() => {
   const rows = categories.value.filter((row) => row.type === type.value).sort((a, b) => a.sortOrder - b.sortOrder)
   return [
-    { label: '自定义分类', items: rows.filter((row) => !isDefaultCategory(row.id)) },
-    { label: '默认分类', items: rows.filter((row) => isDefaultCategory(row.id)) },
+    { label: '自定义分类', items: rows.filter((row) => !isDefaultCategory(row)) },
+    { label: '默认分类', items: rows.filter((row) => isDefaultCategory(row)) },
   ].filter((group) => group.items.length)
 })
 
@@ -271,6 +273,7 @@ async function save() {
         </button>
       </div>
       <p v-if="notice" class="notice-text" role="status">{{ notice }}</p>
+      <p v-for="item in conflicts" :key="item.id" class="hint">「{{ item.name }}」的默认 ID 已被占用，已保留原分类。</p>
       <p v-if="!groups.length" class="hint">暂无{{ tabs[type] }}分类，点右上角新增</p>
       <section v-for="group in groups" :key="group.label">
         <h3>{{ group.label }}</h3>

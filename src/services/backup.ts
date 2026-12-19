@@ -1,3 +1,4 @@
+import { planV5Categories } from '../domain/category'
 import { db } from '../repositories/db'
 import { ledgerRepository } from '../repositories/ledger'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
@@ -202,6 +203,7 @@ export async function createBackup(): Promise<BackupFile> {
 
 export async function restoreBackup(data: unknown): Promise<void> {
   const file = validateBackup(data)
+  const { missing } = planV5Categories(file.categories)
   try {
     await db.transaction('rw', db.transactions, db.refunds, db.categories, db.settings, async () => {
       await db.transactions.clear()
@@ -210,7 +212,7 @@ export async function restoreBackup(data: unknown): Promise<void> {
       await db.settings.clear()
       await db.transactions.bulkAdd(file.transactions)
       await db.refunds.bulkAdd(file.refunds)
-      await db.categories.bulkAdd(file.categories)
+      await db.categories.bulkAdd([...file.categories, ...missing])
       await db.settings.bulkAdd(file.settings)
     })
   } catch {

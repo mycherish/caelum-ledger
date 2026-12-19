@@ -25,8 +25,8 @@ afterAll(() => { db.close() })
 
 describe('ledger repository', () => {
   it('seeds the built-in categories once', async () => {
-    expect(await ledgerRepository.categories('expense')).toHaveLength(12)
-    expect(await ledgerRepository.categories('income')).toHaveLength(5)
+    expect(await ledgerRepository.categories('expense')).toHaveLength(13)
+    expect(await ledgerRepository.categories('income')).toHaveLength(6)
   })
   it('creates expense and income records with integer fen amounts and calendar dates', async () => {
     await ledgerRepository.save(transaction({ note: ' 午饭 ' }))

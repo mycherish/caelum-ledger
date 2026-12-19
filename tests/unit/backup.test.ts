@@ -95,7 +95,7 @@ describe('JSON backup validation and import', () => {
     expect(await db.transactions.get('tx-1')).toMatchObject({
       id: 'tx-1', type: 'expense', amount: 1250, categoryId: 'expense-0', date: '2026-12-10', note: '午饭'
     })
-    expect(await db.categories.count()).toBe(1)
+    expect(await db.categories.count()).toBe(3)
     expect(await db.categories.get('expense-0')).toMatchObject({ name: '餐饮', type: 'expense' })
     expect(await db.settings.get('theme')).toMatchObject({ value: 'light' })
   })
@@ -259,7 +259,7 @@ describe('JSON backup validation and import', () => {
 
     expect(await db.transactions.count()).toBe(1)
     expect((await db.transactions.get('tx-1'))?.amount).toBe(1250)
-    expect(await db.categories.count()).toBe(1)
+    expect(await db.categories.count()).toBe(3)
     expect(await db.settings.count()).toBe(1)
   })
 
@@ -269,7 +269,7 @@ describe('JSON backup validation and import', () => {
     await restoreBackup(backup({ transactions: [], categories: [], settings: [] }))
 
     expect(await db.transactions.count()).toBe(0)
-    expect(await db.categories.count()).toBe(0)
+    expect(await db.categories.count()).toBe(19)
     expect(await db.settings.count()).toBe(0)
   })
 })

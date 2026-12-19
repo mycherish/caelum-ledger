@@ -87,3 +87,16 @@ it('服务层也能直接恢复深层代理', async () => {
   await restoreBackup(reactive(await createBackup()))
   expect(await snapshot()).toEqual(before)
 })
+
+it('恢复预览分别显示备份数、补齐数和 ID 冲突，确认后保留已有分类', async () => {
+  await db.categories.delete('income-5')
+  await db.categories.update('expense-12', { name: '旧用途', icon: '旧' })
+  await preview()
+  expect(view.get('.restore-counts').text()).toContain('备份分类18 个')
+  expect(view.get('.restore-counts').text()).toContain('另补齐默认分类1 个')
+  expect(view.get('.restore-dialog').text()).toContain('「人情往来」的默认 ID 已被占用')
+  await view.get('.dialog-button-danger').trigger('click')
+  await vi.waitFor(() => expect(view.text()).toContain('另补齐 1 个默认分类'))
+  expect(await db.categories.get('expense-12')).toMatchObject({ name: '旧用途', icon: '旧' })
+  expect(await db.categories.get('income-5')).toMatchObject({ name: '礼金', icon: 'gift' })
+})

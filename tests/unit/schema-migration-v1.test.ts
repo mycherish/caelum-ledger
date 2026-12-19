@@ -34,9 +34,11 @@ afterAll(async () => {
   try { await db.close() } finally { await Dexie.delete(DB_NAME) }
 })
 
-describe('Dexie v1 → v4 完整数据迁移', () => {
+describe('Dexie v1 → v5 完整数据迁移', () => {
   it('v1 旧交易、分类、设置全部保留，并补出 v2 生日视频表与 v3 字段索引', async () => {
-    expect(db.verno).toBe(4)
+    expect(db.verno).toBe(5)
+    expect(await db.categories.get('expense-12')).toMatchObject({ name: '人情往来', icon: 'hand-heart' })
+    expect(await db.categories.get('income-5')).toMatchObject({ name: '礼金', icon: 'gift' })
     expect(await db.refunds.count()).toBe(0)
     expect(db.tables.map(table => table.name)).toEqual(expect.arrayContaining(['transactions', 'categories', 'settings', 'birthdayVideos']))
     expect(await db.transactions.get('v1-tx')).toEqual(OLD_TRANSACTION)
@@ -44,7 +46,7 @@ describe('Dexie v1 → v4 完整数据迁移', () => {
     const categories = await db.categories.toArray()
     expect(categories.find(category => category.id === 'custom-cat')).toEqual(CUSTOM)
     expect(categories.find(category => category.id === 'expense-6')?.name).toBe('日用百货')
-    expect(categories.filter(category => category.id.startsWith('expense-'))).toHaveLength(12)
+    expect(categories.filter((category) => category.id.startsWith('expense-'))).toHaveLength(13)
     expect(await db.birthdayVideos.count()).toBe(0)
   })
 })

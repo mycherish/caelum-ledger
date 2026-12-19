@@ -145,6 +145,45 @@ describe('RecordSheet', () => {
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined();
   });
 
+  it('项目在并排的日期与时间之前，备注在最后，旧记录未设时间时不补当前时间', async () => {
+    repo.get.mockResolvedValue({ ...ROW, date: '2024-12-31', project: '家庭' })
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    expect(wrapper.findAll('.cl-field-card input').map((item) => item.attributes('aria-label'))).toEqual([
+      '项目',
+      '日期',
+      '时间',
+      '备注',
+    ])
+    expect(wrapper.findAll('.cl-field-pair input').map((item) => item.attributes('type'))).toEqual(['date', 'time'])
+    expect(wrapper.get('.cl-field-time-value').text()).toBe('选择时间')
+    expect(wrapper.find('.cl-field-clear').exists()).toBe(false)
+    await wrapper.get('.cl-save-button').trigger('click')
+    await settle()
+    expect(repo.save.mock.calls[0][0]).toMatchObject({
+      id: ROW.id,
+      date: '2024-12-31',
+      project: '家庭',
+      note: ROW.note,
+    })
+    expect(repo.save.mock.calls[0][0].time).toBeUndefined()
+  })
+
+  it('清空日期阻止保存，重选日期不改时间，放弃修改不写入', async () => {
+    repo.get.mockResolvedValue({ ...ROW, time: '23:59', date: '2024-12-31' })
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    const date = wrapper.get('input[type=date]')
+    await date.setValue('')
+    expect(wrapper.text()).toContain('请选择日期')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
+    await date.setValue('2024-12-30')
+    expect(wrapper.get('.cl-field-time-value').text()).toBe('23:59')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined()
+    await wrapper.get('.cl-sheet-cancel').trigger('click')
+    await wrapper.get('.cl-discard-confirm').trigger('click')
+    await settle()
+    expect(repo.save).not.toHaveBeenCalled()
+  })
+
   const expense = { ...ROW, date: '2023-12-01', project: '通勤' }
   const refund = { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '差价', createdAt: 1, updatedAt: 1 }
 
@@ -162,13 +201,15 @@ describe('RecordSheet', () => {
     expect(wrapper.find('.cl-category-block').exists()).toBe(false)
     expect(wrapper.find('.cl-sheet-delete').exists()).toBe(false)
     expect(wrapper.get('input[type=date]').attributes('min')).toBe(expense.date)
+    expect(wrapper.find('.cl-field-pair').exists()).toBe(false)
+    expect(wrapper.find('input[aria-label="项目"]').exists()).toBe(false)
     await keypad(wrapper, '2').trigger('click')
     await keypad(wrapper, '0').trigger('click')
     expect(wrapper.text()).toContain('最多可退 ¥10.00')
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
     await buttonByText(wrapper, '全部退款').trigger('click')
     await keypad(wrapper, '5').trigger('click')
-    await wrapper.get('input[type=text]').setValue('退差价')
+    await wrapper.get('input[aria-label="备注"]').setValue('退差价')
     await wrapper.get('.cl-save-button').trigger('click')
     await settle()
     expect(refundRepo.save).toHaveBeenCalledWith(expect.objectContaining({ transactionId: ROW.id, amount: 500, note: '退差价', date: localDate() }))
@@ -184,11 +225,11 @@ describe('RecordSheet', () => {
     await wrapper.get('details button').trigger('click')
     expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款')
     expect(wrapper.text()).toContain('本次最多可退 ¥12.34')
-    await wrapper.get('input[type=text]').setValue('变更')
+    await wrapper.get('input[aria-label="备注"]').setValue('变更')
     await wrapper.get('button.refund-row').trigger('click')
     await buttonByText(wrapper, '放弃').trigger('click')
     expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单')
-    expect((wrapper.get('input[type=text]').element as HTMLInputElement).value).toBe(expense.note)
+    expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe(expense.note)
     await wrapper.get('details button').trigger('click')
     await wrapper.get('input[type=date]').setValue('2023-11-01')
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
@@ -249,7 +290,7 @@ describe('RecordSheet', () => {
     expect(wrapper.get('.cl-amount-value').text()).toContain('12.34');
     expect(wrapper.get('.cl-cat-tile--chosen').text()).toContain('交通');
     expect((wrapper.get('input[type="date"]').element as HTMLInputElement).value).toBe('2026-12-01');
-    expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('地铁 · 通勤');
+    expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe('地铁 · 通勤')
     expect(wrapper.get('.cl-sheet-delete').text()).toBe('删除');
   });
 
@@ -273,7 +314,7 @@ describe('RecordSheet', () => {
     await keypad(wrapper, '1').trigger('click');
     await wrapper.get('input[type="date"]').setValue('2026-12-02');
     expect(wrapper.get('.cl-field-value').text()).toBe('2026年12月2日');
-    await wrapper.get('input[type="text"]').setValue('午饭 · 面馆');
+    await wrapper.get('input[aria-label="备注"]').setValue('午饭 · 面馆')
     await wrapper.get('.cl-save-button').trigger('click');
     await settle();
 
@@ -315,7 +356,7 @@ describe('RecordSheet', () => {
   it('新记录默认当前本地时间：可见文本与原生 time 值一致，可清空后保存为无时间', async () => {
     const { wrapper } = await mountSheet();
     const timeInput = wrapper.get('input[aria-label="时间"]');
-    const timeRow = wrapper.findAll('.cl-field-row')[1];
+    const timeRow = wrapper.get('.cl-field-control--time')
     const visibleTime = () => timeRow.get('.cl-field-value');
     expect((timeInput.element as HTMLInputElement).value).toBe(localTime());
     expect(visibleTime().text()).toBe(localTime());
@@ -401,14 +442,14 @@ describe('RecordSheet', () => {
     repo.get.mockResolvedValue({ ...ROW });
     const { wrapper } = await mountSheet({ editingId: 'tx-1' });
 
-    await wrapper.get('input[type="text"]').setValue('改过的备注');
+    await wrapper.get('input[aria-label="备注"]').setValue('改过的备注')
     await wrapper.get('.cl-sheet-delete').trigger('click');
     await nextTick();
     await deleteModeButton(wrapper, 0).trigger('click');
     await nextTick();
 
     expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单');
-    expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('改过的备注');
+    expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe('改过的备注')
     expect(wrapper.get('.cl-sheet-delete').exists()).toBe(true);
   });
 
@@ -535,7 +576,7 @@ describe('RecordSheet', () => {
     const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
     const { wrapper } = await mountSheet();
-    const noteInput = wrapper.findAll('.cl-field-row')[2].get('input').element as HTMLInputElement;
+    const noteInput = wrapper.get('input[aria-label="备注"]').element as HTMLInputElement
     const scrollIntoView = vi.fn();
     Object.defineProperty(noteInput, 'scrollIntoView', { configurable: true, value: scrollIntoView });
     noteInput.focus();

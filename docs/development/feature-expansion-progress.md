@@ -9,7 +9,7 @@
 | Phase 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 |
 | Phase 1.2 | 分类编辑页启用开关微调 | 已开发，待人工验收 |
 | 分类图标升级 | 全应用线性 SVG | 已开发，待人工验收 |
-| Phase 2 | 人情往来及礼金分类 | 待开始，未授权 |
+| Phase 2 | 人情往来及礼金分类、记账表单布局 | 已开发，待人工验收 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
 ## Phase 0
@@ -156,3 +156,29 @@
 - 全量 46 文件、481 例通过。覆盖 43 种图形唯一性、语义选中、移动端主题样式、旧值只读映射、取消、启停、v1/v2/v3 恢复及混合 v3 往返、跨页面实际 SVG 和退款箭头。vue-tsc、Oxlint、Prettier 核心变更检查通过，生产构建生成 Service Worker，预缓存 12 项。
 - 用隔离合成账本验证 WebKit 320/375/390/430px 深浅色选择、键盘、预览及无横向溢出。WebKit 和 Chrome 390×844 验证分类管理、新增、编辑、选择器、账本、筛选、统计、记账表单，Chrome 在 Service Worker 控制后断网验证账本、筛选、统计和记账。截图保存在仓库外。
 - 待用户在 iPhone 12 Safari 与主屏幕 PWA 验收实际触摸、滚动和 VoiceOver 朗读。尚未部署，未启动 Phase 2 或 Phase 3。
+
+## Phase 2 · 人情往来、礼金和记账表单（待人工验收）
+
+基线 main / 6296b84，原 46 文件、481 例全绿。与本记录同一提交，标题为 `feat: 新增人情往来及礼金分类并优化记账表单`，用 `git log -1 --format='%H %s' --diff-filter=A -- tests/unit/schema-migration-v5.test.ts` 定位。本轮仅本地交付，未推送、未部署、未启动 Phase 3。
+
+### 实现及数据边界
+
+- 支出人情往来（expense-12，hand-heart，排序 12）、收入礼金（income-5，gift，排序 5），使用现有单层分类和备注。保留原 17 项的 ID、名称、顺序和图标。
+- Dexie 数据库版本 v5，保留五表和索引。v3 升级固定历史 17 项及原有「日用」改名规则。v5 在升级事务中只追加缺失项，空分类表按首次初始化补齐 19 项。初始化的计数与写入在同一事务内。
+- 同方向按分类管理的规范化名称判重，含停用项。异方向不互斥。新 ID 已被其他名称或方向占用时保留原记录和编辑能力，在分类管理与恢复预览提示。不同 ID 的同名自定义分类仍保留自定义身份。
+- JSON 仍为 v3。恢复先校验原始引用，再按同一规则计算补齐项，在既有四表恢复事务中写入。确认页分开显示备份数和补齐数。未改变交易、退款、CSV 和统计模型或计算方式。回退应用代码无法自动降级 IndexedDB，升级之前建议导出备份。
+- 表单顺序为项目及其推荐、同一行的原生日期和时间控件、备注。保留时间清除、可选时间和未保存确认。退款表单保持独立纵向布局及日期约束。
+
+### 文件
+
+- 分类与持久化涉及 src/domain/categories.ts、src/domain/category.ts、src/repositories/db.ts、src/services/backup.ts。
+- 界面涉及 src/components/RecordFormFields.vue、src/components/CategoryManager.vue、src/views/SettingsView.vue。
+- 新增 tests/unit/schema-migration-v5.test.ts。更新 tests/unit/ 下的 schema-migration-v1.test.ts、schema-migration.test.ts、backup.test.ts、settings-recovery.test.ts、category.test.ts、category-manager.test.ts、ledger.test.ts、refund.test.ts、birthday-video-repository.test.ts、csv-import-commit.test.ts、record-modal.test.ts、record-sheet.test.ts。
+- 同步 docs/development/feature-expansion-plan.md 和本文件。未纳入工作区已有的 .gitignore 和 diagnostics/phase-1.4.4b/，截图和构建物保存在仓库外。
+
+### 验证及待验收项
+
+- npm test 通过 47 文件、498 例，比基线新增 17 例。覆盖 v1～v4 升 v5、同名与 ID 冲突、重开、注入升级失败后按 v4 重开再升级、JSON v1～v3 恢复与往返、设置页预览、错误引用拒绝、CSV 导入导出防重、跨月退款、统计与表单保存取消。
+- vue-tsc -b --force 和生产构建通过。PWA 生成 sw.js，干净输出目录预缓存 12 项。Oxlint 检查 20 个变更代码和测试文件无告警，src 与 tests 全量检查有 6 条原有生日测试未使用变量告警。Prettier 3.8.1 按单引号、无分号、120 列和尾逗号检查，变更行与格式化输出比对无差异。整文件检查仍有 12 个基线文件格式不一致，未批量重排无关代码。
+- 隔离合成账本在 WebKit 和 Chrome 原生 IndexedDB 完成 v4 升 v5 后刷新，核对停用同名项、已改分类、原交易和跨月退款。WebKit 320×568、375×812、390×844、430×932 和 Chrome 390×844、1280×900 验证浅色支出和深色收入、新分类 SVG、并排控件、清除、保存、编辑回填、取消、分类筛选及支出排行。390 宽模拟 VisualViewport 收缩及恢复。Chrome 在 Service Worker 控制后断网重新打开记账页成功。
+- 等待 iPhone Safari 和主屏幕 PWA 实机验收原生选择器、中文输入法、滚动与数字键盘切换、安全区及离线冷启动。自动化未使用真实用户库。

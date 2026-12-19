@@ -27,8 +27,8 @@ describe('分类规则', () => {
     expect(DEFAULT_CATEGORIES.every((row) => resolveCategoryIcon(row.icon))).toBe(true)
     expect(resolveCategoryIcon('旧')).toBeUndefined()
     expect(resolveCategoryIcon(' ')).toBeUndefined()
-    expect(isDefaultCategory('expense-0')).toBe(true)
-    expect(isDefaultCategory('expense-custom')).toBe(false)
+    expect(isDefaultCategory(DEFAULT_CATEGORIES[0])).toBe(true)
+    expect(isDefaultCategory({ ...DEFAULT_CATEGORIES[0], id: 'expense-custom' })).toBe(false)
   })
 
   it.each(['', '   ', '一二三四五六七八九十百千万'])('拒绝不合法的分类名称 %s', (name) => {
@@ -55,8 +55,8 @@ describe('分类持久化与历史数据', () => {
   it('分别追加同名收支分类，保留 ID、类型和原排序，只允许默认分类改图标', async () => {
     const expense = await ledger.saveCategory({ ...draft, name: ' 宠物 ' })
     const income = await ledger.saveCategory({ ...draft, type: 'income' })
-    expect(expense).toMatchObject({ ...draft, sortOrder: 12 })
-    expect(income).toMatchObject({ name: '宠物', type: 'income', sortOrder: 5 })
+    expect(expense).toMatchObject({ ...draft, sortOrder: 13 })
+    expect(income).toMatchObject({ name: '宠物', type: 'income', sortOrder: 6 })
     expect(income.id).not.toBe(expense.id)
     const updated = await ledger.saveCategory({ ...draft, name: '宠物用品', icon: 'shopping-basket' }, expense)
     expect(updated).toEqual({ ...expense, name: '宠物用品', icon: 'shopping-basket' })
@@ -123,7 +123,7 @@ describe('分类持久化与历史数据', () => {
     await ledger.save({ ...tx, note: '改备注' })
     const backup = await createBackup()
     expect(backup.schemaVersion).toBe(3)
-    expect(db.verno).toBe(4)
+    expect(db.verno).toBe(5)
     await db.categories.clear()
     await restoreBackup(JSON.parse(JSON.stringify(backup)))
     expect(await db.categories.get(original.id)).toEqual(disabled)
@@ -169,7 +169,11 @@ describe('分类持久化与历史数据', () => {
     expect(disabled).toEqual({ ...legacy, isActive: false })
     const renamed = await ledger.saveCategory({ ...disabled, name: '旧分类' }, disabled)
     expect(renamed.icon).toBe('旧')
-    expect((await createBackup()).categories).toEqual([renamed])
+    expect((await createBackup()).categories).toEqual([
+      expect.objectContaining({ id: 'expense-12' }),
+      expect.objectContaining({ id: 'income-5' }),
+      renamed,
+    ])
   })
 })
 

@@ -1,13 +1,36 @@
 import { graphemes, visibleText } from './graphemes'
-import { DEFAULT_CATEGORIES } from './categories'
+import { DEFAULT_CATEGORIES, V3_DEFAULT_CATEGORIES, V5_CATEGORY_ADDITIONS } from './categories'
 import { isCategoryIcon } from './category-icons'
 import type { Category } from './types'
 
 export const CATEGORY_NAME_LIMIT = 12
-const defaultIds = new Set(DEFAULT_CATEGORIES.map((item) => item.id))
+const originalDefaultIds = new Set(V3_DEFAULT_CATEGORIES.map((item) => item.id))
 
-export function isDefaultCategory(id: string): boolean {
-  return defaultIds.has(id)
+function sameCategoryName(a: Category, b: Category): boolean {
+  return a.type === b.type && nameKey(a.name) === nameKey(b.name)
+}
+
+export function isDefaultCategory(row: Category): boolean {
+  // 旧库中恰好占用新增 ID 的其他分类仍允许用户编辑。
+  return (
+    originalDefaultIds.has(row.id) ||
+    V5_CATEGORY_ADDITIONS.some((item) => item.id === row.id && sameCategoryName(item, row))
+  )
+}
+
+export function planV5Categories(rows: readonly Category[]) {
+  // 空分类表沿用首次初始化规则，避免补入两项后跳过原有 17 项。
+  const missing: Category[] = []
+  const conflicts: Category[] = []
+  for (const item of rows.length ? V5_CATEGORY_ADDITIONS : DEFAULT_CATEGORIES) {
+    const existing = rows.find((row) => row.id === item.id)
+    if (existing) {
+      if (!sameCategoryName(existing, item)) conflicts.push(item)
+    } else if (!rows.some((row) => sameCategoryName(row, item))) {
+      missing.push({ ...item })
+    }
+  }
+  return { missing, conflicts }
 }
 
 export type CategoryDraft = Pick<Category, 'type' | 'name' | 'icon' | 'isActive'>
@@ -46,7 +69,7 @@ export function prepareCategory(
   if (type !== 'expense' && type !== 'income') throw new Error('分类类型无效')
   if (typeof isActive !== 'boolean' || (!original && !isActive)) throw new Error('分类启用状态无效')
   if (original && original.type !== type) throw new Error('不能更改分类类型')
-  if (original && isDefaultCategory(original.id) && (draft.name !== original.name || isActive !== original.isActive)) {
+  if (original && isDefaultCategory(original) && (draft.name !== original.name || isActive !== original.isActive)) {
     throw new Error('默认分类只能修改图标')
   }
   if (!isCategoryIcon(icon) && (!original || icon !== original.icon)) throw new Error('请选择目录中的图标')

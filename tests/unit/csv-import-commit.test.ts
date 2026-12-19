@@ -205,3 +205,16 @@ it('旧文件首次按别名导入，随后创建同名分类不会重复追加'
   expect((await commitCsvImport(request)).duplicateCount).toBe(1)
   expect(await db.transactions.toArray()).toMatchObject([{ categoryId: 'expense-0' }])
 })
+
+it('人情往来、礼金按方向映射，带时间和无时间的交易导出后均防重', async () => {
+  const request = await requestFor(
+    '日期,时间,类型,金额(元),分类,项目,备注\n2024-01-31,17:04,支出,1000.00,人情往来,家庭,婚礼\n2024-02-01,,收入,600.00,礼金,家庭,生日',
+  )
+  expect((await commitCsvImport(request)).importCount).toBe(2)
+  expect(await ledgerRepository.list()).toMatchObject([
+    { categoryId: 'income-5', type: 'income', amount: 60000, date: '2024-02-01', project: '家庭' },
+    { categoryId: 'expense-12', type: 'expense', amount: 100000, date: '2024-01-31', time: '17:04', project: '家庭' },
+  ])
+  const result = await commitCsvImport(await requestFor(await createLedgerCsv()))
+  expect(result).toMatchObject({ importCount: 0, duplicateCount: 2 })
+})
