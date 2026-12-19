@@ -10,6 +10,7 @@
 | Phase 1.2 | 分类编辑页启用开关微调 | 已开发，待人工验收 |
 | 分类图标升级 | 全应用线性 SVG | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类、记账表单布局 | 已开发，待人工验收 |
+| Phase 2.1 | 分类身份、迁移与恢复安全、项目推荐交互 | 已开发，待人工验收 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
 ## Phase 0
@@ -182,3 +183,22 @@
 - vue-tsc -b --force 和生产构建通过。PWA 生成 sw.js，干净输出目录预缓存 12 项。Oxlint 检查 20 个变更代码和测试文件无告警，src 与 tests 全量检查有 6 条原有生日测试未使用变量告警。Prettier 3.8.1 按单引号、无分号、120 列和尾逗号检查，变更行与格式化输出比对无差异。整文件检查仍有 12 个基线文件格式不一致，未批量重排无关代码。
 - 隔离合成账本在 WebKit 和 Chrome 原生 IndexedDB 完成 v4 升 v5 后刷新，核对停用同名项、已改分类、原交易和跨月退款。WebKit 320×568、375×812、390×844、430×932 和 Chrome 390×844、1280×900 验证浅色支出和深色收入、新分类 SVG、并排控件、清除、保存、编辑回填、取消、分类筛选及支出排行。390 宽模拟 VisualViewport 收缩及恢复。Chrome 在 Service Worker 控制后断网重新打开记账页成功。
 - 等待 iPhone Safari 和主屏幕 PWA 实机验收原生选择器、中文输入法、滚动与数字键盘切换、安全区及离线冷启动。自动化未使用真实用户库。
+
+## Phase 2.1 · 独立审查修复（已开发，待人工验收）
+
+基线 `46c78d81b71c171a837807483f07a974ab3fdbfe`。本地独立提交标题为 `fix: 保护默认分类与跨版本恢复并稳定记账表单交互`，可用 `git log -1 --format=%H --grep='保护默认分类与跨版本恢复'` 定位。未推送、未部署，未启动 Phase 3。
+
+| 问题 | 实现与验证 |
+| --- | --- |
+| H01 | 新增默认项带可选来源，旧数据无标记保留编辑能力。受控恢复停用默认项，重名时拒绝，成功后收起开关。旧版页面停用后新版恢复实测通过 |
+| H02 | 升级、重开和补齐避免接管孤立分类 ID，检查关联退款并提示。首条 IndexedDB 请求成功后主动中止，回滚至 v4 原数据，再次升级正常 |
+| M01 | v4 旧页面恢复 17 项，v5 页面运行中和重开均为 19 项，未保存分类草稿仍在。修复版遇更高版本停止写入，已加载的无保护旧脚本无法被追溯阻止 |
+| M02 | 同名改名释放名称后同事务补齐。验证停用分类、未知图标、排序、退款、完整 JSON 往返、注入写入失败及重试 |
+| M03 | 指针按住 250ms 清除时间按钮位置稳定，时间清空，取消按压能释放布局 |
+| L01 | 项目与推荐同一焦点范围。Chromium 内部 Tab 后到日期收起，WebKit 默认跳过按钮时也收起，另验证聚焦后 Enter 和鼠标选择 |
+
+- 业务文件为 src/App.vue、src/main.ts、src/components/CategoryManager.vue、src/components/RecordFormFields.vue、src/domain/category.ts、src/domain/types.ts、src/repositories/db.ts、src/repositories/ledger.ts、src/services/backup.ts。Category 增加可选来源，无新表、索引及版本升级。保留 Dexie v5、JSON v3、19 项定义、交易、退款、CSV 和生日视频机制。
+- 自动化变更为 tests/unit/category-manager.test.ts、tests/unit/schema-migration-v5.test.ts、tests/unit/record-sheet.test.ts 及 tests/browser/category-versions.cjs、tests/browser/record-project.cjs。文档为 docs/development/feature-expansion-plan.md、docs/development/feature-expansion-progress.md。
+- 全量 Vitest 47 文件 512 项通过，较基线增加 14 项。vue-tsc 强制检查通过。Oxlint Vue 插件检查 14 个业务及测试文件，无诊断。Prettier 3.8.1 校验本次变更行通过，整文件检查与基线相同的 6 个文件仍有旧格式差异，未整体重排。
+- 生产构建通过，Service Worker 预缓存 12 项，作用域 /caelum-ledger/。Chromium 390px 离线刷新通过。两引擎 320、375、390、430px 明暗主题共 16 组交互通过。使用模拟 VisualViewport 缩小 273px 验证备注、数字键盘和保存区，另测 Chromium 桌面。跨版本用两个独立构建，同源页面禁用 SW，数据均为隔离合成数据。
+- 待人工验收 iPhone Safari 和主屏幕 PWA 的原生日期与时间、触摸长按、中文输入法、键盘和安全区、VoiceOver、应用升级前后台切换及离线冷启动。保留原有 .gitignore 与 diagnostics/phase-1.4.4b/ 三文件。

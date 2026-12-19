@@ -35,6 +35,8 @@ export type LedgerEntry =
   | (Refund & { type: 'refund'; categoryId: string; project?: string; originalNote: string })
 
 export interface Category {
+  /** 只标记由应用补入的 v5 默认项。无来源的历史占位记录仍按自定义分类管理。 */
+  defaultOrigin?: 'v5'
   id: string
   name: string
   type: TransactionType

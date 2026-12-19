@@ -305,3 +305,16 @@ it('新增默认分类只能换图标，旧库中占用新 ID 的其他分类仍
   await save()
   expect(await db.categories.get('income-5')).toMatchObject({ name: '其他礼物', isActive: true })
 })
+
+it('旧页面停用新增默认分类后，仅提供受控恢复，保存后名称和开关重新锁定', async () => {
+  await db.categories.update('expense-12', { isActive: false })
+  await openManager()
+  await row('人情往来').trigger('click')
+  expect(wrapper.get('#category-name').attributes('readonly')).toBeDefined()
+  await wrapper.get('[role=switch]').setValue(true)
+  await save()
+  expect(await db.categories.get('expense-12')).toMatchObject({ isActive: true, defaultOrigin: 'v5' })
+  await row('人情往来').trigger('click')
+  expect(wrapper.find('[role=switch]').exists()).toBe(false)
+  expect(wrapper.get('#category-name').attributes('readonly')).toBeDefined()
+})

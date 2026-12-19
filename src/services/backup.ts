@@ -1,4 +1,4 @@
-import { planV5Categories } from '../domain/category'
+import { isV5Default, planV5Categories } from '../domain/category'
 import { db } from '../repositories/db'
 import { ledgerRepository } from '../repositories/ledger'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
@@ -108,7 +108,9 @@ function validateCategory(value: unknown, index: number): Category {
   const isActive = value.isActive
   if (typeof isActive !== 'boolean') invalid(`第 ${index + 1} 个分类的启用状态无效`)
 
-  return { id, name, type, icon, sortOrder, isActive }
+  const row: Category = { id, name, type, icon, sortOrder, isActive }
+  if (value.defaultOrigin === 'v5' && isV5Default({ ...row, defaultOrigin: 'v5' })) row.defaultOrigin = 'v5'
+  return row
 }
 
 // 在事务前重建每层 JSON，避免嵌套的响应式代理进入 IndexedDB。

@@ -63,12 +63,43 @@ const hiddenCategoryCount = computed(() => Math.max(0, props.categories.length -
 const displayedCategoryCount = computed(() => orderedCategories.value.length + (props.missingCategory ? 1 : 0))
 const notePlaceholder = computed(() => (props.type === 'expense' ? '这笔钱花在哪里？' : '这笔收入来自哪里？'))
 const projectFocused = ref(false)
-let projectBlurTimer: number | undefined
+const holdingLayout = ref(false)
+let releaseTimer: number | undefined
+
+// 项目失焦会挪动后续控件。等本次指针释放及 click 投递后再允许收起。
+function holdProjectLayout(event: PointerEvent) {
+  if (!showProjectSuggestions.value || !event.isPrimary) return
+  window.clearTimeout(releaseTimer)
+  holdingLayout.value = true
+  window.addEventListener('pointerup', releaseLayout, true)
+  window.addEventListener('pointercancel', releaseLayout, true)
+  window.addEventListener('blur', releaseLayout)
+}
+
+function stopHolding() {
+  window.removeEventListener('pointerup', releaseLayout, true)
+  window.removeEventListener('pointercancel', releaseLayout, true)
+  window.removeEventListener('blur', releaseLayout)
+  window.clearTimeout(releaseTimer)
+}
+
+function releaseLayout(event: Event) {
+  if ('isPrimary' in event && !event.isPrimary) return
+  stopHolding()
+  releaseTimer = window.setTimeout(() => {
+    holdingLayout.value = false
+  }, 0)
+}
+
 const hasProjectSuggestions = computed(() => {
   const suggestions = props.projectSuggestions
   return Boolean(suggestions && (suggestions.frequent.length || suggestions.recent.length || suggestions.matches.length))
 })
-const showProjectSuggestions = computed(() => projectFocused.value && (hasProjectSuggestions.value || Boolean(props.projectSuggestions?.query)))
+const showProjectSuggestions = computed(
+  () =>
+    (projectFocused.value || holdingLayout.value) &&
+    (hasProjectSuggestions.value || Boolean(props.projectSuggestions?.query)),
+)
 /** iOS 原生 date 控件会把值绘制在控件顶部且水平居中；这里只做「显示文本」，真正的原生 input 透明叠在值区域上负责唤起 picker。 */
 const dateLabel = computed(() => {
   const [year, month, day] = props.date.split('-')
@@ -112,32 +143,18 @@ function onProjectInput(event: Event) {
   projectFocused.value = true
 }
 
-function clearProjectBlurTimer() {
-  if (projectBlurTimer !== undefined) {
-    window.clearTimeout(projectBlurTimer)
-    projectBlurTimer = undefined
-  }
-}
-
 function onProjectFocus() {
-  clearProjectBlurTimer()
   projectFocused.value = true
 }
 
-function onProjectBlur() {
-  clearProjectBlurTimer()
-  // 留出点击/键盘转到标签的时间；标签容器重新获得焦点时会取消这个计时器。
-  projectBlurTimer = window.setTimeout(() => { projectFocused.value = false; projectBlurTimer = undefined }, 150)
-}
-
-function onProjectSuggestionsFocusIn() {
-  clearProjectBlurTimer()
-  projectFocused.value = true
+function onProjectFocusOut(event: FocusEvent) {
+  const region = event.currentTarget as HTMLElement
+  if (event.relatedTarget instanceof Node && region.contains(event.relatedTarget)) return
+  projectFocused.value = false
 }
 
 function selectProjectSuggestion(name: string) {
   if (props.disabled) return
-  clearProjectBlurTimer()
   emit('update:project', name)
   projectFocused.value = false
 }
@@ -151,7 +168,7 @@ function onNoteInput(event: Event) {
   emit('update:note', (event.target as HTMLInputElement).value)
 }
 
-onBeforeUnmount(clearProjectBlurTimer)
+onBeforeUnmount(stopHolding)
 </script>
 
 <template>
@@ -218,90 +235,90 @@ onBeforeUnmount(clearProjectBlurTimer)
       <p v-if="!categories.length && !missingCategory" class="cl-form-error" role="alert">没有可用分类</p>
     </div>
 
-    <div class="cl-field-card">
-      <label v-if="!refundMinDate" class="cl-field-row">
-        <span class="cl-field-name">项目</span>
-        <span class="cl-field-control">
-          <input
-            class="cl-field-input"
-            type="text"
-            maxlength="60"
-            :value="project"
-            placeholder="可选，例如 Coffee"
-            :disabled="disabled"
-            aria-label="项目"
-            autocomplete="off"
-            @input="onProjectInput"
-            @focus="onProjectFocus"
-            @blur="onProjectBlur"
-          />
-        </span>
-      </label>
-      <div
-        v-if="!refundMinDate && showProjectSuggestions && projectSuggestions"
-        class="cl-project-suggestions"
-        role="group"
-        aria-label="项目推荐"
-        @focusin="onProjectSuggestionsFocusIn"
-      >
-        <template v-if="!projectSuggestions.query">
-          <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
-            <span class="cl-suggestion-label">常用</span>
-            <div class="cl-suggestion-tags">
-              <button
-                v-for="item in projectSuggestions.frequent"
-                :key="'frequent-' + item.name"
-                type="button"
-                class="cl-project-tag"
-                :disabled="disabled"
-                :aria-label="`${item.name}，常用 ${item.count} 次`"
-                @mousedown.prevent
-                @click="selectProjectSuggestion(item.name)"
-              >
-                <span>{{ item.name }}</span>
-                <small>{{ item.count }}次</small>
-              </button>
+    <div class="cl-field-card" @pointerdown.capture="holdProjectLayout">
+      <div v-if="!refundMinDate" @focusin="onProjectFocus" @focusout="onProjectFocusOut">
+        <label class="cl-field-row">
+          <span class="cl-field-name">项目</span>
+          <span class="cl-field-control">
+            <input
+              class="cl-field-input"
+              type="text"
+              maxlength="60"
+              :value="project"
+              placeholder="可选，例如 Coffee"
+              :disabled="disabled"
+              aria-label="项目"
+              autocomplete="off"
+              @input="onProjectInput"
+              @focus="onProjectFocus"
+            />
+          </span>
+        </label>
+        <div
+          v-if="showProjectSuggestions && projectSuggestions"
+          class="cl-project-suggestions"
+          role="group"
+          aria-label="项目推荐"
+        >
+          <template v-if="!projectSuggestions.query">
+            <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
+              <span class="cl-suggestion-label">常用</span>
+              <div class="cl-suggestion-tags">
+                <button
+                  v-for="item in projectSuggestions.frequent"
+                  :key="'frequent-' + item.name"
+                  type="button"
+                  class="cl-project-tag"
+                  :disabled="disabled"
+                  :aria-label="`${item.name}，常用 ${item.count} 次`"
+                  @mousedown.prevent
+                  @click="selectProjectSuggestion(item.name)"
+                >
+                  <span>{{ item.name }}</span>
+                  <small>{{ item.count }}次</small>
+                </button>
+              </div>
             </div>
-          </div>
-          <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
-            <span class="cl-suggestion-label">最近</span>
-            <div class="cl-suggestion-tags">
-              <button
-                v-for="item in projectSuggestions.recent"
-                :key="'recent-' + item.name"
-                type="button"
-                class="cl-project-tag"
-                :disabled="disabled"
-                :aria-label="`${item.name}，最近使用`"
-                @mousedown.prevent
-                @click="selectProjectSuggestion(item.name)"
-              >
-                <span>{{ item.name }}</span>
-              </button>
+            <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
+              <span class="cl-suggestion-label">最近</span>
+              <div class="cl-suggestion-tags">
+                <button
+                  v-for="item in projectSuggestions.recent"
+                  :key="'recent-' + item.name"
+                  type="button"
+                  class="cl-project-tag"
+                  :disabled="disabled"
+                  :aria-label="`${item.name}，最近使用`"
+                  @mousedown.prevent
+                  @click="selectProjectSuggestion(item.name)"
+                >
+                  <span>{{ item.name }}</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
-        </template>
-        <template v-else>
-          <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
-            <span class="cl-suggestion-label">匹配项目</span>
-            <div class="cl-suggestion-tags">
-              <button
-                v-for="item in projectSuggestions.matches"
-                :key="'match-' + item.name"
-                type="button"
-                class="cl-project-tag"
-                :disabled="disabled"
-                :aria-label="`${item.name}，使用 ${item.count} 次`"
-                @mousedown.prevent
-                @click="selectProjectSuggestion(item.name)"
-              >
-                <span>{{ item.name }}</span>
-              </button>
+            <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
+          </template>
+          <template v-else>
+            <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
+              <span class="cl-suggestion-label">匹配项目</span>
+              <div class="cl-suggestion-tags">
+                <button
+                  v-for="item in projectSuggestions.matches"
+                  :key="'match-' + item.name"
+                  type="button"
+                  class="cl-project-tag"
+                  :disabled="disabled"
+                  :aria-label="`${item.name}，使用 ${item.count} 次`"
+                  @mousedown.prevent
+                  @click="selectProjectSuggestion(item.name)"
+                >
+                  <span>{{ item.name }}</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
-        </template>
+            <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
+          </template>
+        </div>
       </div>
       <div :class="{ 'cl-field-pair': !refundMinDate }">
         <label class="cl-field-row">

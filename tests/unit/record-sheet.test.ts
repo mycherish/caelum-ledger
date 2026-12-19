@@ -657,6 +657,45 @@ describe('RecordSheet', () => {
     expect((input.element as HTMLInputElement).value).toBe('Coffee');
   });
 
+  it('项目区域内部移动焦点不关闭，进入日期或离开页面时关闭推荐', async () => {
+    repo.list.mockResolvedValue([historyRow('Coffee', '2026-11-01'), historyRow('Lunch', '2026-11-02')])
+    const { wrapper } = await mountSheet()
+    const input = wrapper.get<HTMLInputElement>('input[aria-label="项目"]').element
+    input.focus()
+    await nextTick()
+    const buttons = wrapper.findAll<HTMLButtonElement>('.cl-project-tag')
+    expect(buttons).toHaveLength(2)
+    for (const target of [buttons[0].element, buttons[1].element, input, buttons[0].element]) {
+      target.focus()
+      await nextTick()
+      expect(document.activeElement).toBe(target)
+      expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true)
+    }
+    wrapper.get<HTMLInputElement>('input[type=date]').element.focus()
+    await nextTick()
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false)
+    input.focus()
+    await nextTick()
+    input.blur()
+    await nextTick()
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false)
+  })
+
+  it('项目推荐显示期间取消按压会释放布局保护', async () => {
+    const { wrapper } = await mountSheet()
+    const input = wrapper.get<HTMLInputElement>('input[aria-label="项目"]')
+    input.element.focus()
+    await input.setValue('新项目')
+    const date = wrapper.get<HTMLInputElement>('input[type=date]').element
+    date.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }))
+    date.focus()
+    await nextTick()
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true)
+    window.dispatchEvent(new PointerEvent('pointercancel', { isPrimary: true }))
+    await settle()
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false)
+  })
+
   it('搜索不到历史项目时仍可直接输入新项目并保存', async () => {
     repo.list.mockResolvedValue([historyRow('Subway', '2026-11-01')]);
     const { wrapper } = await mountSheet();

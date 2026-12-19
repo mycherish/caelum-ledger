@@ -1,5 +1,5 @@
-import { db } from './db'
-import { prepareCategory, type CategoryDraft } from '../domain/category'
+import { completeCategories, db } from './db'
+import { isV5Default, occupiesV5Name, prepareCategory, type CategoryDraft } from '../domain/category'
 import { createId } from '../domain/id'
 import { groupRefunds, refundSummary, validateRefunds } from '../domain/refund'
 import { summarize } from '../domain/statistics'
@@ -114,13 +114,16 @@ export const ledgerRepository = {
           .filter((category) => category.isActive)
           .sortBy('sortOrder')
       : db.categories.toArray(),
-  saveCategory: (draft: CategoryDraft, original?: Category) =>
-    db.transaction('rw', db.categories, async () => {
+  saveCategory: (draft: CategoryDraft, original?: Category) => {
+    const checkDefaults = original && original.name !== draft.name && occupiesV5Name(original)
+    const tables = checkDefaults ? [db.categories, db.transactions, db.refunds] : [db.categories]
+    return db.transaction('rw', tables, async (tx) => {
       const rows = await db.categories.toArray()
       const current = original && rows.find((row) => row.id === original.id)
       if (
         original &&
         (!current ||
+          current.defaultOrigin !== original.defaultOrigin ||
           current.name !== original.name ||
           current.icon !== original.icon ||
           current.isActive !== original.isActive ||
@@ -130,10 +133,14 @@ export const ledgerRepository = {
       }
       const fields = prepareCategory(rows, draft, current)
       const item = { ...current, ...fields, id: current?.id ?? createId() }
-      if (current) await db.categories.put(item)
-      else await db.categories.add(item)
+      if (current && !isV5Default(current)) delete item.defaultOrigin
+      if (current) {
+        await db.categories.put(item)
+        if (checkDefaults) await completeCategories(tx)
+      } else await db.categories.add(item)
       return item
-    }),
+    })
+  },
   totals: async (month: string) => {
     const { income, expense } = summarize(await entries(month))
     return { income, expense }

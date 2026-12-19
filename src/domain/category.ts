@@ -6,16 +6,23 @@ import type { Category } from './types'
 export const CATEGORY_NAME_LIMIT = 12
 const originalDefaultIds = new Set(V3_DEFAULT_CATEGORIES.map((item) => item.id))
 
+export function isV5Default(row: Category): boolean {
+  return (
+    row.defaultOrigin === 'v5' &&
+    V5_CATEGORY_ADDITIONS.some((item) => item.id === row.id && sameCategoryName(item, row))
+  )
+}
+
 function sameCategoryName(a: Category, b: Category): boolean {
   return a.type === b.type && nameKey(a.name) === nameKey(b.name)
 }
 
+export function occupiesV5Name(row: Category): boolean {
+  return V5_CATEGORY_ADDITIONS.some((item) => sameCategoryName(item, row))
+}
+
 export function isDefaultCategory(row: Category): boolean {
-  // 旧库中恰好占用新增 ID 的其他分类仍允许用户编辑。
-  return (
-    originalDefaultIds.has(row.id) ||
-    V5_CATEGORY_ADDITIONS.some((item) => item.id === row.id && sameCategoryName(item, row))
-  )
+  return originalDefaultIds.has(row.id) || isV5Default(row)
 }
 
 export function planV5Categories(rows: readonly Category[]) {
@@ -27,7 +34,7 @@ export function planV5Categories(rows: readonly Category[]) {
     if (existing) {
       if (!sameCategoryName(existing, item)) conflicts.push(item)
     } else if (!rows.some((row) => sameCategoryName(row, item))) {
-      missing.push({ ...item })
+      missing.push(originalDefaultIds.has(item.id) ? { ...item } : { ...item, defaultOrigin: 'v5' })
     }
   }
   return { missing, conflicts }
@@ -69,8 +76,11 @@ export function prepareCategory(
   if (type !== 'expense' && type !== 'income') throw new Error('分类类型无效')
   if (typeof isActive !== 'boolean' || (!original && !isActive)) throw new Error('分类启用状态无效')
   if (original && original.type !== type) throw new Error('不能更改分类类型')
-  if (original && isDefaultCategory(original) && (draft.name !== original.name || isActive !== original.isActive)) {
-    throw new Error('默认分类只能修改图标')
+  if (original && isDefaultCategory(original)) {
+    const recovering = isV5Default(original) && !original.isActive && isActive
+    if (draft.name !== original.name || (isActive !== original.isActive && !recovering)) {
+      throw new Error('默认分类只能修改图标')
+    }
   }
   if (!isCategoryIcon(icon) && (!original || icon !== original.icon)) throw new Error('请选择目录中的图标')
 

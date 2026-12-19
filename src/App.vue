@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { liveQuery } from 'dexie'
+import { categoryIntegrity, db, reconcileCategories, STALE_DATABASE_MESSAGE } from './repositories/db'
+import { computed, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AppTabBar from './components/AppTabBar.vue'
@@ -12,6 +14,30 @@ import { birthdayMedia } from './config/birthday-media'
 import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
 import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
+
+const integrityWarning = ref('')
+const stale = ref(false)
+function stopWriting() {
+  stale.value = true
+}
+db.on('versionchange', stopWriting)
+const integrityCheck = liveQuery(categoryIntegrity).subscribe({
+  next({ warnings, safe }) {
+    integrityWarning.value = warnings.join(' ')
+    if (safe.length && !stale.value) {
+      void reconcileCategories().catch(() => {
+        integrityWarning.value = '默认分类未能补齐，请保留当前数据并重新打开账本。'
+      })
+    }
+  },
+  error() {
+    integrityWarning.value = '无法核对账单分类，请保留当前数据并重试。'
+  },
+})
+onUnmounted(() => {
+  db.on.versionchange.unsubscribe(stopWriting)
+  integrityCheck.unsubscribe()
+})
 
 const route = useRoute()
 const router = useRouter()
@@ -151,6 +177,7 @@ async function applyUpdate() {
 
     <main ref="scrollRef" class="cl-scroll">
       <div class="cl-page">
+        <p v-if="integrityWarning" class="cl-update-banner" role="alert">{{ integrityWarning }}</p>
         <RouterView />
       </div>
     </main>
@@ -159,7 +186,8 @@ async function applyUpdate() {
     <AppTabBar v-if="!isBare" :show-fab="showFab" @add="router.push('/record')" />
 
     <div class="cl-overlay-host">
-      <div v-if="needRefresh || updateError" class="cl-update-banner" role="status" aria-live="polite">
+      <div v-if="stale" class="cl-update-banner" role="alert">{{ STALE_DATABASE_MESSAGE }}</div>
+      <div v-else-if="needRefresh || updateError" class="cl-update-banner" role="status" aria-live="polite">
         <span>{{ updateError || '新版本已准备就绪' }}</span>
         <button v-if="needRefresh" :disabled="updating" @click="applyUpdate">
           {{ updateError ? '重试' : updating ? '更新中…' : '立即更新' }}

@@ -86,6 +86,18 @@ src/services/backup.ts 在同一读事务导出交易、退款、分类和设置
 
 **测试与验收** — 新装 19 项，v1/v2/v3/v4 分别到 v5，已修改图标、旧自定义分类、停用、冲突、同名、重复补齐、迁移故障回滚。比对每条交易、项目、importKey、设置、退款、视频。v1～v3 JSON 恢复、重开再恢复无重复。人情支出 1000 和礼金收入 600 分别进入正确收支，人情退款只冲支出。验证手机展开选择、分类筛选、排行、CSV 方向、同名混合映射和导出。检查 tests/unit/schema-migration.test.ts、tests/unit/schema-migration-v1.test.ts、tests/unit/ledger.test.ts、tests/unit/refund.test.ts、tests/unit/birthday-video-repository.test.ts、tests/unit/backup.test.ts 中的版本与数量，增加数据保留断言，不降低已有覆盖。
 
+### Phase 2.1 · 分类安全与表单交互（已开发，待人工验收）
+
+以下规则优先于 Phase 2 里仅依赖名称和 ID 的判断。Dexie 仍为 v5，JSON 仍为 v3，默认目录仍为原 17 项加两项。禁止清表升级或把历史交易批量改为新分类。
+
+1. H01 · 来源。只有应用新补入的两项带可选分类属性 `defaultOrigin: 'v5'`。校验同时核对目录 ID、方向和规范化名称。旧版无标记记录无法可靠推断来源，包括早期 Phase 2 的同形记录，按可编辑分类处理，禁止回填猜测值。JSON 恢复保留有效标记。原 17 项的规则不变。新默认项停用时仅开放恢复和图标操作，恢复要在写事务内复核重名。冲突时保留草稿。旧版改名造成标记失配时，后续编辑不继承失效标记。
+2. H02 · 引用。src/repositories/db.ts 的 inspectCategories 在同一事务通过 categoryId 查找缺失新增 ID 的原单，再按 transactionId 读取关联退款，用 validateRefunds 核对。只要有原单就阻止该 ID 自动补齐，即使原分类表为空或同名分类暂时占位。src/App.vue 提示缺失 ID、账单与退款数量和异常原因。核对原账及有效备份后再决定如何处理。不得将带孤立引用的导出文件当作可直接恢复的有效备份。
+3. M01 · 跨版本。升级、启动、运行中分类完整性检查和释放默认名称统一使用 planV5Categories。JSON 导入先验证原始引用再规划。liveQuery 只读检查，补齐前在独立读写事务重新计算。修复版收到 versionchange 关闭连接并禁用自动重连，ready 拒绝更高原生版本，不自动刷新或丢弃草稿。无法远程修改已经在运行的旧脚本，旧页面仍可写入，兼容路径负责安全补齐，不能撤销用户主动确认的旧版覆盖恢复。升级前应备份，保存草稿后关闭旧页面。
+4. M02 · 名称释放。仅当修改曾占用新增分类名称的记录时，src/repositories/ledger.ts 将交易、退款表加入分类事务。保存改名和补齐一起提交或回滚，分类 ID、原图标、排序和历史关联不因补齐改变。
+5. M03 / L01 · src/components/RecordFormFields.vue 以项目输入框和推荐按钮为统一焦点范围。focusout 核对 relatedTarget，内部导航不收起。指针按下期间保留布局，释放后留出 click 投递时间，取消、窗口失焦和卸载清理监听。日期、可空时间、项目、备注和退款字段格式不变。
+
+浏览器回归使用独立 Playwright 环境，不添加项目依赖。构建后在本机 127.0.0.1 启动 Vite preview，通过 PREVIEW_PORT 指定端口，默认 4173。NODE_PATH 可指向外部安装 Playwright 的 node_modules。运行 `node tests/browser/record-project.cjs` 检查 Chromium 与 WebKit 四种宽度下的明暗主题、清除和键盘操作。将 V4_DIST 指向 6296b84 的独立生产构建目录，再运行 `node tests/browser/category-versions.cjs`。使用两个版本的合成空账本，测试旧页面停用、覆盖恢复、重开、后续版本变化和保留草稿。不得使用真实用户浏览器配置。
+
 ## 4. Phase 3 · 可选借贷管理（未授权）
 
 只管借出款与收回。不做借入、利息、催收、通讯录、账户余额或推送。按独立交易域设计，不能给 TransactionType、LedgerEntry、普通分类或收支统计添加借贷类型。

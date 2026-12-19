@@ -5,7 +5,7 @@ import { DEFAULT_CATEGORIES, V3_DEFAULT_CATEGORIES } from '../../src/domain/cate
 import { isDefaultCategory, planV5Categories } from '../../src/domain/category'
 import { rankCategoriesByExpense, summarize } from '../../src/domain/statistics'
 import type { Category, Transaction } from '../../src/domain/types'
-import { db, initializeDatabase } from '../../src/repositories/db'
+import { categoryIntegrity, db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository } from '../../src/repositories/ledger'
 import { refundRepository } from '../../src/repositories/refund'
 import { createBackup, createLedgerCsv, restoreBackup } from '../../src/services/backup'
@@ -19,6 +19,8 @@ const expense: Category = {
   isActive: true,
 }
 const income: Category = { id: 'income-5', name: '礼金', type: 'income', icon: 'gift', sortOrder: 5, isActive: true }
+const addedExpense = { ...expense, defaultOrigin: 'v5' }
+const addedIncome = { ...income, defaultOrigin: 'v5' }
 const old = V3_DEFAULT_CATEGORIES.map((row) =>
   row.id === 'expense-6' ? { ...row, name: '居家杂货', icon: '旧图', isActive: false, sortOrder: 77 } : row,
 )
@@ -55,10 +57,10 @@ legacy.version(4).stores({
   refunds: 'id, transactionId, date',
 })
 
-async function seed(rows: Category[]) {
+async function seed(rows: Category[], original = tx) {
   await legacy.open()
   await legacy.table('categories').bulkAdd(rows)
-  await legacy.table('transactions').add(tx)
+  await legacy.table('transactions').add(original)
   await legacy.table('refunds').add(refund)
   await legacy.table('settings').add(setting)
   await legacy.table('birthdayVideos').add(video)
@@ -87,7 +89,11 @@ it('新装和并发初始化保留原 17 项的名称、ID、图标与顺序，�
   expect(DEFAULT_CATEGORIES).toEqual([...baseline, expense, income])
   await Promise.all([initializeDatabase(), initializeDatabase()])
   expect(await db.categories.count()).toBe(19)
-  expect(await db.categories.bulkGet(DEFAULT_CATEGORIES.map((c) => c.id))).toEqual(DEFAULT_CATEGORIES)
+  expect(await db.categories.bulkGet(DEFAULT_CATEGORIES.map((c) => c.id))).toEqual([
+    ...baseline,
+    addedExpense,
+    addedIncome,
+  ])
 })
 
 it('v4 升 v5 保留五表原值，重开和再次规划均无重复写入', async () => {
@@ -98,7 +104,7 @@ it('v4 升 v5 保留五表原值，重开和再次规划均无重复写入', asy
   expect(db.verno).toBe(5)
   const rows = await db.categories.toArray()
   expect(rows).toHaveLength(19)
-  expect(rows).toEqual(expect.arrayContaining([...old, expense, income]))
+  expect(rows).toEqual(expect.arrayContaining([...old, addedExpense, addedIncome]))
   expect(planV5Categories(rows)).toEqual({ missing: [], conflicts: [] })
   expect(await db.transactions.toArray()).toEqual([tx])
   expect(await db.refunds.toArray()).toEqual([refund])
@@ -115,7 +121,7 @@ it('升级时保留同类型同名停用项，异类型同名不阻止补齐', a
     custom,
     other,
     undefined,
-    income,
+    addedIncome,
   ])
   expect(await db.categories.count()).toBe(20)
 })
@@ -164,7 +170,7 @@ it.each([1, 2, 3])('JSON v%i 补齐、重开、再导出为 v3 并恢复保持�
     refunds: file.refunds ?? [],
   })
   expect(exported.categories).toHaveLength(19)
-  expect(exported.categories).toEqual(expect.arrayContaining([...old, expense, income]))
+  expect(exported.categories).toEqual(expect.arrayContaining([...old, addedExpense, addedIncome]))
   await restoreBackup(JSON.parse(JSON.stringify(exported)))
   expect(await createBackup()).toEqual({ ...exported, exportedAt: expect.any(String) })
 })
@@ -225,7 +231,187 @@ it.each([1, 2, 3])('v%i 跨级升级时旧迁移不会提前插入同名分类',
   }
   await initializeDatabase()
   expect(await db.categories.count()).toBe(19)
-  expect(await db.categories.bulkGet([expense.id, income.id, custom.id])).toEqual([expense, undefined, custom])
+  expect(await db.categories.bulkGet([expense.id, income.id, custom.id])).toEqual([addedExpense, undefined, custom])
   expect(await db.categories.get('expense-6')).toEqual(old[6])
   expect(await db.transactions.get(tx.id)).toEqual(tx)
+})
+
+it('升级与旧备份保留相同 ID、名称、图标的自定义分类，改名往返也不改变身份', async () => {
+  await seed([...old, income, { ...expense, name: '老分类' }])
+  await initializeDatabase()
+  const original = (await db.categories.get(income.id))!
+  expect(original).toEqual(income)
+  expect(isDefaultCategory(original)).toBe(false)
+  const occupied = (await db.categories.get(expense.id))!
+  await ledgerRepository.saveCategory({ ...occupied, name: expense.name }, occupied)
+  const file = JSON.parse(JSON.stringify(await createBackup()))
+  await restoreBackup(file)
+  for (const row of [expense, income]) {
+    const current = (await db.categories.get(row.id))!
+    expect(current).toEqual(row)
+    expect(isDefaultCategory(current)).toBe(false)
+    await ledgerRepository.saveCategory({ ...row, name: row.name + '旧' }, current)
+  }
+})
+
+it('新增默认分类仅允许恢复且事务内拒绝同方向重名，恢复后不能再次停用', async () => {
+  await initializeDatabase()
+  await db.categories.update(income.id, { isActive: false })
+  await restoreBackup(JSON.parse(JSON.stringify(await createBackup())))
+  const inactive = (await db.categories.get(income.id))!
+  expect(isDefaultCategory(inactive)).toBe(true)
+  await db.categories.add({ ...income, id: 'duplicate', name: ' 礼金 ' })
+  await expect(ledgerRepository.saveCategory(income, inactive)).rejects.toThrow('同名')
+  expect(await db.categories.get(income.id)).toEqual(inactive)
+  await db.categories.delete('duplicate')
+  const restored = await ledgerRepository.saveCategory(income, inactive)
+  expect(restored).toEqual(addedIncome)
+  await expect(ledgerRepository.saveCategory(inactive, restored)).rejects.toThrow('默认分类')
+})
+
+it.each([true, false])('孤立原单和跨月退款不被补入的分类接管，空分类表 %s', async (empty) => {
+  const orphan = { ...tx, categoryId: expense.id }
+  await seed(empty ? [] : old, orphan)
+  await db.open()
+  expect(await db.categories.get(expense.id)).toBeUndefined()
+  expect(await db.categories.get(income.id)).toEqual(addedIncome)
+  await initializeDatabase()
+  const { warnings, safe } = await categoryIntegrity()
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('expense-12 缺失，涉及 1 笔账单和 1 笔退款')
+  expect(safe).toEqual([])
+  expect(await db.categories.get(expense.id)).toBeUndefined()
+  expect(await db.transactions.get(tx.id)).toEqual(orphan)
+  expect(await db.refunds.get(refund.id)).toEqual(refund)
+  expect(await db.categories.count()).toBe(18)
+})
+
+it('异常退款关系明确提示，保留孤立收入及其异常退款', async () => {
+  const original = { ...tx, type: 'income' as const, categoryId: income.id }
+  await seed(old, original)
+  await initializeDatabase()
+  expect((await categoryIntegrity()).warnings[0]).toContain('只有支出账单可以退款')
+  expect(await db.categories.get(income.id)).toBeUndefined()
+  expect(await db.transactions.get(tx.id)).toEqual(original)
+  expect(await db.refunds.get(refund.id)).toEqual(refund)
+})
+
+it('IndexedDB 第一条新增请求已成功后中止，回滚至 v4 并可完整重试', async () => {
+  await seed(old)
+  const add = IDBObjectStore.prototype.add
+  let aborted = false
+  IDBObjectStore.prototype.add = function (value, ...args) {
+    const request = add.call(this, value, ...args)
+    if (this.name === 'categories' && value.id === expense.id) {
+      request.addEventListener('success', () => {
+        aborted = true
+        this.transaction.abort()
+      })
+    }
+    return request
+  }
+  try {
+    await expect(initializeDatabase()).rejects.toThrow()
+    expect(aborted).toBe(true)
+  } finally {
+    IDBObjectStore.prototype.add = add
+    db.close()
+  }
+  await legacy.open()
+  expect(legacy.backendDB().version).toBe(40)
+  expect(await legacy.table('categories').count()).toBe(17)
+  expect(await legacy.table('transactions').get(tx.id)).toEqual(tx)
+  expect(await legacy.table('refunds').get(refund.id)).toEqual(refund)
+  legacy.close()
+  await initializeDatabase()
+  expect(await db.categories.count()).toBe(19)
+  expect(await db.categories.bulkGet([expense.id, income.id])).toEqual([addedExpense, addedIncome])
+})
+
+it('旧客户端重连 v5 并恢复旧分类后重开补齐，后续并发检查不再写入', async () => {
+  await seed(old)
+  await legacy.open()
+  await initializeDatabase()
+  await legacy.transaction('rw', legacy.table('categories'), async () => {
+    await legacy.table('categories').clear()
+    await legacy.table('categories').bulkAdd(old)
+  })
+  expect(await db.categories.count()).toBe(17)
+  db.close()
+  await initializeDatabase()
+  const snapshot = await createBackup()
+  expect(snapshot.categories).toHaveLength(19)
+  expect(snapshot.categories).toEqual(expect.arrayContaining([...old, addedExpense, addedIncome]))
+  const noWrite = () => {
+    throw new Error('不应重复写入')
+  }
+  db.categories.hook('creating', noWrite)
+  try {
+    await Promise.all([initializeDatabase(), initializeDatabase()])
+    expect(await createBackup()).toEqual({ ...snapshot, exportedAt: expect.any(String) })
+  } finally {
+    db.categories.hook('creating').unsubscribe(noWrite)
+  }
+})
+
+it('版本变更后禁止旧实例自动重连写入，手动打开过新库也被拒绝', async () => {
+  await initializeDatabase()
+  const future = new Dexie(db.name)
+  future.version(5.1).stores({ categories: 'id, type, sortOrder, isActive' })
+  try {
+    await future.open()
+    expect(db.isOpen()).toBe(false)
+    await expect(db.categories.update(expense.id, { isActive: false })).rejects.toThrow()
+    await expect(db.open()).rejects.toThrow('版本已变化')
+    expect(await future.table('categories').get(expense.id)).toEqual(addedExpense)
+  } finally {
+    future.close()
+  }
+})
+
+it('停用同名自定义分类改名后原子补齐，历史交易、退款与完整 JSON 集合往返一致', async () => {
+  const custom = { ...expense, id: 'custom', icon: '原始图标', sortOrder: 91, isActive: false }
+  const original = { ...tx, categoryId: custom.id }
+  await seed([...old, custom], original)
+  await initializeDatabase()
+  expect(await db.categories.get(expense.id)).toBeUndefined()
+  const renamed = { ...custom, name: '往年礼物' }
+  await ledgerRepository.saveCategory(renamed, custom)
+  expect(await db.categories.bulkGet([expense.id, custom.id])).toEqual([addedExpense, renamed])
+  const snapshot = await createBackup()
+  expect(snapshot.categories).toHaveLength(20)
+  expect(snapshot.transactions).toEqual([original])
+  expect(snapshot.refunds).toEqual([refund])
+  await restoreBackup(JSON.parse(JSON.stringify(snapshot)))
+  await initializeDatabase()
+  expect(await createBackup()).toEqual({ ...snapshot, exportedAt: expect.any(String) })
+})
+
+it('同名收入释放名称后若补齐失败，用户改名也回滚，重试只补一项', async () => {
+  const custom = { ...income, id: 'old-gift', sortOrder: 101 }
+  await seed([...old, custom])
+  await initializeDatabase()
+  const renamed = { ...custom, name: '礼金旧' }
+  const fail = () => {
+    throw new Error('模拟写入失败')
+  }
+  db.categories.hook('creating', fail)
+  try {
+    await expect(ledgerRepository.saveCategory(renamed, custom)).rejects.toThrow('模拟写入失败')
+  } finally {
+    db.categories.hook('creating').unsubscribe(fail)
+  }
+  expect(await db.categories.bulkGet([custom.id, income.id])).toEqual([custom, undefined])
+  await ledgerRepository.saveCategory(renamed, custom)
+  expect(await db.categories.bulkGet([custom.id, income.id])).toEqual([renamed, addedIncome])
+  expect(await db.categories.count()).toBe(20)
+})
+
+it('同名分类改名后仍不接管孤立引用', async () => {
+  const custom = { ...expense, id: 'custom' }
+  await seed([...old, custom], { ...tx, categoryId: expense.id })
+  await initializeDatabase()
+  await ledgerRepository.saveCategory({ ...custom, name: '旧' }, custom)
+  expect(await db.categories.get(expense.id)).toBeUndefined()
+  expect((await categoryIntegrity()).warnings).toHaveLength(1)
 })

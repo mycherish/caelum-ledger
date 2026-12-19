@@ -6,7 +6,7 @@ import RecordView from './views/RecordView.vue'
 import StatisticsView from './views/StatisticsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import ImportView from './views/ImportView.vue'
-import { initializeDatabase } from './repositories/db'
+import { initializeDatabase, STALE_DATABASE_MESSAGE } from './repositories/db'
 import { decodeGitHubPagesRedirect } from './router/github-pages'
 import './styles/base.css'
 
@@ -25,7 +25,11 @@ const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL
   { path: '/settings', component: SettingsView },
   { path: '/import', component: ImportView }
 ] })
-initializeDatabase().then(() => createApp(App).use(router).mount('#app')).catch(error => {
-  console.error(error)
-  document.querySelector('#app')!.textContent = '账本初始化失败，请刷新页面重试。'
-})
+
+initializeDatabase()
+  .then(() => createApp(App).use(router).mount('#app'))
+  .catch((error) => {
+    console.error(error)
+    document.querySelector('#app')!.textContent =
+      error?.message === STALE_DATABASE_MESSAGE ? STALE_DATABASE_MESSAGE : '账本初始化失败，请刷新页面重试。'
+  })

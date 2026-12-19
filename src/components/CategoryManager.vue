@@ -8,6 +8,7 @@ import {
   CategoryNameError,
   validateCategoryName,
   isDefaultCategory,
+  isV5Default,
   planV5Categories,
   type CategoryDraft,
 } from '../domain/category'
@@ -36,6 +37,7 @@ const original = ref<Category>()
 const nameInput = ref<HTMLInputElement>()
 const selectedIcon = computed(() => resolveCategoryIcon(draft.value?.icon))
 const builtin = computed(() => !!original.value && isDefaultCategory(original.value))
+const canRecover = computed(() => original.value && !original.value.isActive && isV5Default(original.value))
 const title = computed(() => (draft.value ? (original.value ? '编辑分类' : '新增分类') : '分类管理'))
 const conflicts = computed(() => planV5Categories(categories.value).conflicts.filter((row) => row.type === type.value))
 const groups = computed(() => {
@@ -242,7 +244,7 @@ async function save() {
             />
           </div>
         </div>
-        <p v-if="builtin" class="hint">默认分类仅可更换图标</p>
+        <p v-if="builtin && !canRecover" class="hint">默认分类仅可更换图标</p>
         <label v-else-if="original" class="availability">
           <span>启用分类<small>停用后仍可查看历史账单</small></span>
           <input v-model="draft.isActive" type="checkbox" role="switch" aria-label="启用分类" />

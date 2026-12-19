@@ -1,7 +1,8 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { type Table, type Transaction as DbTransaction } from 'dexie'
 import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
 import type { BirthdayVideoStoredRecord } from '../domain/birthday-video'
-import { DEFAULT_CATEGORIES, V3_DEFAULT_CATEGORIES } from '../domain/categories'
+import { groupRefunds, validateRefunds } from '../domain/refund'
+import { V3_DEFAULT_CATEGORIES, V5_CATEGORY_ADDITIONS } from '../domain/categories'
 import { planV5Categories } from '../domain/category'
 
 /** Adds new default categories without overwriting user data. Safe to run inside a Dexie upgrade. */
@@ -13,6 +14,44 @@ export async function applyV3CategoryMigration(categories: Table<Category, strin
   const daily = existing.find((category) => category.id === 'expense-6')
   if (daily?.name === '日用') await categories.update('expense-6', { name: '日用百货' })
 }
+
+// 升级及运行期使用同一个事务快照。即使同名分类暂时挡住补齐，也要提示悬空引用。
+async function inspectCategories(tx: DbTransaction) {
+  const rows = await tx.table<Category, string>('categories').toArray()
+  const { missing } = planV5Categories(rows)
+  const blocked = new Set<string>()
+  const warnings: string[] = []
+  for (const { id } of V5_CATEGORY_ADDITIONS) {
+    if (rows.some((row) => row.id === id)) continue
+    const originals = await tx.table<Transaction, string>('transactions').where('categoryId').equals(id).toArray()
+    if (!originals.length) continue
+
+    blocked.add(id)
+    const refunds = await tx
+      .table<Refund, string>('refunds')
+      .where('transactionId')
+      .anyOf(originals.map((row) => row.id))
+      .toArray()
+    const groups = groupRefunds(refunds)
+    let reason = ''
+    try {
+      for (const row of originals) validateRefunds(row, groups.get(row.id) ?? [])
+    } catch (error) {
+      reason = error instanceof Error ? error.message : '退款关联异常'
+    }
+    warnings.push(
+      `分类 ${id} 缺失，涉及 ${originals.length} 笔账单和 ${refunds.length} 笔退款。${reason ? reason + '。' : ''}已保留原记录，未自动归类。请先核对原账单和有效备份。`,
+    )
+  }
+  return { safe: missing.filter((row) => !blocked.has(row.id)), warnings }
+}
+
+export async function completeCategories(tx: DbTransaction) {
+  const { safe } = await inspectCategories(tx)
+  if (safe.length) await tx.table<Category, string>('categories').bulkAdd(safe)
+}
+
+export const STALE_DATABASE_MESSAGE = '账本版本已变化，当前页面已停止写入。请先复制未保存的内容，再刷新页面。'
 
 export class LedgerDatabase extends Dexie {
   transactions!: Table<Transaction, string>
@@ -46,18 +85,34 @@ export class LedgerDatabase extends Dexie {
     // v4 仅追加退款表，保留原账单及本地视频。
     this.version(4).stores({ refunds: 'id, transactionId, date' })
     // 继承全部表与索引，只在升级事务中追加缺失分类，写入失败由 Dexie 整体回滚。
-    this.version(5).upgrade(async (tx) => {
-      const categories = tx.table<Category, string>('categories')
-      const { missing } = planV5Categories(await categories.toArray())
-      if (missing.length) await categories.bulkAdd(missing)
+    this.version(5).upgrade(completeCategories)
+
+    // Dexie 默认允许旧实例在 versionchange 后自动重连，且可能以更高的原生版本打开。
+    this.on('versionchange', () => {
+      this.close({ disableAutoOpen: true })
+      return false
     })
+    this.on(
+      'ready',
+      () => {
+        if (this.backendDB().version > this.verno * 10) throw new Error(STALE_DATABASE_MESSAGE)
+      },
+      true,
+    )
   }
 }
 export const db = new LedgerDatabase()
 
+export function categoryIntegrity() {
+  return db.transaction('r', db.categories, db.transactions, db.refunds, inspectCategories)
+}
+
+// 读订阅仅触发检查，写入前必须在独立读写事务中重算，避免并发重复补齐。
+export function reconcileCategories() {
+  return db.transaction('rw', db.categories, db.transactions, db.refunds, completeCategories)
+}
+
 export async function initializeDatabase() {
   await db.open()
-  await db.transaction('rw', db.categories, async () => {
-    if ((await db.categories.count()) === 0) await db.categories.bulkAdd([...DEFAULT_CATEGORIES])
-  })
+  await reconcileCategories()
 }
