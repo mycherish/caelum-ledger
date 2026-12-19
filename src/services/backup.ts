@@ -4,10 +4,39 @@ import { ledgerRepository } from '../repositories/ledger'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
 import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
 import { groupRefunds, validateRefunds } from '../domain/refund'
+import { inspectLedgerIntegrity, type LedgerIntegrityIssue } from '../domain/ledger-integrity'
+import { readLedgerSnapshot, readSnapshotInTransaction, snapshotToken, type LedgerSnapshot } from './ledger-snapshot'
 import type { AppSettings, BackupFile, Category, Refund, Transaction, TransactionType } from '../domain/types'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
+const DIAGNOSTIC_BACKUP_FORMAT = 'caelum-ledger-diagnostic-backup'
 const SCHEMA_VERSION = 3
+
+export class RestoreConflictError extends Error {
+  constructor() {
+    super('恢复已停止：预览后账本发生变化，请重新读取备份并确认')
+    this.name = 'RestoreConflictError'
+  }
+}
+
+export class BackupIntegrityError extends Error {
+  constructor(public readonly issues: LedgerIntegrityIssue[]) {
+    super(`无法生成标准备份：发现 ${issues.length} 项账本数据异常，请先核对或导出诊断备份`)
+    this.name = 'BackupIntegrityError'
+  }
+}
+
+export interface DiagnosticBackupFile {
+  format: typeof DIAGNOSTIC_BACKUP_FORMAT
+  schemaVersion: 3
+  exportedAt: string
+  restorable: false
+  integrityIssues: LedgerIntegrityIssue[]
+  transactions: Transaction[]
+  refunds: Refund[]
+  categories: Category[]
+  settings: AppSettings[]
+}
 
 function invalid(message: string): never {
   throw new Error(message)
@@ -193,21 +222,51 @@ export function parseBackupJson(text: string): BackupFile {
   return validateBackup(data)
 }
 
-export async function createBackup(): Promise<BackupFile> {
-  const snapshot = await db.transaction('r', db.transactions, db.refunds, db.categories, db.settings, async () => ({
-    transactions: await db.transactions.toArray(),
-    refunds: await db.refunds.toArray(),
-    categories: await db.categories.toArray(),
-    settings: await db.settings.toArray(),
-  }))
-  return { format: 'caelum-ledger-backup', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
+function snapshotBackup(snapshot: LedgerSnapshot): BackupFile {
+  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
 }
 
-export async function restoreBackup(data: unknown): Promise<void> {
+function inspectSnapshot(snapshot: LedgerSnapshot): LedgerIntegrityIssue[] {
+  const issues = [...inspectLedgerIntegrity(snapshot).blocking]
+  try {
+    validateBackup(snapshotBackup(snapshot))
+  } catch (error) {
+    issues.push({
+      code: 'invalid-record',
+      message: error instanceof Error ? error.message : '账本数据无法生成可恢复备份',
+    })
+  }
+  return issues.filter((issue, index, all) => all.findIndex((item) => item.message === issue.message) === index)
+}
+
+export async function createBackup(): Promise<BackupFile> {
+  const { snapshot } = await readLedgerSnapshot()
+  const issues = inspectSnapshot(snapshot)
+  if (issues.length) throw new BackupIntegrityError(issues)
+  return validateBackup(snapshotBackup(snapshot))
+}
+
+export async function createDiagnosticBackup(): Promise<DiagnosticBackupFile> {
+  const { snapshot } = await readLedgerSnapshot()
+  return {
+    format: DIAGNOSTIC_BACKUP_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    restorable: false,
+    integrityIssues: inspectSnapshot(snapshot),
+    ...snapshot,
+  }
+}
+
+export async function restoreBackup(data: unknown, expectedSnapshotToken?: string): Promise<void> {
   const file = validateBackup(data)
   const { missing } = planV5Categories(file.categories)
   try {
-    await db.transaction('rw', db.transactions, db.refunds, db.categories, db.settings, async () => {
+    await db.transaction('rw', db.transactions, db.refunds, db.categories, db.settings, async (transaction) => {
+      if (expectedSnapshotToken !== undefined) {
+        const current = await readSnapshotInTransaction(transaction)
+        if (snapshotToken(current) !== expectedSnapshotToken) throw new RestoreConflictError()
+      }
       await db.transactions.clear()
       await db.refunds.clear()
       await db.categories.clear()
@@ -217,7 +276,8 @@ export async function restoreBackup(data: unknown): Promise<void> {
       await db.categories.bulkAdd([...file.categories, ...missing])
       await db.settings.bulkAdd(file.settings)
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof RestoreConflictError) throw error
     throw new Error('恢复失败：数据库写入未完成，原账本已保留')
   }
 }

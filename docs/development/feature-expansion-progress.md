@@ -11,6 +11,7 @@
 | 分类图标升级 | 全应用线性 SVG | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类、记账表单布局 | 已开发，待人工验收 |
 | Phase 2.1 | 分类身份、迁移与恢复安全、项目推荐交互 | 已开发，待人工验收 |
+| Phase 2.2-A | 数据安全加固：恢复一致性、诊断备份、账本完整性 | 已开发，待人工验收 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
 ## Phase 0
@@ -202,3 +203,44 @@
 - 全量 Vitest 47 文件 512 项通过，较基线增加 14 项。vue-tsc 强制检查通过。Oxlint Vue 插件检查 14 个业务及测试文件，无诊断。Prettier 3.8.1 校验本次变更行通过，整文件检查与基线相同的 6 个文件仍有旧格式差异，未整体重排。
 - 生产构建通过，Service Worker 预缓存 12 项，作用域 /caelum-ledger/。Chromium 390px 离线刷新通过。两引擎 320、375、390、430px 明暗主题共 16 组交互通过。使用模拟 VisualViewport 缩小 273px 验证备注、数字键盘和保存区，另测 Chromium 桌面。跨版本用两个独立构建，同源页面禁用 SW，数据均为隔离合成数据。
 - 待人工验收 iPhone Safari 和主屏幕 PWA 的原生日期与时间、触摸长按、中文输入法、键盘和安全区、VoiceOver、应用升级前后台切换及离线冷启动。保留原有 .gitignore 与 diagnostics/phase-1.4.4b/ 三文件。
+
+## Phase 2.2-A · 数据安全加固（已开发，待人工验收）
+
+基线为 `d0b66786b4c3e60537079ae6a4984060233efb76`。本阶段只处理 R-C01、R-H02 和 R-M01，不启动 Phase 2.2-B、Phase 2.2-C 或 Phase 3，不推送和部署。
+
+### 实现内容
+
+- R-C01：新增 `src/services/ledger-snapshot.ts`，在同一 Dexie 读事务读取 transactions、refunds、categories、settings，并以排序后的完整 JSON 内容生成快照令牌。`src/services/backup.ts` 的恢复写事务在任何 `clear()` 前重读四张表并比较令牌。新增、修改、删除记录以及数量不变的内容变化都会中止恢复，事务写入失败仍整体回滚。
+- R-H02：标准 `createBackup()` 先执行完整账本关联检查，再通过现有 JSON v3 校验。发现异常时抛出 `BackupIntegrityError`，设置页显示“导出诊断备份”入口。新增 `createDiagnosticBackup()`，保留四张表原始数据，带 `restorable: false` 和 `integrityIssues`，普通恢复流程拒绝该格式。
+- R-M01：新增 `src/domain/ledger-integrity.ts`，检查交易引用缺失分类、收支类型不一致、孤立退款、退款关联收入、累计退款超额及其他退款约束。`src/repositories/db.ts` 在 v5 升级和运行期补齐分类时使用同一事务快照，只有新增的两个默认 ID 存在历史交易引用时阻止自动补入，原有默认分类和历史账务不被改写。
+
+### 修改文件
+
+- 业务代码：`src/domain/ledger-integrity.ts`、`src/services/ledger-snapshot.ts`、`src/repositories/db.ts`、`src/services/backup.ts`、`src/views/SettingsView.vue`。
+- 测试：`tests/unit/backup-consistency.test.ts`、`tests/unit/settings-recovery.test.ts`、`tests/unit/mobile-ui-polish.test.ts`。
+- 文档：`docs/development/feature-expansion-plan.md`、`docs/development/feature-expansion-progress.md`。
+
+### 数据与兼容边界
+
+- Dexie 仍为 v5，JSON Schema 仍为 v3，仍为原有 19 个默认分类和五张 IndexedDB 表。没有新增表，没有修改 Transaction、Refund 或 CSV 格式。
+- 快照冲突只阻止本次覆盖恢复，不清除、不修改当前四张表。标准备份遇到异常时不再生成可直接恢复文件，诊断文件保留原始数据供人工核查，不会自动删除或重新归类。
+- 空分类表从旧版本打开时仍补齐原有 17 项和两个新增项。若新增默认分类 ID 已被历史交易引用，则保留孤立引用并提示，不把它静默解释为新默认分类。
+
+### 验证记录
+
+| 检查 | 结果 |
+| --- | --- |
+| 全量 Vitest | 48 个文件、528 个用例通过 |
+| 定向数据安全测试 | 快照变化八类场景、四表整体回滚、标准备份拒绝、诊断备份四表保留、设置页实际恢复入口均通过 |
+| TypeScript | `npx vue-tsc -b --force` 通过 |
+| Oxlint | Vue 插件全量检查无错误，保留 6 条既有生日测试未使用变量警告 |
+| Prettier | 项目外工具已运行。新增文件格式检查通过，历史文件整文件检查仍存在基线排版差异，未批量重排无关代码 |
+| 数据隔离 | 仅使用 fake-indexeddb、Vue 挂载测试和合成记录，未使用真实用户账本 |
+
+### 待人工验收
+
+- [ ] 在隔离浏览器中打开设置页，预览恢复文件后分别从另一页面新增、修改、删除交易、退款、分类和设置，确认恢复对话框中止且四表不变。
+- [ ] 使用 Chromium 和 WebKit 在 320、375、390、430px 检查标准备份失败提示、诊断备份下载和恢复入口布局。暗色模式一并核对。
+- [ ] 在 iPhone Safari 和主屏幕 PWA 中验证文件选择、下载、恢复冲突提示和离线状态。自动化结果不替代真机验收。
+
+本阶段完成后等待人工验收，禁止自动进入 Phase 2.2-B、Phase 2.2-C 或 Phase 3。

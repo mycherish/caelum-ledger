@@ -1,9 +1,9 @@
 import Dexie, { type Table, type Transaction as DbTransaction } from 'dexie'
 import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
 import type { BirthdayVideoStoredRecord } from '../domain/birthday-video'
-import { groupRefunds, validateRefunds } from '../domain/refund'
 import { V3_DEFAULT_CATEGORIES, V5_CATEGORY_ADDITIONS } from '../domain/categories'
 import { planV5Categories } from '../domain/category'
+import { inspectLedgerIntegrity } from '../domain/ledger-integrity'
 
 /** Adds new default categories without overwriting user data. Safe to run inside a Dexie upgrade. */
 export async function applyV3CategoryMigration(categories: Table<Category, string>): Promise<void> {
@@ -17,33 +17,46 @@ export async function applyV3CategoryMigration(categories: Table<Category, strin
 
 // 升级及运行期使用同一个事务快照。即使同名分类暂时挡住补齐，也要提示悬空引用。
 async function inspectCategories(tx: DbTransaction) {
-  const rows = await tx.table<Category, string>('categories').toArray()
+  const [rows, transactions, refunds] = await Promise.all([
+    tx.table<Category, string>('categories').toArray(),
+    tx.table<Transaction, string>('transactions').toArray(),
+    tx.table<Refund, string>('refunds').toArray(),
+  ])
   const { missing } = planV5Categories(rows)
-  const blocked = new Set<string>()
+  const report = inspectLedgerIntegrity({ transactions, refunds, categories: rows })
+  const addedIds = new Set(V5_CATEGORY_ADDITIONS.map((item) => item.id))
+  const blocked = new Set(
+    report.issues
+      .filter((issue) => issue.code === 'missing-category' && issue.categoryId && addedIds.has(issue.categoryId))
+      .map((issue) => issue.categoryId),
+  )
+  const safe = missing.filter((row) => !blocked.has(row.id))
+  const safeIds = new Set(safe.map((row) => row.id))
   const warnings: string[] = []
-  for (const { id } of V5_CATEGORY_ADDITIONS) {
-    if (rows.some((row) => row.id === id)) continue
-    const originals = await tx.table<Transaction, string>('transactions').where('categoryId').equals(id).toArray()
-    if (!originals.length) continue
-
-    blocked.add(id)
-    const refunds = await tx
-      .table<Refund, string>('refunds')
-      .where('transactionId')
-      .anyOf(originals.map((row) => row.id))
-      .toArray()
-    const groups = groupRefunds(refunds)
-    let reason = ''
-    try {
-      for (const row of originals) validateRefunds(row, groups.get(row.id) ?? [])
-    } catch (error) {
-      reason = error instanceof Error ? error.message : '退款关联异常'
+  const seenWarnings = new Set<string>()
+  const pushWarning = (message: string) => {
+    if (!seenWarnings.has(message)) {
+      seenWarnings.add(message)
+      warnings.push(message)
     }
-    warnings.push(
-      `分类 ${id} 缺失，涉及 ${originals.length} 笔账单和 ${refunds.length} 笔退款。${reason ? reason + '。' : ''}已保留原记录，未自动归类。请先核对原账单和有效备份。`,
+  }
+  for (const id of blocked) {
+    const originals = transactions.filter((row) => row.categoryId === id)
+    const originalIds = new Set(originals.map((row) => row.id))
+    const relatedRefunds = refunds.filter((row) => originalIds.has(row.transactionId))
+    const reason = report.issues
+      .filter((issue) => issue.transactionId && originalIds.has(issue.transactionId) && issue.code !== 'missing-category')
+      .map((issue) => issue.message)[0]
+    pushWarning(
+      `分类 ${id} 缺失，涉及 ${originals.length} 笔账单和 ${relatedRefunds.length} 笔退款。${reason ? reason + '。' : ''}已保留原记录，未自动归类。请先核对原账单和有效备份。`,
     )
   }
-  return { safe: missing.filter((row) => !blocked.has(row.id)), warnings }
+  for (const issue of report.issues) {
+    if (issue.code === 'missing-category' && issue.categoryId && safeIds.has(issue.categoryId)) continue
+    if (issue.code === 'missing-category' && issue.categoryId && blocked.has(issue.categoryId)) continue
+    pushWarning(issue.message)
+  }
+  return { safe, warnings, issues: report.issues }
 }
 
 export async function completeCategories(tx: DbTransaction) {

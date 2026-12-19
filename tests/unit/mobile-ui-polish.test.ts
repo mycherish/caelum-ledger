@@ -58,7 +58,7 @@ describe('移动端 UI 精修契约', () => {
     expect(style).toMatch(/@media \(max-width: 359px\)[\s\S]*\.stats-summary\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   });
 
-  it('设置的备份/恢复/CSV 四行共用一张卡片，行间仅用令牌发丝线，旧 first-of-type 圆角被覆盖', () => {
+  it('设置的数据操作行共用一张卡片，行间仅用令牌发丝线，旧 first-of-type 圆角被覆盖', () => {
     const view = read('src/views/SettingsView.vue')
     const style = styleOf(view)
     expect(view.match(/class="settings-card"/g)).toHaveLength(5);
@@ -67,7 +67,7 @@ describe('移动端 UI 精修契约', () => {
     expect(categoryGroup).toContain('分类管理')
     const dataGroup = view.slice(view.indexOf('<h2>数据管理</h2>'), view.indexOf('<h2>关于</h2>'))
     expect(dataGroup.match(/class="settings-card"/g)).toHaveLength(1)
-    expect(dataGroup.match(/class="setting-row\b/g)).toHaveLength(4)
+    expect(dataGroup.match(/class="setting-row\b/g)).toHaveLength(5)
     for (const action of ['备份账本', '恢复账本', '导出 CSV', '导入 CSV']) expect(dataGroup).toContain(action);
     expect(style).toMatch(/\.settings-card\s*\{[^}]*background:\s*var\(--cl-surface\)/);
     expect(style).toMatch(/\.settings-card \.setting-row\s*\{[^}]*border:\s*0[^}]*border-radius:\s*0[^}]*background:\s*transparent/);

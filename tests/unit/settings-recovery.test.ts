@@ -62,20 +62,12 @@ async function snapshot() {
 it('设置页导出后读取文件并覆盖恢复四表及七类设置', async () => {
   const before = await snapshot()
   await preview()
-  await db.settings.clear()
-  await db.refunds.clear()
-  await db.transactions.clear()
-  await db.categories.clear()
   await view.get('.dialog-button-danger').trigger('click')
   await vi.waitFor(() => expect(view.text()).toContain('恢复成功'))
   expect(await snapshot()).toEqual(before)
 })
 it('设置页最后一表写失败回滚至确认前的原账本', async () => {
   await preview()
-  await db.settings.put({ key: 'original', value: true, updatedAt: 5 })
-  await db.transactions.update('t', { amount: 999 })
-  await db.categories.update('expense-0', { icon: '食' })
-  await db.refunds.update('r', { amount: 300 })
   const before = await snapshot()
   vi.spyOn(db.settings, 'bulkAdd').mockRejectedValueOnce(new Error('failed'))
   await view.get('.dialog-button-danger').trigger('click')
@@ -99,4 +91,39 @@ it('恢复预览分别显示备份数、补齐数和 ID 冲突，确认后保留
   await vi.waitFor(() => expect(view.text()).toContain('另补齐 1 个默认分类'))
   expect(await db.categories.get('expense-12')).toMatchObject({ name: '旧用途', icon: '旧' })
   expect(await db.categories.get('income-5')).toMatchObject({ name: '礼金', icon: 'gift' })
+})
+
+it('设置页在预览后检测到账本变化时拒绝覆盖', async () => {
+  await preview()
+  await db.settings.update('0', { value: true })
+  await view.get('.dialog-button-danger').trigger('click')
+  await vi.waitFor(() => expect(view.text()).toContain('预览后账本发生变化'))
+  expect(view.find('.restore-dialog').exists()).toBe(false)
+  expect((await db.settings.get('0'))?.value).toBe(true)
+})
+
+it('设置页标准备份异常时显示诊断导出入口并保留原始四表', async () => {
+  await db.transactions.put({
+    id: 'broken',
+    type: 'expense',
+    amount: 100,
+    categoryId: 'missing-category',
+    date: '2024-01-01',
+    note: '异常账单',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:diagnostic')
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  await view.findAll('button').find((button) => button.text().includes('备份账本'))!.trigger('click')
+  await vi.waitFor(() => expect(view.text()).toContain('无法生成标准备份'))
+  const diagnosticButton = view.findAll('button').find((button) => button.text().includes('导出诊断备份'))
+  expect(diagnosticButton?.exists()).toBe(true)
+  await diagnosticButton!.trigger('click')
+  await vi.waitFor(() => expect(url).toHaveBeenCalled())
+  const blob = url.mock.calls.at(-1)?.[0] as Blob
+  const diagnostic = JSON.parse(await blob.text()) as { restorable: boolean; transactions: unknown[]; integrityIssues: unknown[] }
+  expect(diagnostic.restorable).toBe(false)
+  expect(diagnostic.transactions).toHaveLength(2)
+  expect(diagnostic.integrityIssues.length).toBeGreaterThan(0)
 })

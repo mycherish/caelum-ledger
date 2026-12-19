@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
+import { BackupIntegrityError, createBackup, createDiagnosticBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
+import { readLedgerSnapshot } from '../services/ledger-snapshot'
 import { planV5Categories } from '../domain/category'
 import type { BackupFile } from '../domain/types'
-import { ledgerRepository } from '../repositories/ledger'
-import { refundRepository } from '../repositories/refund'
 import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
 import CategoryManager from '../components/CategoryManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
 const pendingBackup = shallowRef<BackupFile | null>(null)
+const pendingSnapshotToken = ref<string | null>(null)
 const currentTransactionCount = ref(0)
 const currentRefundCount = ref(0)
 const restoring = ref(false)
@@ -23,6 +23,7 @@ const categoryManagerOpen = ref(false)
 const openBirthdayPreview = inject<(() => void) | null>('openBirthdayPreview', null)
 const deferBirthdayAutoShow = inject<(() => void) | null>('deferBirthdayAutoShow', null)
 const isDev = import.meta.env.DEV
+const diagnosticAvailable = ref(false)
 
 const backupTransactionCount = computed(() => pendingBackup.value?.transactions.length ?? 0)
 const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
@@ -31,9 +32,22 @@ const pendingEmpty = computed(() => backupTransactionCount.value === 0)
 const canConfirm = computed(() => !!pendingBackup.value && !restoring.value && (!pendingEmpty.value || emptyConfirmed.value))
 
 async function backup() {
-  const data = await createBackup()
-  downloadFile(`caelum-ledger-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
-  message.value = '备份文件已生成'
+  try {
+    const data = await createBackup()
+    downloadFile(`caelum-ledger-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
+    message.value = '备份文件已生成'
+    errorMessage.value = ''
+    diagnosticAvailable.value = false
+  } catch (error) {
+    diagnosticAvailable.value = error instanceof BackupIntegrityError
+    errorMessage.value = error instanceof Error ? error.message : '备份失败，请稍后重试'
+  }
+}
+
+async function diagnosticBackup() {
+  const data = await createDiagnosticBackup()
+  downloadFile(`caelum-ledger-diagnostic-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
+  message.value = '诊断备份已生成，仅用于保留原始数据，不能直接恢复'
   errorMessage.value = ''
 }
 
@@ -46,8 +60,10 @@ async function restore(event: Event) {
   errorMessage.value = ''
   try {
     const backup = parseBackupJson(await file.text())
-    currentTransactionCount.value = await ledgerRepository.count()
-    currentRefundCount.value = await refundRepository.count()
+    const current = await readLedgerSnapshot()
+    currentTransactionCount.value = current.snapshot.transactions.length
+    currentRefundCount.value = current.snapshot.refunds.length
+    pendingSnapshotToken.value = current.token
     pendingBackup.value = backup
     emptyConfirmed.value = false
   } catch (error) {
@@ -59,6 +75,7 @@ async function restore(event: Event) {
 function cancelRestore() {
   if (restoring.value) return
   pendingBackup.value = null
+  pendingSnapshotToken.value = null
   emptyConfirmed.value = false
   errorMessage.value = ''
   message.value = '已取消恢复，账本未改变'
@@ -72,13 +89,17 @@ async function confirmRestore() {
   message.value = ''
   errorMessage.value = ''
   try {
-    await restoreBackup(backup)
+    await restoreBackup(backup, pendingSnapshotToken.value ?? undefined)
     pendingBackup.value = null
     emptyConfirmed.value = false
     currentTransactionCount.value = backup.transactions.length
     message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.refunds.length} 笔退款、${backup.categories.length} 个分类`
     if (added) message.value += `，另补齐 ${added} 个默认分类`
   } catch (error) {
+    if (error instanceof Error && error.name === 'RestoreConflictError') {
+      pendingBackup.value = null
+      pendingSnapshotToken.value = null
+    }
     errorMessage.value = error instanceof Error ? error.message : '恢复失败，请稍后重试'
   } finally {
     restoring.value = false
@@ -134,6 +155,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <h2>数据管理</h2>
       <div class="settings-card">
         <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
+        <button v-if="diagnosticAvailable" class="setting-row" type="button" @click="diagnosticBackup">
+          <span><strong>导出诊断备份</strong><small>保留原始异常数据，仅供核查，不能直接恢复</small></span><b aria-hidden="true">›</b>
+        </button>
         <label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label>
         <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
         <RouterLink class="setting-row" to="/import"><span><strong>导入 CSV</strong><small>先映射、预览核对，再追加到账本</small></span><b>›</b></RouterLink>
