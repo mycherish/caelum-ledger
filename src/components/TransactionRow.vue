@@ -14,7 +14,7 @@ const props = defineProps<{
   id: string
   /** 分类名 */
   name: string
-  /** 分类图标字符（现有数据是单个汉字） */
+  /** 分类图标 ID 或历史值 */
   icon: string
   note: string
   /** 可选项目；有项目时作为主标题，分类名退到副信息 */
@@ -61,7 +61,7 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
 <template>
   <div class="cl-row-item" role="listitem">
     <button class="cl-row-main" type="button" :aria-label="rowAria" @click="edit">
-      <CategoryIcon class="cl-row-icon" :icon="type === 'refund' ? '退' : icon" />
+      <CategoryIcon class="cl-row-icon" :icon="icon" :refund="type === 'refund'" />
       <span class="cl-row-text" aria-hidden="true">
         <b class="cl-row-title">{{ displayName }}</b>
         <small v-if="subtitle" class="cl-row-note" :title="subtitle">{{ subtitle }}</small>

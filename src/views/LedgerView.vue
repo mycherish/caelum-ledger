@@ -191,7 +191,7 @@ const isEmptyLedger = computed(() => totalCount.value === 0)
 
 const findCategory = (id: string) => categories.value.find((item) => item.id === id)
 const categoryName = (id: string) => findCategory(id)?.name ?? '其他'
-const categoryIcon = (id: string) => findCategory(id)?.icon ?? '其'
+const categoryIcon = (id: string) => findCategory(id)?.icon ?? 'ellipsis'
 
 async function load() {
   const seq = ++requestSeq

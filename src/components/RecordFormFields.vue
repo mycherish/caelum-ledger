@@ -555,8 +555,8 @@ onBeforeUnmount(clearProjectBlurTimer)
   inline-size: 28px;
   block-size: 28px;
   border-radius: var(--cl-radius-pill);
-  background: var(--cl-fill-1);
-  color: var(--cl-text-2);
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
   font-size: var(--cl-fs-footnote);
   line-height: 1;
   transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
@@ -572,13 +572,13 @@ onBeforeUnmount(clearProjectBlurTimer)
 }
 
 .cl-cat-tile--chosen {
-  border-color: var(--cl-accent-soft-border);
-  background: var(--cl-accent-fill);
-  color: var(--cl-on-accent);
+  border-color: var(--cl-accent);
+  background: var(--cl-tab-active-bg);
+  color: var(--cl-accent);
 }
 
 .cl-cat-tile--chosen .cl-cat-icon {
-  background: var(--cl-accent-fill-pressed);
+  background: var(--cl-accent-fill);
   color: var(--cl-on-accent);
 }
 
@@ -591,7 +591,7 @@ onBeforeUnmount(clearProjectBlurTimer)
 }
 
 .cl-cat-tile--chosen:active {
-  background: var(--cl-accent-fill-pressed);
+  background: var(--cl-tab-active-border);
 }
 
 .cl-cat-tile--disabled {

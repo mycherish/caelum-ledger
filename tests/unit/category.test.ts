@@ -1,23 +1,32 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
-import { categoryIconGroups, displayCategoryIcon, isCategoryIcon } from '../../src/domain/category-icons'
+import { categoryIconGroups, resolveCategoryIcon, isCategoryIcon } from '../../src/domain/category-icons'
 import { isDefaultCategory, prepareCategory, type CategoryDraft } from '../../src/domain/category'
 import { db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository as ledger } from '../../src/repositories/ledger'
 import { refundRepository } from '../../src/repositories/refund'
 import { createBackup, createLedgerCsv, restoreBackup } from '../../src/services/backup'
 
-const draft: CategoryDraft = { type: 'expense', name: '宠物', icon: '宠', isActive: true }
+const draft: CategoryDraft = { type: 'expense', name: '宠物', icon: 'paw-print', isActive: true }
 
 describe('分类规则', () => {
-  it('本地图标均为唯一单字，覆盖所有默认图标，历史值独立渲染', () => {
+  it('43 个稳定标识和旧值一一对应，覆盖全部默认分类', () => {
     const icons = categoryIconGroups.flatMap((group) => [...group.icons])
-    expect(new Set(icons).size).toBe(icons.length)
-    expect(icons.every((icon) => /^\p{Script=Han}$/u.test(icon))).toBe(true)
-    expect(DEFAULT_CATEGORIES.every((row) => isCategoryIcon(row.icon))).toBe(true)
-    expect(displayCategoryIcon('旧')).toBe('旧')
-    expect(displayCategoryIcon(' ')).toBe('其')
+    expect(icons).toHaveLength(43)
+    expect(new Set(icons.map((icon) => icon.id)).size).toBe(43)
+    expect(icons.map((icon) => icon.legacy).join('')).toBe(
+      '餐食饮行购住用衣车电家孩宠医药护健养工学书课数讯网办娱旅游影音友情礼薪奖兼理收金福杂其',
+    )
+    for (const option of icons) {
+      expect(option.id).toMatch(/^[a-z]+(?:-[a-z0-9]+)*$/)
+      expect(isCategoryIcon(option.id)).toBe(true)
+      expect(isCategoryIcon(option.legacy)).toBe(false)
+      expect(resolveCategoryIcon(option.legacy)).toBe(resolveCategoryIcon(option.id))
+    }
+    expect(DEFAULT_CATEGORIES.every((row) => resolveCategoryIcon(row.icon))).toBe(true)
+    expect(resolveCategoryIcon('旧')).toBeUndefined()
+    expect(resolveCategoryIcon(' ')).toBeUndefined()
     expect(isDefaultCategory('expense-0')).toBe(true)
     expect(isDefaultCategory('expense-custom')).toBe(false)
   })
@@ -25,7 +34,7 @@ describe('分类规则', () => {
   it.each(['', '   ', '一二三四五六七八九十百千万'])('拒绝不合法的分类名称 %s', (name) => {
     expect(() => prepareCategory([], { ...draft, name })).toThrow('名称')
   })
-  it.each(['', '旧', '购物', '⭐'])('禁止新选目录以外的图标 %s', (icon) => {
+  it.each(['', '餐', '旧', '购物', '⭐'])('禁止新选目录以外的图标 %s', (icon) => {
     expect(() => prepareCategory([], { ...draft, icon })).toThrow('图标')
   })
   it('同类型名称对首尾空格、全半角及大小写做统一比较', () => {
@@ -49,16 +58,16 @@ describe('分类持久化与历史数据', () => {
     expect(expense).toMatchObject({ ...draft, sortOrder: 12 })
     expect(income).toMatchObject({ name: '宠物', type: 'income', sortOrder: 5 })
     expect(income.id).not.toBe(expense.id)
-    const updated = await ledger.saveCategory({ ...draft, name: '宠物用品', icon: '用' }, expense)
-    expect(updated).toEqual({ ...expense, name: '宠物用品', icon: '用' })
+    const updated = await ledger.saveCategory({ ...draft, name: '宠物用品', icon: 'shopping-basket' }, expense)
+    expect(updated).toEqual({ ...expense, name: '宠物用品', icon: 'shopping-basket' })
     await expect(ledger.saveCategory({ ...draft, name: '餐饮' }, updated)).rejects.toThrow('同名')
     expect(await db.categories.get(updated.id)).toEqual(updated)
     const builtin = DEFAULT_CATEGORIES[0]
     await expect(ledger.saveCategory({ ...builtin, name: '吃饭' }, builtin)).rejects.toThrow('默认')
     await expect(ledger.saveCategory({ ...builtin, isActive: false }, builtin)).rejects.toThrow('默认')
-    const changed = await ledger.saveCategory({ ...builtin, icon: '食' }, builtin)
-    expect(changed).toEqual({ ...builtin, icon: '食' })
-    await expect(ledger.saveCategory({ ...builtin, icon: '行' }, builtin)).rejects.toThrow('变更')
+    const changed = await ledger.saveCategory({ ...builtin, icon: 'apple' }, builtin)
+    expect(changed).toEqual({ ...builtin, icon: 'apple' })
+    await expect(ledger.saveCategory({ ...builtin, icon: 'car-front' }, builtin)).rejects.toThrow('变更')
     expect(await db.categories.get(builtin.id)).toEqual(changed)
   })
 
@@ -73,8 +82,8 @@ describe('分类持久化与历史数据', () => {
     const original = await ledger.saveCategory(draft)
     await expect(
       db.transaction('rw', db.categories, async () => {
-        await ledger.saveCategory({ ...draft, name: '宠物食品', icon: '食', isActive: false }, original)
-        expect((await db.categories.get(original.id))?.icon).toBe('食')
+        await ledger.saveCategory({ ...draft, name: '宠物食品', icon: 'apple', isActive: false }, original)
+        expect((await db.categories.get(original.id))?.icon).toBe('apple')
         throw new Error('模拟中断')
       }),
     ).rejects.toThrow('模拟中断')
@@ -101,7 +110,7 @@ describe('分类持久化与历史数据', () => {
       note: '退差价',
     })
     const refund = await db.refunds.get(refundId)
-    const disabled = await ledger.saveCategory({ ...draft, name: '宠物食品', icon: '食', isActive: false }, original)
+    const disabled = await ledger.saveCategory({ ...draft, name: '宠物食品', icon: 'apple', isActive: false }, original)
     expect(await ledger.categories('expense')).not.toContainEqual(disabled)
     expect(await ledger.categories()).toContainEqual(disabled)
     await expect(ledger.saveCategory({ ...draft, name: disabled.name })).rejects.toThrow('停用')
@@ -122,6 +131,29 @@ describe('分类持久化与历史数据', () => {
     const active = await ledger.saveCategory({ ...disabled, isActive: true }, disabled)
     expect(await ledger.categories('expense')).toContainEqual(active)
     await ledger.save({ ...tx, id: 'new' })
+  })
+
+  it.each([1, 2, 3])('JSON v%i 恢复后仅主动选图标的分类写入 ID，新旧图标在 v3 中共存', async (schemaVersion) => {
+    const before = await createBackup()
+    const history = { ...draft, id: 'history', icon: '宠', sortOrder: 20 }
+    const unknown = { ...history, id: 'unknown', name: '旧分类', icon: 'some-old-symbol' }
+    await restoreBackup({
+      ...before,
+      schemaVersion,
+      categories: [...before.categories, history, unknown],
+      refunds: schemaVersion === 3 ? [] : undefined,
+    })
+    const disabled = await ledger.saveCategory({ ...history, isActive: false }, history)
+    expect(disabled.icon).toBe('宠')
+    const restored = await ledger.saveCategory({ ...disabled, isActive: true }, disabled)
+    expect(restored).toEqual(history)
+    const edited = await ledger.saveCategory({ ...restored, icon: 'heart' }, restored)
+    expect(edited).toEqual({ ...history, icon: 'heart' })
+    const exported = await createBackup()
+    expect(exported.schemaVersion).toBe(3)
+    expect(exported.categories).toEqual(expect.arrayContaining([...before.categories, edited, unknown]))
+    await restoreBackup(JSON.parse(JSON.stringify(exported)))
+    expect((await createBackup()).categories).toEqual(exported.categories)
   })
 
   it.each([1, 2, 3])('旧 JSON v%i 的目录外图标、长名称和排序保持原值', async (schemaVersion) => {
@@ -162,10 +194,9 @@ describe('名称字素与查重', () => {
   })
 })
 
-it('多字符历史图标仅在显示时取首个可见字素', () => {
-  expect(displayCategoryIcon('旧图标-legacy')).toBe('旧')
-  expect(displayCategoryIcon(' 👨‍👩‍👧‍👦旧')).toBe('👨‍👩‍👧‍👦')
-  expect(displayCategoryIcon('\u200b')).toBe('其')
+it('多字符历史图标不能按首字符错误映射', () => {
+  for (const value of ['餐图标-legacy', ' 👨‍👩‍👧‍👦旧', '\u200b', '__proto__'])
+    expect(resolveCategoryIcon(value)).toBeUndefined()
 })
 it('多字符历史图标在 JSON 和改名后保持原值', async () => {
   await db.open()

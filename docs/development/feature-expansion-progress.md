@@ -8,6 +8,7 @@
 | Phase 1 | 分类管理及图标选择 | 已开发，待人工验收 |
 | Phase 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 |
 | Phase 1.2 | 分类编辑页启用开关微调 | 已开发，待人工验收 |
+| 分类图标升级 | 全应用线性 SVG | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类 | 待开始，未授权 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
@@ -88,3 +89,70 @@
 - 全量 Vitest 45 文件、472 例通过。vue-tsc、组件 Oxlint 和 Prettier 检查通过。生产构建成功，Service Worker 预缓存 12 项。
 - 隔离 WebKit 和 Chrome 模拟 iPhone 12（390×844，3 倍像素），深浅色开关、触摸区对角边缘、空格键与焦点环、放弃修改、保存刷新、恢复启用和减少动态效果均通过。WebKit 连续七次触摸逐次切换，最终位置正确。无障碍树包含“启用分类”及选中状态。已留存四张 WebKit 截图，未提交截图。
 - 待人工验收 iPhone 12 真机 Safari 和主屏幕 PWA 的触感、动效及 VoiceOver 状态朗读。
+
+## 分类图标升级 · SVG
+
+基线 main / 3e50519。本地提交 `feat: render category icons as offline Lucide SVGs`，不推送。本轮以 SVG 取代 Phase 1 的单字显示和 Phase 1.1 的首字素降级显示。保留 Phase 1.2 启用开关样式，不新增分类。
+
+### 数据流与兼容
+
+- src/domain/types.ts 的 Category.icon 仍为字符串。src/domain/categories.ts 中原 17 项、src/repositories/db.ts 的 v4 及 src/services/backup.ts 的 v3 均未变动。无迁移。JSON v1/v2/v3 恢复仍验证非空字符串，导出原值。历史名称、分类 ID、账单和退款引用不变。
+- src/domain/category-icons.ts 按旧值或 ID 解析同一选项。src/domain/category.ts 和 src/repositories/ledger.ts 沿用原有保存限制，目录只允许新 ID，原分类可以原样保留旧值。改名、停用和恢复不转换图标。新增默认 ellipsis，编辑已有分类仅主动选择并保存后写入新 ID。
+- src/components/CategoryIcon.vue 使用显式导入和完整类型映射，统一 24×24、描边 1.8、currentColor。未知值显示 CircleQuestionMark，原值只在编辑提示中以纯文本保留。src/components/TransactionRow.vue 的退款显示 Undo2，保留原文字说明和账务逻辑。
+- src/components/CategoryIconPicker.vue 复用统一组件，五组共 43 个图形，语义名称、选中勾和 aria-pressed。src/components/CategoryManager.vue 负责列表、上下预览和草稿。src/components/RecordSheet.vue 通过 src/components/RecordFormFields.vue 展示记账分类，选中卡片改为柔和绿底。src/views/LedgerView.vue 的明细和筛选、src/views/StatisticsView.vue 的排行复用相同组件。
+- 项目原无 Lucide。npm 已弃用 lucide-vue-next 1.0.0，采用推荐的 @lucide/vue 1.94.0，兼容现有 Vue 3.5.47。package.json、package-lock.json 固定版本，public/lucide-license.txt 随站点分发。无需远程图标请求。生产主脚本 gzip 从 131.24 kB 增至 139.42 kB。
+
+### 新旧图标对照
+
+| 旧值 | 语义 | 新 ID | Vue 导出 |
+| --- | --- | --- | --- |
+| 餐 | 餐饮 | `utensils` | Utensils |
+| 食 | 食品 | `apple` | Apple |
+| 饮 | 饮品 | `coffee` | Coffee |
+| 行 | 交通 | `car-front` | CarFront |
+| 购 | 购物 | `shopping-bag` | ShoppingBag |
+| 住 | 居住 | `house` | House |
+| 用 | 日用 | `shopping-basket` | ShoppingBasket |
+| 衣 | 服饰 | `shirt` | Shirt |
+| 车 | 汽车 | `car` | Car |
+| 电 | 手机 | `smartphone` | Smartphone |
+| 家 | 家庭 | `house-plus` | HousePlus |
+| 孩 | 孩子 | `baby` | Baby |
+| 宠 | 宠物 | `paw-print` | PawPrint |
+| 医 | 医疗 | `heart-pulse` | HeartPulse |
+| 药 | 药品 | `pill` | Pill |
+| 护 | 护理 | `heart` | Heart |
+| 健 | 健身 | `dumbbell` | Dumbbell |
+| 养 | 养生 | `leaf` | Leaf |
+| 工 | 工作 | `briefcase-business` | BriefcaseBusiness |
+| 学 | 学习 | `graduation-cap` | GraduationCap |
+| 书 | 书籍 | `book-open` | BookOpen |
+| 课 | 课程 | `book-marked` | BookMarked |
+| 数 | 数码 | `laptop` | Laptop |
+| 讯 | 通讯 | `phone` | Phone |
+| 网 | 网络 | `wifi` | Wifi |
+| 办 | 办公 | `printer` | Printer |
+| 娱 | 娱乐 | `gamepad-2` | Gamepad2 |
+| 旅 | 旅行 | `plane` | Plane |
+| 游 | 游玩 | `ferris-wheel` | FerrisWheel |
+| 影 | 电影 | `clapperboard` | Clapperboard |
+| 音 | 音乐 | `music` | Music |
+| 友 | 朋友 | `users` | Users |
+| 情 | 人情 | `hand-heart` | HandHeart |
+| 礼 | 礼物 | `gift` | Gift |
+| 薪 | 工资 | `wallet` | Wallet |
+| 奖 | 奖金 | `trophy` | Trophy |
+| 兼 | 兼职 | `briefcase` | Briefcase |
+| 理 | 理财 | `chart-no-axes-combined` | ChartNoAxesCombined |
+| 收 | 收入 | `banknote` | Banknote |
+| 金 | 储蓄 | `piggy-bank` | PiggyBank |
+| 福 | 福利 | `badge-percent` | BadgePercent |
+| 杂 | 杂项 | `shapes` | Shapes |
+| 其 | 其他 | `ellipsis` | Ellipsis |
+
+### 测试与交付
+
+- 新增 tests/unit/category-icons.test.ts，更新 tests/unit/category-manager.test.ts、tests/unit/category.test.ts、tests/unit/record-modal.test.ts。tests/unit/csv-import-commit.test.ts 仅调整新建分类的测试输入，CSV 业务无变动。
+- 全量 46 文件、481 例通过。覆盖 43 种图形唯一性、语义选中、移动端主题样式、旧值只读映射、取消、启停、v1/v2/v3 恢复及混合 v3 往返、跨页面实际 SVG 和退款箭头。vue-tsc、Oxlint、Prettier 核心变更检查通过，生产构建生成 Service Worker，预缓存 12 项。
+- 用隔离合成账本验证 WebKit 320/375/390/430px 深浅色选择、键盘、预览及无横向溢出。WebKit 和 Chrome 390×844 验证分类管理、新增、编辑、选择器、账本、筛选、统计、记账表单，Chrome 在 Service Worker 控制后断网验证账本、筛选、统计和记账。截图保存在仓库外。
+- 待用户在 iPhone 12 Safari 与主屏幕 PWA 验收实际触摸、滚动和 VoiceOver 朗读。尚未部署，未启动 Phase 2 或 Phase 3。

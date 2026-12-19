@@ -58,13 +58,13 @@ describe('设置中的分类管理', () => {
     await openManager()
     await wrapper.get('[aria-label="新增支出分类"]').trigger('click')
     await wrapper.get('#category-name').setValue('宠物用品')
-    const icon = wrapper.get('[aria-label="家庭与健康"] [aria-label="选择图标「宠」"]')
+    const icon = wrapper.get('[aria-label="家庭与健康"] [aria-label="选择图标「宠物」"]')
     await icon.trigger('click')
-    expect(wrapper.get('[aria-label="选择图标「宠」"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[aria-label="选择图标「宠物」"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.findAll('.choices [aria-pressed="true"]')).toHaveLength(1)
-    expect(wrapper.get('.preview').text()).toBe('宠')
+    expect(wrapper.get('.preview').attributes('data-icon')).toBe('paw-print')
     await save()
-    expect(row('宠物用品').get('.category-glyph').text()).toBe('宠')
+    expect(row('宠物用品').get('.category-glyph').attributes('data-icon')).toBe('paw-print')
     await row('宠物用品').trigger('click')
     await wrapper.get('#category-name').setValue('宠物食品')
     await wrapper.get('[role="switch"]').setValue(false)
@@ -73,6 +73,10 @@ describe('设置中的分类管理', () => {
     await row('宠物食品').trigger('click')
     await wrapper.get('[role="switch"]').setValue(true)
     await save()
+    expect(row('宠物食品').find('.category-glyph svg.lucide-paw-print').exists()).toBe(true)
+    expect(
+      (await db.categories.where('type').equals('expense').toArray()).find((c) => c.name === '宠物食品')?.icon,
+    ).toBe('paw-print')
     expect(row('宠物食品').text()).not.toContain('已停用')
     await wrapper.findAll('.switcher button')[1].trigger('click')
     await wrapper.get('[aria-label="新增收入分类"]').trigger('click')
@@ -110,25 +114,30 @@ describe('设置中的分类管理', () => {
       updatedAt: 1,
     })
     const router = await openManager()
-    expect(row('自定义').get('.category-glyph').text()).toBe('旧')
+    expect(row('自定义').get('.category-glyph').attributes('data-icon')).toBe('unknown')
     await row('餐饮').trigger('click')
+    expect(wrapper.get('.choices [aria-pressed="true"]').attributes('aria-label')).toBe('选择图标「餐饮」')
+    expect(wrapper.get('.preview svg.lucide-utensils').exists()).toBe(true)
     expect(wrapper.get('#category-name').attributes('readonly')).toBeDefined()
     expect(wrapper.find('[role="switch"]').exists()).toBe(false)
-    await wrapper.get('[aria-label="选择图标「食」"]').trigger('click')
+    await wrapper.get('[aria-label="选择图标「食品」"]').trigger('click')
     await save()
+    expect((await db.categories.get('expense-0'))?.icon).toBe('apple')
     await wrapper.get('.cl-sheet-cancel').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('.switcher').exists()).toBe(false))
     await router.push('/')
-    await vi.waitFor(() => expect(wrapper.get('.cl-row-icon').text()).toBe('食'))
+    await vi.waitFor(() => expect(wrapper.get('.cl-row-icon svg.lucide-apple').exists()).toBe(true))
     await wrapper.get('.ledger-category-trigger').trigger('click')
     const option = wrapper.get('#ledger-category-option-expense-0')
-    expect(option.get('.filter-icon').text()).toBe('食')
+    expect(option.get('.filter-icon svg.lucide-apple').exists()).toBe(true)
     await option.trigger('click')
-    expect(wrapper.get('.ledger-category-trigger .filter-icon').text()).toBe('食')
+    expect(wrapper.get('.ledger-category-trigger .filter-icon svg.lucide-apple').exists()).toBe(true)
     await router.push('/statistics')
-    await vi.waitFor(() => expect(wrapper.get('.rank-category .category-glyph').text()).toBe('食'))
+    await vi.waitFor(() => expect(wrapper.get('.rank-category .category-glyph svg.lucide-apple').exists()).toBe(true))
     await router.push('/record')
-    await vi.waitFor(() => expect(wrapper.get('.cl-cat-tile--chosen .cl-cat-icon').text()).toBe('食'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('.cl-cat-tile--chosen .cl-cat-icon svg.lucide-apple').exists()).toBe(true),
+    )
   })
 
   it('加载失败可重试，不从空列表盲目创建', async () => {
@@ -147,7 +156,12 @@ it('外部新增与启停同步，前台刷新保留本地草稿，保存后两�
   await openManager()
   await wrapper.get('.add').trigger('click')
   await wrapper.get('#category-name').setValue('本地')
-  const other = await ledgerRepository.saveCategory({ type: 'expense', name: '外部', icon: '宠', isActive: true })
+  const other = await ledgerRepository.saveCategory({
+    type: 'expense',
+    name: '外部',
+    icon: 'paw-print',
+    isActive: true,
+  })
   window.dispatchEvent(new Event('pageshow'))
   await flushPromises()
   expect((wrapper.get('#category-name').element as HTMLInputElement).value).toBe('本地')
@@ -159,14 +173,14 @@ it('外部新增与启停同步，前台刷新保留本地草稿，保存后两�
 it('并发图标修改拒绝旧快照，放弃后列表使用最新值', async () => {
   await openManager()
   await row('餐饮').trigger('click')
-  await wrapper.get('[aria-label="选择图标「宠」"]').trigger('click')
+  await wrapper.get('[aria-label="选择图标「宠物」"]').trigger('click')
   await db.categories.update('expense-0', { icon: '食' })
   await wrapper.get('#category-editor').trigger('submit')
   await vi.waitFor(() => expect(wrapper.get('.save-error').text()).toContain('变更'))
-  expect(wrapper.get('.preview').text()).toBe('宠')
+  expect(wrapper.get('.preview').attributes('data-icon')).toBe('paw-print')
   await wrapper.get('.cl-sheet-cancel').trigger('click')
   await wrapper.get('.abandon').trigger('click')
-  await vi.waitFor(() => expect(row('餐饮').get('.category-glyph').text()).toBe('食'))
+  await vi.waitFor(() => expect(row('餐饮').get('.category-glyph').attributes('data-icon')).toBe('apple'))
 })
 
 it('键盘取消聚焦继续编辑，Esc 返回输入框，放弃返回新增', async () => {
@@ -190,13 +204,13 @@ it('键盘取消聚焦继续编辑，Esc 返回输入框，放弃返回新增', 
 it('继续编辑回到图标，放弃回到原分类', async () => {
   await openManager()
   await row('餐饮').trigger('click')
-  const icon = wrapper.get<HTMLButtonElement>('[aria-label="选择图标「食」"]')
+  const icon = wrapper.get<HTMLButtonElement>('[aria-label="选择图标「食品」"]')
   icon.element.focus()
   await icon.trigger('click')
   await wrapper.get('.cl-sheet-cancel').trigger('click')
   await wrapper.get('.confirm button').trigger('click')
   await flushPromises()
-  expect(document.activeElement).toBe(wrapper.get('[aria-label="选择图标「食」"]').element)
+  expect(document.activeElement).toBe(wrapper.get('[aria-label="选择图标「食品」"]').element)
   await wrapper.get('.cl-sheet-cancel').trigger('click')
   await wrapper.get('.abandon').trigger('click')
   await flushPromises()
@@ -221,7 +235,12 @@ it('已提交的名称错误随修改重新校验，存储错误保留', async (
   expect(wrapper.get('.save-error').text()).toContain('写入失败')
 })
 it('过期编辑错误不因改名消失', async () => {
-  const original = await ledgerRepository.saveCategory({ type: 'expense', name: '外部', icon: '宠', isActive: true })
+  const original = await ledgerRepository.saveCategory({
+    type: 'expense',
+    name: '外部',
+    icon: 'paw-print',
+    isActive: true,
+  })
   await openManager()
   await row('外部').trigger('click')
   await db.categories.update(original.id, { icon: '食' })
@@ -234,18 +253,39 @@ it('过期编辑错误不因改名消失', async () => {
 it('列表降级显示，编辑时选择其他图标仍可查看完整历史值', async () => {
   await db.categories.update('expense-0', { icon: '旧图标-legacy' })
   await openManager()
-  expect(row('餐饮').get('.category-glyph').text()).toBe('旧')
+  expect(row('餐饮').get('.category-glyph').attributes('data-icon')).toBe('unknown')
   await row('餐饮').trigger('click')
-  await wrapper.get('[aria-label="选择图标「食」"]').trigger('click')
+  await wrapper.get('[aria-label="选择图标「食品」"]').trigger('click')
   expect(wrapper.get('.legacy-icon').text()).toContain('旧图标-legacy')
 })
 it('操作区预览随最后一组选择更新，放弃后重置', async () => {
   await openManager()
   await wrapper.get('.add').trigger('click')
-  await wrapper.get('[aria-label="选择图标「杂」"]').trigger('click')
-  expect(wrapper.get('.cl-sheet-foot .selected-icon').text()).toBe('杂')
+  await wrapper.get('[aria-label="选择图标「杂项」"]').trigger('click')
+  expect(wrapper.get('.cl-sheet-foot .selected-icon').attributes('data-icon')).toBe('shapes')
   await wrapper.get('.cl-sheet-cancel').trigger('click')
   await wrapper.get('.abandon').trigger('click')
   await wrapper.get('.add').trigger('click')
-  expect(wrapper.get('.cl-sheet-foot .selected-icon').text()).toBe('其')
+  expect(wrapper.get('.cl-sheet-foot .selected-icon').attributes('data-icon')).toBe('ellipsis')
+})
+
+it('编辑旧图标只改名称时保留旧值，放弃选择也不改写，主动选中保存才写 ID', async () => {
+  const old = { id: 'history', name: '旧分类', type: 'expense' as const, icon: '宠', sortOrder: 12, isActive: true }
+  await db.categories.add(old)
+  await openManager()
+  await row('旧分类').trigger('click')
+  expect(wrapper.get('.preview svg.lucide-paw-print').exists()).toBe(true)
+  expect(wrapper.find('.legacy-icon').exists()).toBe(false)
+  await wrapper.get('#category-name').setValue('养宠')
+  await save()
+  expect(await db.categories.get(old.id)).toEqual({ ...old, name: '养宠' })
+  await row('养宠').trigger('click')
+  await wrapper.get('[aria-label="选择图标「食品」"]').trigger('click')
+  await wrapper.get('.cl-sheet-cancel').trigger('click')
+  await wrapper.get('.abandon').trigger('click')
+  expect((await db.categories.get(old.id))?.icon).toBe('宠')
+  await row('养宠').trigger('click')
+  await wrapper.get('[aria-label="选择图标「宠物」"]').trigger('click')
+  await save()
+  expect(await db.categories.get(old.id)).toEqual({ ...old, name: '养宠', icon: 'paw-print' })
 })

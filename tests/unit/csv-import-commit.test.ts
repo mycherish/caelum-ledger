@@ -135,7 +135,7 @@ describe('CSV 提交与单事务回滚', () => {
 
 
 it('自建 Coffee 精确匹配，导出再导入及改映射均跳过原流水', async () => {
-  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: 'coffee', type: 'expense', isActive: true })
   await ledgerRepository.save({
     id: 't1',
     type: 'expense',
@@ -160,7 +160,7 @@ it('自建 Coffee 精确匹配，导出再导入及改映射均跳过原流水',
   expect(await db.transactions.count()).toBe(1)
 })
 it('精确候选歧义时要求手动选择，停用后回退历史别名', async () => {
-  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: 'coffee', type: 'expense', isActive: true })
   await db.categories.add({ ...coffee, id: 'legacy' })
   const text = '日期,分类,金额\n2024-01-01,Coffee,1'
   expect((await requestFor(text)).categoryMapping['expense:Coffee']).toBe('')
@@ -169,7 +169,7 @@ it('精确候选歧义时要求手动选择，停用后回退历史别名', asyn
 })
 
 it('同名交通按收支分别预览、写入和再次导入', async () => {
-  const income = await ledgerRepository.saveCategory({ name: '交通', icon: '车', type: 'income', isActive: true })
+  const income = await ledgerRepository.saveCategory({ name: '交通', icon: 'car', type: 'income', isActive: true })
   const request = await requestFor('日期,类型,金额,分类\n2024-01-01,支出,5,交通\n2024-01-01,收入,5,交通')
   expect(request.categoryMapping).toEqual({ 'expense:交通': 'expense-1', 'income:交通': income.id })
   const preview = buildCsvImportPreview({
@@ -199,7 +199,7 @@ it('无方向旧文件使用选定的默认收入', async () => {
 it('旧文件首次按别名导入，随后创建同名分类不会重复追加', async () => {
   const text = '日期,分类,金额\n2024-01-01,Coffee,1'
   expect((await commitCsvImport(await requestFor(text))).importCount).toBe(1)
-  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: 'coffee', type: 'expense', isActive: true })
   const request = await requestFor(text)
   expect(request.categoryMapping['expense:Coffee']).toBe(coffee.id)
   expect((await commitCsvImport(request)).duplicateCount).toBe(1)

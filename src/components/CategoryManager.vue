@@ -10,7 +10,7 @@ import {
   isDefaultCategory,
   type CategoryDraft,
 } from '../domain/category'
-import { displayCategoryIcon, isCategoryIcon } from '../domain/category-icons'
+import { resolveCategoryIcon } from '../domain/category-icons'
 import type { Category, TransactionType } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
 import BottomSheet from './BottomSheet.vue'
@@ -33,6 +33,7 @@ const categories = ref<Category[]>([])
 const draft = ref<CategoryDraft>()
 const original = ref<Category>()
 const nameInput = ref<HTMLInputElement>()
+const selectedIcon = computed(() => resolveCategoryIcon(draft.value?.icon))
 const builtin = computed(() => !!original.value && isDefaultCategory(original.value.id))
 const title = computed(() => (draft.value ? (original.value ? '编辑分类' : '新增分类') : '分类管理'))
 const groups = computed(() => {
@@ -44,7 +45,7 @@ const groups = computed(() => {
 })
 
 function newDraft(): CategoryDraft {
-  return { name: '', type: type.value, icon: '其', isActive: true }
+  return { name: '', type: type.value, icon: 'ellipsis', isActive: true }
 }
 const dirty = computed(() => {
   const before = original.value ?? newDraft()
@@ -244,12 +245,12 @@ async function save() {
           <span>启用分类<small>停用后仍可查看历史账单</small></span>
           <input v-model="draft.isActive" type="checkbox" role="switch" aria-label="启用分类" />
         </label>
-        <p v-if="original && !isCategoryIcon(original.icon)" class="hint legacy-icon">原图标「{{ original.icon }}」</p>
+        <p v-if="original && !resolveCategoryIcon(original.icon)" class="hint legacy-icon">
+          原图标「{{ original.icon }}」
+        </p>
         <div class="section-heading">
           <h3>选择图标</h3>
-          <span aria-live="polite"
-            >{{ isCategoryIcon(draft.icon) ? '已选' : '保留原图标' }}「{{ displayCategoryIcon(draft.icon) }}」</span
-          >
+          <span aria-live="polite">{{ selectedIcon ? `已选「${selectedIcon.label}」` : '保留原图标' }}</span>
         </div>
         <CategoryIconPicker v-model="draft.icon" />
       </fieldset>

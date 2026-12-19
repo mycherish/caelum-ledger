@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { categoryIconGroups } from '../domain/category-icons'
+import { computed } from 'vue'
+import { Check } from '@lucide/vue'
+import { categoryIconGroups, resolveCategoryIcon } from '../domain/category-icons'
+import CategoryIcon from './CategoryIcon.vue'
 
 const icon = defineModel<string>({ required: true })
+const selected = computed(() => resolveCategoryIcon(icon.value)?.id)
 </script>
 
 <template>
@@ -10,24 +14,16 @@ const icon = defineModel<string>({ required: true })
       <h3>{{ group.name }}</h3>
       <div class="choices">
         <button
-          v-for="value in group.icons"
-          :key="value"
+          v-for="option in group.icons"
+          :key="option.id"
           type="button"
-          :aria-label="`选择图标「${value}」`"
-          :aria-pressed="icon === value"
-          @click="icon = value"
+          :aria-label="`选择图标「${option.label}」`"
+          :aria-pressed="selected === option.id"
+          @click="icon = option.id"
         >
-          {{ value }}
-          <svg v-if="icon === value" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
-            <path
-              d="m2 6 3 3 5-6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <CategoryIcon class="choice-icon" :icon="option.id" />
+          <span>{{ option.label }}</span>
+          <Check v-if="selected === option.id" class="check" aria-hidden="true" :size="14" :stroke-width="3" />
         </button>
       </div>
     </div>
@@ -52,24 +48,36 @@ h3 {
 }
 button {
   position: relative;
+  display: grid;
+  place-items: center;
+  padding-block: var(--cl-space-1) var(--cl-space-2);
   min-block-size: var(--cl-hit-min);
   border-radius: var(--cl-radius-sm);
   border: var(--cl-hairline) solid var(--cl-line);
   color: var(--cl-text-2);
   background: var(--cl-surface);
-  font-size: var(--cl-fs-body);
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+}
+.choice-icon {
+  background: transparent;
 }
 button:active {
   background: var(--cl-accent-soft);
 }
 button[aria-pressed='true'] {
-  color: var(--cl-on-accent);
-  background: var(--cl-accent-fill);
+  color: var(--cl-accent);
+  background: var(--cl-tab-active-bg);
+  border-color: var(--cl-accent);
   font-weight: var(--cl-weight-semibold);
 }
-svg {
+.check {
   position: absolute;
-  bottom: var(--cl-space-1);
-  right: var(--cl-space-1);
+  top: 0;
+  right: 0;
+  padding: 1px;
+  color: var(--cl-on-accent);
+  background: var(--cl-accent-fill);
+  border-radius: var(--cl-radius-pill);
 }
 </style>

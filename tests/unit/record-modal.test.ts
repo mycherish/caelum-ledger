@@ -153,7 +153,7 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(fieldsStyle).toMatch(/\.cl-amount-hero\s*\{[^}]*background:\s*var\(--cl-accent-soft\)/);
     expect(fieldsStyle).toMatch(/\.cl-amount-value\s*\{[^}]*font-size:\s*var\(--cl-fs-money-hero\)/);
     expect(fields).toContain('cl-amount-value--compact');
-    expect(fieldsStyle).toMatch(/\.cl-cat-tile--chosen\s*\{[^}]*background:\s*var\(--cl-accent-fill\)/);
+    expect(fieldsStyle).toMatch(/\.cl-cat-tile--chosen\s*\{[^}]*background:\s*var\(--cl-tab-active-bg\)/);
     expect(fieldsStyle).toMatch(/\.cl-cat-icon\s*\{[^}]*border-radius:\s*var\(--cl-radius-pill\)/);
     expect(numberPadStyle).toMatch(/\.cl-keypad-key\s*\{[^}]*background:\s*var\(--cl-surface\)/);
     expect(numberPadStyle).toMatch(/\.cl-keypad-key\s*\{[^}]*border:\s*1px solid var\(--cl-line\)/);
