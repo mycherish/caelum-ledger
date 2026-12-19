@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
 import { categoryIconGroups, displayCategoryIcon, isCategoryIcon } from '../../src/domain/category-icons'
 import { isDefaultCategory, prepareCategory, type CategoryDraft } from '../../src/domain/category'
@@ -139,4 +139,55 @@ describe('分类持久化与历史数据', () => {
     expect(renamed.icon).toBe('旧')
     expect((await createBackup()).categories).toEqual([renamed])
   })
+})
+
+describe('名称字素与查重', () => {
+  it.each(['\u0301', '\u200b', '\u200e\u2060\ufeff', '\u200d\uFE0F', '\u034f'])('拒绝不可见名称 %s', (name) => {
+    expect(() => prepareCategory([], { ...draft, name })).toThrow('名称')
+  })
+  it('去掉不可见格式字符并统一连续空白与 NFC', () => {
+    expect(prepareCategory([], { ...draft, name: '  e\u0301\u200b  \t 家  ' }).name).toBe('é 家')
+    expect(() => prepareCategory(DEFAULT_CATEGORIES, { ...draft, name: '餐\u200b饮' })).toThrow('同名')
+  })
+  it('改名及恢复使用相同规则，保留历史原值', () => {
+    const old = { ...draft, id: 'x', sortOrder: 15, isActive: false, name: ' Ｃof\u200bfee　 店 ' }
+    const active = { ...old, id: 'y', isActive: true, name: 'coffee 店' }
+    expect(() => prepareCategory([active], { ...old, isActive: true }, old)).toThrow('同名')
+    expect(() => prepareCategory([active], { ...old, name: 'Coffee   店' }, old)).toThrow('同名')
+    expect(prepareCategory([], { ...old, isActive: true }, old).name).toBe(old.name)
+  })
+  it.each(['p', '𠮷', 'e\u0301', '👨‍👩‍👧‍👦', '👩🏽‍💻', '❤️', '1️⃣'])('按可见字素限制 12 个 %s', (unit) => {
+    expect(prepareCategory([], { ...draft, name: unit.repeat(12) }).name).toBe(unit.repeat(12).normalize('NFC'))
+    expect(() => prepareCategory([], { ...draft, name: unit.repeat(13) })).toThrow('名称')
+  })
+})
+
+it('多字符历史图标仅在显示时取首个可见字素', () => {
+  expect(displayCategoryIcon('旧图标-legacy')).toBe('旧')
+  expect(displayCategoryIcon(' 👨‍👩‍👧‍👦旧')).toBe('👨‍👩‍👧‍👦')
+  expect(displayCategoryIcon('\u200b')).toBe('其')
+})
+it('多字符历史图标在 JSON 和改名后保持原值', async () => {
+  await db.open()
+  try {
+    const original = { ...draft, id: 'old-icon', icon: '旧图标-legacy', sortOrder: 99 }
+    await db.categories.put(original)
+    await restoreBackup(JSON.parse(JSON.stringify(await createBackup())))
+    await ledger.saveCategory({ ...original, name: '保留原图标' }, original)
+    expect((await createBackup()).categories.find((c) => c.id === original.id)?.icon).toBe(original.icon)
+  } finally {
+    db.close()
+  }
+})
+
+it('缺少分词器的浏览器仍可组合重音、国旗和家庭表情', async () => {
+  vi.resetModules()
+  vi.stubGlobal('Intl', { Segmenter: undefined })
+  try {
+    const { graphemes } = await import('../../src/domain/graphemes')
+    expect([...graphemes('e\u0301🇨🇳👨‍👩‍👧‍👦👩🏽‍💻')]).toEqual(['e\u0301', '🇨🇳', '👨‍👩‍👧‍👦', '👩🏽‍💻'])
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  }
 })

@@ -110,6 +110,16 @@ function validateCategory(value: unknown, index: number): Category {
   return { id, name, type, icon, sortOrder, isActive }
 }
 
+// 在事务前重建每层 JSON，避免嵌套的响应式代理进入 IndexedDB。
+function copySettingValue(value: unknown): unknown {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string' || Number.isFinite(value)) return value
+  if (Array.isArray(value)) return Array.from(value, copySettingValue)
+  if (isRecord(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copySettingValue(item)]))
+  }
+  invalid('设置值必须是有效的 JSON 数据')
+}
+
 function validateSetting(value: unknown, index: number): AppSettings {
   if (!isRecord(value)) invalid(`第 ${index + 1} 项设置数据无效`)
 
@@ -117,7 +127,7 @@ function validateSetting(value: unknown, index: number): AppSettings {
   if (!Object.prototype.hasOwnProperty.call(value, 'value')) invalid(`第 ${index + 1} 项设置缺少 value`)
   const updatedAt = requireTimestamp(value.updatedAt, `第 ${index + 1} 项设置的更新时间无效`)
 
-  return { key, value: value.value, updatedAt }
+  return { key, value: copySettingValue(value.value), updatedAt }
 }
 
 export function validateBackup(data: unknown): BackupFile {

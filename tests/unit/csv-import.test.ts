@@ -78,9 +78,9 @@ describe('映射建议', () => {
     const mapping = detectFieldMapping(document.headers)
     const suggested = suggestCategoryMapping(document, mapping, CATEGORIES, 'expense')
     expect(suggested).toMatchObject({
-      Coffee: categoryId('餐饮'), 投资: categoryId('其他'), 网络通讯: categoryId('通讯'), 数码配件: categoryId('数码产品'), 日用百货: categoryId('日用百货'),
+      'expense:Coffee': categoryId('餐饮'), 'expense:投资': categoryId('其他'), 'expense:网络通讯': categoryId('通讯'), 'expense:数码配件': categoryId('数码产品'), 'expense:日用百货': categoryId('日用百货'),
     })
-    expect(suggested['投资']).not.toBeUndefined()
+    expect(suggested['expense:投资']).not.toBeUndefined()
     expect(CATEGORIES.some(category => category.name.includes('投资'))).toBe(false)
   })
 
@@ -200,7 +200,7 @@ describe('CSV 预览、项目备注与重复配平', () => {
     const mapping = detectFieldMapping(document.headers)
     const categoryMapping = suggestCategoryMapping(document, mapping, CATEGORIES, 'expense')
     const projectMapping = suggestProjectMapping(document, mapping, [])
-    const wrongCategory = buildCsvImportPreview({ document, mapping, defaultType: 'expense', categoryMapping: { ...categoryMapping, Coffee: 'income-0' }, projectMapping, existingTransactions: [], categories: CATEGORIES })
+    const wrongCategory = buildCsvImportPreview({ document, mapping, defaultType: 'expense', categoryMapping: { ...categoryMapping, 'expense:Coffee': 'income-0' }, projectMapping, existingTransactions: [], categories: CATEGORIES })
     expect(wrongCategory.rows[0].errors.join('；')).toContain('收支类型不一致')
     const missingProject = buildCsvImportPreview({ document, mapping, defaultType: 'expense', categoryMapping, projectMapping: {}, existingTransactions: [], categories: CATEGORIES })
     expect(missingProject.rows[0].errors.join('；')).toContain('项目未映射')

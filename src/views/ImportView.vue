@@ -5,7 +5,7 @@ import { ledgerRepository } from '../repositories/ledger'
 import { parseCsvDocument, type CsvDocument } from '../domain/csv'
 import {
   CSV_FIELD_LABELS, CSV_IMPORT_FIELDS, buildCsvImportPreview, detectFieldMapping,
-  sourceColumnDistinctValues, suggestCategoryMapping, suggestProjectMapping,
+  categorySourcesFor, suggestCategoryMapping, suggestProjectMapping,
   validateFieldMapping, type CsvFieldMapping, type CsvImportField,
   type CsvImportPreview,
 } from '../domain/csv-import'
@@ -36,7 +36,7 @@ const report = ref<CsvImportPreview | null>(null)
 const reading = ref(false)
 
 const fieldOptions = CSV_IMPORT_FIELDS.map(field => ({ field, label: CSV_FIELD_LABELS[field] }))
-const categorySources = computed(() => document.value ? sourceColumnDistinctValues(document.value, mapping.value, 'category') : [])
+const categorySources = computed(() => document.value ? categorySourcesFor(document.value, mapping.value, defaultType.value) : [])
 const activeCategories = computed(() => categories.value.filter(category => category.isActive))
 const projectGroups = computed(() => {
   if (!document.value || mapping.value.project === null) return []
@@ -235,13 +235,13 @@ function reasonLabel(reason?: 'importKey' | 'signature') { return reason === 'im
 
       <div v-if="categorySources.length" class="import-map-group">
         <h3>分类映射</h3>
-        <p class="import-muted">CSV 里的分类名对应到账本分类；带 * 的已按确认规则预填，仍可修改。</p>
+        <p class="import-muted">按收支类型分别匹配，优先使用同名分类。请确认或修改预填项。</p>
         <div class="import-map-list">
-          <label v-for="source in categorySources" :key="source" class="import-map-row">
-            <code>{{ source }}</code><span aria-hidden="true">→</span>
-            <select v-model="categoryMapping[source]" :aria-label="`${source} 对应分类`">
+          <label v-for="source in categorySources" :key="source.key" class="import-map-row">
+            <code>{{ typeLabel(source.type) }} · {{ source.name }}</code><span aria-hidden="true">→</span>
+            <select v-model="categoryMapping[source.key]" :aria-label="`${typeLabel(source.type)} · ${source.name} 对应分类`">
               <option value="">未映射</option>
-              <option v-for="category in activeCategories" :key="category.id" :value="category.id">{{ typeLabel(category.type) }} · {{ category.name }}</option>
+              <option v-for="category in activeCategories.filter(item => item.type === source.type)" :key="category.id" :value="category.id">{{ typeLabel(category.type) }} · {{ category.name }}</option>
             </select>
           </label>
         </div>
@@ -308,7 +308,7 @@ function reasonLabel(reason?: 'importKey' | 'signature') { return reason === 'im
         <section class="import-report-block">
           <h3>分类汇总（全部有效行）</h3>
           <div class="import-report-table">
-            <div v-for="item in preview.categorySummary" :key="item.id" class="import-report-row"><span>{{ item.name }}</span><small>{{ item.count }} 笔</small><strong class="cl-money">¥{{ formatFen(item.amountFen) }}</strong></div>
+            <div v-for="item in preview.categorySummary" :key="item.id" class="import-report-row"><span>{{ typeLabel(item.type) }} · {{ item.name }}</span><small>{{ item.count }} 笔</small><strong class="cl-money">¥{{ formatFen(item.amountFen) }}</strong></div>
           </div>
         </section>
         <section class="import-report-block">

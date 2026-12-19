@@ -1,3 +1,4 @@
+import { graphemes, visibleText } from './graphemes'
 import { DEFAULT_CATEGORIES } from './categories'
 import { isCategoryIcon } from './category-icons'
 import type { Category } from './types'
@@ -12,7 +13,27 @@ export function isDefaultCategory(id: string): boolean {
 export type CategoryDraft = Pick<Category, 'type' | 'name' | 'icon' | 'isActive'>
 
 function nameKey(name: string): string {
-  return name.trim().normalize('NFKC').toLowerCase()
+  return visibleText(name.normalize('NFKC'))
+    .replace(/\uFE0F/g, '')
+    .toLowerCase()
+}
+
+export class CategoryNameError extends Error {}
+
+export function validateCategoryName(peers: readonly Category[], draft: CategoryDraft, original?: Category): string {
+  const { isActive } = draft
+  const renamed = !original || draft.name !== original.name
+  const name = renamed ? visibleText(draft.name) : original.name
+  if (renamed || (isActive && !original?.isActive)) {
+    const cleaned = visibleText(name)
+    if (!/[^\p{M} ]/u.test(cleaned) || [...graphemes(cleaned)].length > CATEGORY_NAME_LIMIT) {
+      throw new CategoryNameError(`分类名称需为 1～${CATEGORY_NAME_LIMIT} 个字符`)
+    }
+    const key = nameKey(name)
+    const duplicate = peers.find((row) => nameKey(row.name) === key)
+    if (duplicate) throw new CategoryNameError(duplicate.isActive ? '已有同名分类' : '已有同名停用分类，请恢复使用')
+  }
+  return name
 }
 
 /** 只校验新增或变更的值，允许旧分类在保留原名、原图标的情况下单独修改另一项。 */
@@ -30,16 +51,8 @@ export function prepareCategory(
   }
   if (!isCategoryIcon(icon) && (!original || icon !== original.icon)) throw new Error('请选择目录中的图标')
 
-  const renamed = !original || draft.name !== original.name
-  const name = renamed ? draft.name.trim() : original.name
-  if (renamed && (!name || [...name].length > CATEGORY_NAME_LIMIT)) {
-    throw new Error(`分类名称需为 1～${CATEGORY_NAME_LIMIT} 个字符`)
-  }
   const peers = rows.filter((row) => row.type === type && row.id !== original?.id)
-  if (renamed || (isActive && !original?.isActive)) {
-    const duplicate = peers.find((row) => nameKey(row.name) === nameKey(name))
-    if (duplicate) throw new Error(duplicate.isActive ? '已有同名分类' : '已有同名停用分类，请恢复使用')
-  }
+  const name = validateCategoryName(peers, draft, original)
   const sortOrder = original?.sortOrder ?? peers.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1
   if (!Number.isSafeInteger(sortOrder)) throw new Error('分类排序已超出范围')
   return { name, icon, type, isActive, sortOrder }

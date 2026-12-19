@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Phase 0 | 技术审计及方案审核 | 已完成 |
 | Phase 1 | 分类管理及图标选择 | 已开发，待人工验收 |
+| Phase 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类 | 待开始，未授权 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
@@ -55,3 +56,26 @@
 - [ ] 后续获准发布后验证 HTTPS 安装、更新提示、断网关闭后重开及数据持久化。当前仅为本地交付。
 
 人工验收未完成。等待用户验收和明确授权，禁止自动进入 Phase 2 或 Phase 3。
+
+## Phase 1.1 · 基线 7d640ed
+
+- 开发前重跑 44 文件、439 例通过。保护文件 SHA-256 与审查基线一致。
+- H01 设置预览浅引用，递归复制设置，页面往返及末表失败回滚。定向测试及差异检查通过。
+- M01+L01 去除不可见字符、规范空白与 NFC，统一恢复查重，按字素限制名称。定向测试及差异检查通过。
+- M02 精确名称优先，流水 ID 与导入来源先于签名匹配，重映射不重复追加。定向测试及差异检查通过。
+- M03 按方向和源名称映射，限制候选方向，混合交通与旧无方向收入验证。定向测试及差异检查通过。
+- M04 Dexie liveQuery 同步列表，前台、保存和冲突后重新订阅，隔离编辑快照。定向测试及差异检查通过。
+- M05 确认语义、取消与继续焦点、放弃返回原行或新增。定向测试及差异检查通过。
+- L02 分类名称错误单独重算，保留数据库和过期编辑错误。定向测试及差异检查通过。
+- L03 历史图标按首个可见字素展示，编辑显示原值，JSON 和改名保留原串。定向测试及差异检查通过。
+- L04 固定保存操作区同步图标，放弃后重置。定向测试及差异检查通过。
+
+### Phase 1.1 交付记录
+
+- 涉及文件为 docs/development/feature-expansion-plan.md、docs/development/feature-expansion-progress.md、src/components/CategoryManager.vue、src/domain/category.ts、src/domain/category-icons.ts、src/domain/graphemes.ts（新增）、src/domain/csv-import.ts、src/services/backup.ts、src/views/SettingsView.vue、src/views/ImportView.vue。
+- 测试文件为 tests/unit/settings-recovery.test.ts（新增）、tests/unit/category.test.ts、tests/unit/category-manager.test.ts、tests/unit/csv-import.test.ts、tests/unit/csv-import-commit.test.ts。旧 CSV 测试改用带方向的映射键，保留原断言目的和全部用例。
+- 全量 45 文件、472 例通过，新增 33 例，含字素兼容回退、别名导入后创建同名分类。vue-tsc 强制检查、生产构建通过，空目录生成 sw.js 和 Workbox，预缓存 12 项。Oxlint 1.76.0 启用 Vue 插件检查 13 个代码与测试文件，零诊断。Prettier 3.8.1 检查分类相关文件、设置恢复测试及新增 CSV 提交测试段，保留旧文件其他区域排版。
+- fake-indexeddb 与隔离 Chrome 只使用合成数据。设置页挂载测试比较交易、退款、分类和设置，模拟最后一表写入失败并核对回滚。浏览器恢复 JSON v1/v2/v3，验证旧图标、跨月退款和七类设置。混合收支交通导入两笔，重复预览零新增。双标签同名竞争仅一次成功，两边分别新增后各有 14 个支出分类，停用同步，图标冲突保留草稿，放弃后显示最新值。
+- 浏览器模拟 320、375、390、430px 深浅色，43 个图标最小 45×44px，末组选择后底部预览可见，无横向溢出。模拟 VisualViewport 收缩，检查键盘焦点往返。四种手机宽度和 1100px 在 Service Worker 控制后断网，验证新增、切换启用、修改默认图标及刷新。
+- 主库仍为 v4，JSON v3，17 个内置分类。无迁移、无模型改动。与本记录同次本地提交，使用 git log -1 --grep='fix: harden category management and data recovery' 定位。未推送。
+- 待人工验收 iPhone Safari、主屏幕 PWA 的中文输入法、滚动、安全区、前后台恢复和离线冷启动，以及 VoiceOver 的确认、焦点和选中反馈。未授权启动 Phase 2 或 Phase 3。

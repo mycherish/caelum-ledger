@@ -3,8 +3,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository } from '../../src/repositories/ledger'
 import { parseCsvDocument } from '../../src/domain/csv'
+import { createLedgerCsv } from '../../src/services/backup'
 import { commitCsvImport } from '../../src/services/csv-import'
-import { detectFieldMapping, suggestCategoryMapping, suggestProjectMapping, type CsvImportRequest } from '../../src/domain/csv-import'
+import { buildCsvImportPreview, detectFieldMapping, suggestCategoryMapping, suggestProjectMapping, type CsvImportRequest } from '../../src/domain/csv-import'
 import type { Transaction } from '../../src/domain/types'
 
 const CSV = [
@@ -79,7 +80,7 @@ describe('CSV 提交与单事务回滚', () => {
     const before = await db.transactions.toArray()
     const adjusted: CsvImportRequest = {
       ...request,
-      categoryMapping: { ...request.categoryMapping, 餐饮: 'expense-1' },
+      categoryMapping: { ...request.categoryMapping, 'expense:餐饮': 'expense-1' },
       projectMapping: { ...request.projectMapping, coffee: 'Coffee Lab' },
     }
     const preview = await commitCsvImport(adjusted)
@@ -126,8 +127,81 @@ describe('CSV 提交与单事务回滚', () => {
 
   it('有校验错误时拒绝写入，一个字节也不写', async () => {
     const request = await requestFor(CSV)
-    request.categoryMapping = { ...request.categoryMapping, 餐饮: 'income-0' }
+    request.categoryMapping = { ...request.categoryMapping, 'expense:餐饮': 'income-0' }
     await expect(commitCsvImport(request)).rejects.toThrow('未通过校验')
     expect(await db.transactions.count()).toBe(0)
   })
+})
+
+
+it('自建 Coffee 精确匹配，导出再导入及改映射均跳过原流水', async () => {
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  await ledgerRepository.save({
+    id: 't1',
+    type: 'expense',
+    categoryId: coffee.id,
+    amount: 100,
+    date: '2024-01-01',
+    note: '备注',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const request = await requestFor(await createLedgerCsv())
+  const preview = buildCsvImportPreview({
+    ...request,
+    categories: await db.categories.toArray(),
+    existingTransactions: await db.transactions.toArray(),
+  })
+  expect(preview.ignoredColumns.map((column) => column.header)).not.toContain('流水ID')
+  expect(preview.rows[0]).toMatchObject({ duplicate: true, willImport: false, transaction: { categoryId: coffee.id } })
+  expect((await commitCsvImport(request)).importCount).toBe(0)
+  request.categoryMapping['expense:Coffee'] = 'expense-0'
+  expect((await commitCsvImport(request)).importCount).toBe(0)
+  expect(await db.transactions.count()).toBe(1)
+})
+it('精确候选歧义时要求手动选择，停用后回退历史别名', async () => {
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  await db.categories.add({ ...coffee, id: 'legacy' })
+  const text = '日期,分类,金额\n2024-01-01,Coffee,1'
+  expect((await requestFor(text)).categoryMapping['expense:Coffee']).toBe('')
+  await db.categories.where('id').anyOf(coffee.id, 'legacy').modify({ isActive: false })
+  expect((await requestFor(text)).categoryMapping['expense:Coffee']).toBe('expense-0')
+})
+
+it('同名交通按收支分别预览、写入和再次导入', async () => {
+  const income = await ledgerRepository.saveCategory({ name: '交通', icon: '车', type: 'income', isActive: true })
+  const request = await requestFor('日期,类型,金额,分类\n2024-01-01,支出,5,交通\n2024-01-01,收入,5,交通')
+  expect(request.categoryMapping).toEqual({ 'expense:交通': 'expense-1', 'income:交通': income.id })
+  const preview = buildCsvImportPreview({
+    ...request,
+    categories: await db.categories.toArray(),
+    existingTransactions: [],
+  })
+  expect(preview.importCount).toBe(2)
+  expect((await commitCsvImport(request)).importCount).toBe(2)
+  expect((await db.transactions.where('type').equals('income').first())?.categoryId).toBe(income.id)
+  expect((await db.transactions.where('type').equals('expense').first())?.categoryId).toBe('expense-1')
+  expect((await commitCsvImport(request)).duplicateCount).toBe(2)
+})
+it('无方向旧文件使用选定的默认收入', async () => {
+  const request = await requestFor('日期,分类,金额\n2024-01-01,其他,1')
+  request.defaultType = 'income'
+  request.categoryMapping = suggestCategoryMapping(
+    request.document,
+    request.mapping,
+    await db.categories.toArray(),
+    'income',
+  )
+  expect((await commitCsvImport(request)).importCount).toBe(1)
+  expect(await db.transactions.toArray()).toMatchObject([{ type: 'income', categoryId: 'income-4' }])
+})
+
+it('旧文件首次按别名导入，随后创建同名分类不会重复追加', async () => {
+  const text = '日期,分类,金额\n2024-01-01,Coffee,1'
+  expect((await commitCsvImport(await requestFor(text))).importCount).toBe(1)
+  const coffee = await ledgerRepository.saveCategory({ name: 'Coffee', icon: '饮', type: 'expense', isActive: true })
+  const request = await requestFor(text)
+  expect(request.categoryMapping['expense:Coffee']).toBe(coffee.id)
+  expect((await commitCsvImport(request)).duplicateCount).toBe(1)
+  expect(await db.transactions.toArray()).toMatchObject([{ categoryId: 'expense-0' }])
 })

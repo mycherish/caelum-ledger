@@ -223,7 +223,9 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
   assertFieldMapping(mapping, document.headers)
   if (!document.rows.length) throw new Error('CSV 没有数据行')
   const categoryById = new Map(input.categories.map(category => [category.id, category]))
-  const existingKeys = new Set(input.existingTransactions.map(tx => tx.importKey).filter((key): key is string => Boolean(key)))
+  const idColumn = document.headers.findIndex(header => headerKey(header) === '流水id')
+  const byId = new Map(input.existingTransactions.map(tx => [tx.id, tx]))
+  const byKey = new Map(input.existingTransactions.filter(tx => tx.importKey).map(tx => [tx.importKey, tx]))
   const existingSignatureCounts = new Map<string, number>()
   for (const tx of input.existingTransactions) {
     const signature = transactionSignature(tx)
@@ -275,7 +277,7 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
     try {
       const sourceCategory = raw.category.trim()
       if (!sourceCategory) throw new Error('分类为空')
-      const targetId = input.categoryMapping[sourceCategory]
+      const targetId = type && input.categoryMapping[categoryKey(type, sourceCategory)]
       if (targetId === undefined) throw new Error(`分类未映射：“${sourceCategory}”`)
       const category = categoryById.get(targetId)
       if (!category) throw new Error(`分类映射目标不存在：“${sourceCategory}”`)
@@ -307,23 +309,28 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
     return { rowIndex, line: rowIndex + 2, errors, valid, raw, transaction, duplicate: false, projectRewritten, willImport: false }
   })
 
-  const bySignature = new Map<string, CsvImportRowPreview[]>()
+  // 优先占用原流水对应的签名次数，改映射后不能扣减新分类下其他交易的次数。
+  const matchedIds = new Set<string>()
   for (const row of rows) {
-    if (!row.valid || !row.transaction) continue
-    const signature = transactionSignature(row.transaction)
-    const group = bySignature.get(signature)
-    if (group) group.push(row); else bySignature.set(signature, [row])
+    if (!row.transaction) continue
+    const id = document.rows[row.rowIndex][idColumn]?.trim()
+    const existing = (id && byId.get(id)) || byKey.get(row.transaction.importKey)
+    if (!existing) continue
+    row.duplicate = true
+    row.duplicateReason = 'importKey'
+    if (matchedIds.has(existing.id)) continue
+    matchedIds.add(existing.id)
+    const signature = transactionSignature(existing)
+    existingSignatureCounts.set(signature, (existingSignatureCounts.get(signature) ?? 0) - 1)
   }
-  for (const [signature, group] of bySignature) {
-    let keyMatched = 0
-    for (const row of group) if (row.transaction?.importKey && existingKeys.has(row.transaction.importKey)) keyMatched += 1
-    let remaining = Math.max(0, (existingSignatureCounts.get(signature) ?? 0) - keyMatched)
-    for (const row of group) {
-      if (row.transaction?.importKey && existingKeys.has(row.transaction.importKey)) {
-        row.duplicate = true; row.duplicateReason = 'importKey'
-      } else if (remaining > 0) {
-        row.duplicate = true; row.duplicateReason = 'signature'; remaining -= 1
-      }
+  for (const row of rows) {
+    if (!row.transaction || row.duplicate) continue
+    const signature = transactionSignature(row.transaction)
+    const remaining = existingSignatureCounts.get(signature) ?? 0
+    if (remaining > 0) {
+      row.duplicate = true
+      row.duplicateReason = 'signature'
+      existingSignatureCounts.set(signature, remaining - 1)
     }
   }
 
@@ -364,6 +371,7 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
   }
 
   const usedColumns = new Set(CSV_IMPORT_FIELDS.map(field => mapping[field]).filter((index): index is number => index !== null && index !== undefined))
+  if (idColumn >= 0) usedColumns.add(idColumn)
   const ignoredColumns: CsvIgnoredColumn[] = document.headers
     .map((header, index) => ({ index, header, nonEmptyCount: document.rows.filter(row => (row[index] ?? '').trim().length > 0).length }))
     .filter(column => !usedColumns.has(column.index))
@@ -393,20 +401,33 @@ function activeCategoriesFor(categories: readonly Category[], type: TransactionT
   return categories.filter(category => category.isActive && category.type === type)
 }
 
-export function suggestCategoryMapping(document: CsvDocument, mapping: CsvFieldMapping, categories: readonly Category[], defaultType: TransactionType): Record<string, string> {
-  if (mapping.category === null) return {}
-  const values = [...new Set(document.rows.map(row => (row[mapping.category as number] ?? '').trim()).filter(Boolean))]
-  const result: Record<string, string> = {}
-  for (const source of values) {
-    const targetName = CONFIRMED_CATEGORY_ALIASES[source] ?? source
-    const rowTypes = new Set<TransactionType>()
-    for (const row of document.rows) {
-      if ((row[mapping.category] ?? '').trim() !== source) continue
-      try { rowTypes.add(parseType(rowValue(row, mapping, 'type'), defaultType)) } catch { rowTypes.add(defaultType) }
+function categoryKey(type: TransactionType, name: string): string {
+  return type + ':' + name
+}
+
+export function categorySourcesFor(document: CsvDocument, mapping: CsvFieldMapping, defaultType: TransactionType) {
+  const sources = new Map<string, { key: string; name: string; type: TransactionType }>()
+  for (const row of document.rows) {
+    const name = rowValue(row, mapping, 'category').trim()
+    if (!name) continue
+    try {
+      const type = parseType(rowValue(row, mapping, 'type'), defaultType)
+      const key = categoryKey(type, name)
+      sources.set(key, { key, name, type })
+    } catch {
+      // 无效方向由逐行预览报错，不生成错误的映射选项。
     }
-    const candidates = rowTypes.size === 1 ? activeCategoriesFor(categories, [...rowTypes][0]) : categories.filter(category => category.isActive)
-    const matched = candidates.find(category => category.name.trim() === targetName)
-    result[source] = matched?.id ?? ''
+  }
+  return [...sources.values()]
+}
+
+export function suggestCategoryMapping(document: CsvDocument, mapping: CsvFieldMapping, categories: readonly Category[], defaultType: TransactionType): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const { key, name: source, type } of categorySourcesFor(document, mapping, defaultType)) {
+    const candidates = activeCategoriesFor(categories, type)
+    const exact = candidates.filter(category => category.name.trim() === source)
+    const matches = exact.length ? exact : candidates.filter(category => category.name.trim() === CONFIRMED_CATEGORY_ALIASES[source])
+    result[key] = matches.length === 1 ? matches[0].id : ''
   }
   return result
 }

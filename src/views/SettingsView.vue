@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { createBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
 import type { BackupFile } from '../domain/types'
@@ -10,7 +10,7 @@ import CategoryManager from '../components/CategoryManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
-const pendingBackup = ref<BackupFile | null>(null)
+const pendingBackup = shallowRef<BackupFile | null>(null)
 const currentTransactionCount = ref(0)
 const currentRefundCount = ref(0)
 const restoring = ref(false)

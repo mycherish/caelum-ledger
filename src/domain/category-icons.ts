@@ -1,3 +1,5 @@
+import { graphemes, visibleText } from './graphemes'
+
 /** 只约束新选择。账本和备份中已有的图标不依赖目录。 */
 export const categoryIconGroups = [
   { name: '日常生活', icons: '餐食饮行购住用衣车电' },
@@ -14,5 +16,9 @@ export function isCategoryIcon(value: string): boolean {
 }
 
 export function displayCategoryIcon(value?: string): string {
-  return value?.trim() || '其'
+  if (value && isCategoryIcon(value)) return value
+  for (const glyph of graphemes(visibleText(value ?? ''))) {
+    if (/[^\p{M} ]/u.test(glyph)) return glyph
+  }
+  return '其'
 }
