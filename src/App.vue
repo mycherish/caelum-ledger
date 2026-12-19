@@ -21,9 +21,17 @@ function stopWriting() {
   stale.value = true
 }
 db.on('versionchange', stopWriting)
-const integrityCheck = liveQuery(categoryIntegrity).subscribe({
-  next({ warnings, safe }) {
-    integrityWarning.value = warnings.join(' ')
+// 只让订阅和页面保留简短提示。诊断导出仍包含全部逐条问题。
+const integrityCheck = liveQuery(async () => {
+  const { warnings, safe } = await categoryIntegrity()
+  const warning =
+    warnings.length > 1
+      ? `共 ${warnings.length} 项数据提示。${warnings[0].replace(/。$/, '')}。详情请在设置中导出诊断备份。`
+      : (warnings[0] ?? '')
+  return { warning, safe }
+}).subscribe({
+  next({ warning, safe }) {
+    integrityWarning.value = warning
     if (safe.length && !stale.value) {
       void reconcileCategories().catch(() => {
         integrityWarning.value = '默认分类未能补齐，请保留当前数据并重新打开账本。'
@@ -213,6 +221,7 @@ async function applyUpdate() {
   align-items: center;
   gap: var(--cl-space-4);
   max-width: 100%;
+  overflow-wrap: anywhere;
   padding: var(--cl-space-3) var(--cl-space-4);
   border-radius: var(--cl-radius-sm);
   background: var(--cl-text-1);

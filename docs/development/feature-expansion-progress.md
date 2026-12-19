@@ -11,7 +11,7 @@
 | 分类图标升级 | 全应用线性 SVG | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类、记账表单布局 | 已开发，待人工验收 |
 | Phase 2.1 | 分类身份、迁移与恢复安全、项目推荐交互 | 已开发，待人工验收 |
-| Phase 2.2-A | 数据安全加固：恢复一致性、诊断备份、账本完整性 | 已开发，待人工验收 |
+| Phase 2.2-A | 恢复一致性、诊断备份、账本完整性 | 第二轮已开发，待人工验收 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
 ## Phase 0
@@ -244,3 +244,38 @@
 - [ ] 在 iPhone Safari 和主屏幕 PWA 中验证文件选择、下载、恢复冲突提示和离线状态。自动化结果不替代真机验收。
 
 本阶段完成后等待人工验收，禁止自动进入 Phase 2.2-B、Phase 2.2-C 或 Phase 3。
+
+## Phase 2.2-A · 第二轮修复（已开发，待人工验收）
+
+修复基线为 `43ef658e26744187b571aef36c9cf1be37943f9f`，其父提交为 `d0b66786b4c3e60537079ae6a4984060233efb76`。独立提交标题为 `fix: 加固账本快照比较、诊断备份和退款完整性检查`，可用 `git log -1 --format=%H --grep=加固账本快照比较` 查询。仅本地交付，未推送、未部署。
+
+| 编号 | 已完成内容 | 回归证据 |
+| --- | --- | --- |
+| A-H01 | 稳定字段顺序，区分数值、类型、空洞、引用和二进制视图。无法比较时拒绝恢复 | 特殊值冲突、对象键顺序和四表增删改，冲突均零清表 |
+| A-H02 | 四表读事务独立于令牌生成，诊断采用普通 JSON 或逐行引用图，保留禁止恢复标记 | 两种引擎实际下载并读回四表，核对循环、共享引用、日期、特殊数字、大整数、Map、Set、稀疏数组和共享缓冲区。RegExp 导出失败且无下载 |
+| A-M04 | 服务强制令牌，页面绑定文件与快照 | 未传、空值、过期预览被拒绝。两个页面同时恢复只有一次提交 |
+| A-M01 | 保留四表 JSON 扩展字段和原始项目名称，非 JSON 值阻止标准导出 | 导出、文件解析、替换和重新读取逐表相等 |
+| A-M02 | 按单笔、字段、整组分别报告，按原单列出参与累计的退款 | 两笔原单同时超额和一笔错误日期独立报告，没有指向正常退款 |
+| A-M03 | 统一领域规则，保护旧库中已被引用的缺失分类 | 健康库及 v1～v4 孤立引用升级、原单金额和日期时间异常、跨月退款、JSON v1～v3 |
+| A-M05 | 同形行复用列名，事务逐段比较，导出不生成令牌，空补齐跳过重复扫描 | 3 万笔交易和 3000 笔退款，两引擎均保留末尾并发修改 |
+| A-L01 | 清理过期反馈，避免重复下载与重复确认，成功恢复后隐藏旧诊断入口 | 真实挂载设置页验证成功、失败、重试和连续点击 |
+| A-L02 | 修正超额及异常关联样本，使用不同源、目标账本 | 原生第 22 次新增请求成功后中止，四表全部回滚 |
+
+### 修改范围
+
+- 业务文件为 `src/App.vue`、`src/domain/ledger-integrity.ts`、`src/domain/refund.ts`、`src/repositories/db.ts`、`src/services/backup.ts`、`src/services/ledger-snapshot.ts`、`src/services/ledger-value.ts`、`src/views/SettingsView.vue`。
+- 测试文件为 `tests/restore-with-preview.ts`、`tests/unit/backup-consistency.test.ts`、`tests/unit/backup.test.ts`、`tests/unit/birthday-video-repository.test.ts`、`tests/unit/category.test.ts`、`tests/unit/diagnostic-backup.test.ts`、`tests/unit/ledger-integrity.test.ts`、`tests/unit/ledger-snapshot.test.ts`、`tests/unit/refund.test.ts`、`tests/unit/schema-migration-v5.test.ts`、`tests/unit/settings-recovery.test.ts`。生日视频仓储用例仅接入必填预览，未改视频逻辑。
+- 文档为 `docs/development/feature-expansion-plan.md` 与本文件。数据库仍为 v5、五张表、19 个默认分类。标准 JSON 仍为 v3，交易、退款模型和 CSV 格式不变。
+
+### 独立验证
+
+- Node 22.20.0，使用仓库外 git archive 副本和离线 npm ci。基线 48 文件 528 项，第二轮 51 文件 597 项全部通过，净增 69 项。强制 vue-tsc 及额外覆盖本轮测试源码的类型检查通过。临时目录一轮使用系统 Node 25 时出现历史 localStorage 问题，已固定 Node 22 重新验证。
+- Oxlint 1.76.0 检查 src 和 tests，零错误，6 条原有生日测试告警。Prettier 3.8.1 检查 src、tests 的 TS/Vue 文件和这两份文档，基线 71 个文件存在差异，当前 70 个，未增加差异文件。
+- 生产构建通过，Service Worker 作用域 `/caelum-ledger/`，预缓存 12 项。Chromium 151 与 WebKit 26.5 在 320、375、390、430 像素明暗主题共 16 组通过。关闭本机服务后两引擎均由 Service Worker 返回 200，重载和新标签页均可导出、恢复。Playwright 的 setOffline 模式下 Chromium 通过，WebKit 在基线和修复版均报内部错误。
+- Node 22 与 fake-indexeddb 的同条件样本中，3 万交易和 3000 退款的令牌由 5,913,474 字符降至 3,071,915，强制 GC 后保留堆增量由约 11.77 MB 降至 6.08 MB。标准导出中位耗时 93.3 → 61.5 ms，完整检查 54.2 → 59.6 ms，预览 55.8 → 65.6 ms。1.6 万条缺失分类诊断由 548.9 → 33.2 ms，输出 1.6 万项。此为合成数据测量，不能代表真机性能。
+
+### 待人工验收
+
+- iPhone Safari 与主屏幕 PWA 的系统文件选择、下载保存、断网冷启动和大账本内存表现。
+- VoiceOver 读出成功、错误提示和覆盖确认。使用独立测试账本验证跨页面并发修改及取消恢复。
+- 未支持的 Blob、RegExp、可变长度 ArrayBuffer 等值明确阻止导出及覆盖，不自动清理数据。Phase 2.2-B、Phase 2.2-C 和 Phase 3 均未启动。

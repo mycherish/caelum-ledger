@@ -8,7 +8,7 @@
 | 1 | 分类管理与单字图标 | 已开发，待人工验收 | 4 | 3 | 5 |
 | 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 | 4 | 3 | 5 |
 | 2 | 人情往来和礼金默认分类、记账表单 | 已开发，待人工验收 | 5 | 3 | 5 |
-| 2.2-A | 恢复一致性、诊断备份、账本完整性 | 已开发，待人工验收 | 5 | 3 | 5 |
+| 2.2-A | 恢复一致性、诊断备份、账本完整性 | 第二轮已开发，待人工验收 | 5 | 3 | 5 |
 | 3 | 可关闭的借出款管理 | 待开始，未授权 | 6 | 4 | 7 |
 
 每阶段独立交付、本地提交、报告并停止。下一阶段须在上一阶段人工验收后获得明确授权。总体路线通过不代表可以连续开发。未经授权不推送。首次审计时 .gitignore 有未暂存修改，diagnostics/phase-1.4.4b/ 有未跟踪诊断文件，严禁将其纳入功能提交。
@@ -99,45 +99,44 @@ src/services/backup.ts 在同一读事务导出交易、退款、分类和设置
 
 浏览器回归使用独立 Playwright 环境，不添加项目依赖。构建后在本机 127.0.0.1 启动 Vite preview，通过 PREVIEW_PORT 指定端口，默认 4173。NODE_PATH 可指向外部安装 Playwright 的 node_modules。运行 `node tests/browser/record-project.cjs` 检查 Chromium 与 WebKit 四种宽度下的明暗主题、清除和键盘操作。将 V4_DIST 指向 6296b84 的独立生产构建目录，再运行 `node tests/browser/category-versions.cjs`。使用两个版本的合成空账本，测试旧页面停用、覆盖恢复、重开、后续版本变化和保留草稿。不得使用真实用户浏览器配置。
 
-### Phase 2.2-A · 数据安全加固（已开发，待人工验收）
+### Phase 2.2-A · 数据安全加固（第二轮已开发，待人工验收）
 
-本阶段以 `d0b66786b4c3e60537079ae6a4984060233efb76` 为基线，只覆盖 R-C01、R-H02、R-M01。Dexie 保持 v5，JSON Schema 保持 v3，默认分类保持 19 项，不新增 IndexedDB 表，不改变 Transaction、Refund、CSV 或生日视频数据模型。Phase 2.2-B、Phase 2.2-C 和 Phase 3 需要单独授权。
+第一轮从 `d0b66786b4c3e60537079ae6a4984060233efb76` 开始。第二轮修复基线为 `43ef658e26744187b571aef36c9cf1be37943f9f`。只覆盖 R-C01、R-H02、R-M01 的九个复审问题。数据库仍为 Dexie v5，JSON 仍为 v3，保留 19 个默认分类和 5 张表。只备份账本四表，生日视频表不进入任何清表、导出或恢复操作。交易和退款模型、日期时间含义、退款归属月份、CSV 格式与 PWA 更新机制保持不变。
 
 #### R-C01 · 恢复预览与写入一致性
 
-| 位置 | 方案 |
+1. `src/views/SettingsView.vue` 读取文件并执行预检，将备份和令牌放在同一个浅响应式预览对象里。读取和生成文件时禁用重复操作。空账本仍须单独勾选确认。成功、取消、冲突或预览失败时释放预览。事务写失败可以在原对话框重试，重试依旧比较原快照。
+2. `src/services/ledger-snapshot.ts` 在同一只读事务读取 transactions、refunds、categories、settings，按主键和记录字段名的确定顺序比较。普通行复用列名，分别编码缺失、显式 undefined 和空值。复杂行使用 `src/services/ledger-value.ts` 的引用图。对象键顺序不影响结果，数组和 Map、Set 可观察的迭代顺序保留。IndexedDB 按行克隆，引用编号在每一行重新开始。
+3. `src/services/backup.ts` 的 `restoreBackup(data, expectedSnapshotToken)` 要求非空令牌。写事务前校验并复制输入，避免 Vue 代理或等候期间的外部修改。最终四表读写事务中先重读并逐段比较，遇到差异或不支持的类型立即退出。相同才执行四次 clear 和四次 bulkAdd。全部请求都受同一个事务保护。最终比较不拼接第二份整库字符串。
+4. 令牌仅存在于本次预览的内存中，不写入数据库或文件。标准和诊断导出均从独立的同一时点四表读事务获取数据，不生成恢复令牌。
+
+#### R-H02 · 标准文件和诊断文件的界限
+
+- 标准 `caelum-ledger-backup` 接受 v1、v2、v3，导出 v3。旧版无退款表按空退款集合处理。标准导出与恢复预检共享领域规则和 JSON 表达能力检查。原有扩展字段与项目原文在 JSON 可无损表达时原样保留，项目名只使用规范化副本检查合法性。仓储写入的交易 time、project、importKey 和退款 time 若显式为 undefined，沿用旧 JSON 的可选字段缺省语义。其他位置的 undefined、共享引用、循环、负零、非有限数、特殊对象和数组空洞均阻止标准导出。
+- 诊断文件使用 `caelum-ledger-diagnostic-backup`、`restorable: false`、`integrityIssues` 和四张原始表。普通恢复同时核对格式和禁止恢复标记。普通 JSON 记录使用 `encoding: json`。出现特殊值时，`encoding: structured-rows-v1` 表示四个数组均按行保存为 `{ root, nodes }`。编码失败给出明确提示，不触发下载，不报告成功。诊断文件和标准文件同样含有敏感账务数据，仅应在本机保存。
+- 图中的字符串、布尔值、普通有限数和 null 直接保存。标签 `undefined`、`number`、`bigint` 表示显式空值、特殊数字和十进制大整数。`ref` 指向本行 nodes 的从零开始的下标。对象和数组保留键值对，数组另存长度。map 和 set 保留顺序，date 保存毫秒，buffer 保存完整的 Base64 字节，view 保存视图类型、底层缓冲区引用、字节偏移和字节长度。读取时先分配容器再解析其子引用。只在 `tests/unit/diagnostic-backup.test.ts` 中实现验证用读回逻辑，应用没有诊断文件恢复入口。
+- Blob、RegExp、可变长度 ArrayBuffer 等当前不能可靠编码的值会明确阻止诊断导出和覆盖恢复。保留原始账本，不能提示用户清除站点数据。遇到此类数据需先核查类型，后续另行确认支持范围。
+
+#### R-M01 · 分类、交易和退款完整性
+
+- `src/domain/ledger-integrity.ts` 统一校验交易、分类、退款及设置元数据。逐字段报告非法金额、收支方向、日期、可选时间、项目、导入标识、备注、主键、时间戳及重复键。检查每笔交易的分类引用与方向。错误按记录产生，保留可用的 transactionId、refundId、categoryId、settingKey 和 field。
+- `src/domain/refund.ts` 共享单笔及整组退款规则。单笔错误指向对应退款。累计超额按原交易报告一次，列出参与金额计算的 refundIds，不指定一笔无辜的退款。用递减余额避免整数相加溢出。损坏的原单不会产生新的无效退款。
+- `src/repositories/db.ts` 在原有升级事务内检查旧分类 ID 的交易引用。v1、v2 跨级升级时先用 categoryId 索引排除已被占用的缺失 ID。v5 补齐同样排除所有被孤立交易引用的候选默认项。健康空账本仍初始化 19 项。没有缺项时跳过补齐专用的整库读取，运行期完整检查仍覆盖四表。`src/App.vue` 只持有简短提示，完整问题保留在诊断文件中。
+- `src/views/SettingsView.vue` 在操作开始前清除旧反馈。标准备份失败可转到诊断导出，恢复健康账本后隐藏旧诊断入口。过期预览和无法比较的记录均不得触发任何 clear。
+
+#### 验收与回归
+
+| 问题 | 验证文件及场景 |
 | --- | --- |
-| `src/services/ledger-snapshot.ts` | 通过 `readSnapshotInTransaction()` 在同一 Dexie 事务读取四张表。按主键排序后对完整记录内容 `JSON.stringify` 生成快照令牌，包含设置值、分类图标和所有可选字段，不依赖数量或 `updatedAt`。 |
-| `src/services/backup.ts` | `restoreBackup(data, expectedSnapshotToken)` 在同一 `rw` 事务中先重读四表、比较令牌，冲突时抛出 `RestoreConflictError`，随后才允许任何 `clear()`。正常写入仍使用原四表事务，异常由 Dexie 回滚。 |
-| `src/views/SettingsView.vue` | 文件解析成功后保存完整快照令牌。确认恢复时把令牌传入服务层，冲突时关闭过期预览并提示重新读取，避免继续使用旧确认状态。 |
+| A-H01、A-M04 | `tests/unit/ledger-snapshot.test.ts`、`tests/unit/backup-consistency.test.ts` 覆盖键序、值类型、引用、缺失令牌、两连接、并发恢复与零清表 |
+| A-H02、A-M01 | `tests/unit/diagnostic-backup.test.ts` 验证诊断文件真实 JSON 往返、共享二进制视图、不可恢复标记、四表扩展与失败边界 |
+| A-M02、A-M03 | `tests/unit/ledger-integrity.test.ts`、`tests/unit/refund.test.ts` 验证多个异常原单、字段定位、整数边界、旧库升级和原始关联不变 |
+| A-M05 | 重复列名压缩与最后一行变更测试，另以 3 万交易、3000 退款和最多 1.6 万异常记录测量耗时及预览堆内存 |
+| A-L01、A-L02 | `tests/unit/settings-recovery.test.ts` 和一致性测试覆盖实际下载、失败提示、重复点击、替换不同账本以及写请求成功后中止回滚 |
 
-回归场景覆盖预览后新增、修改、删除交易和退款，修改分类与设置，数量相同但内容变化，冲突时四表原样保留，令牌未变化时成功恢复，以及最后一张表写入失败的整体回滚。
+无并发语境的兼容性测试经 `tests/restore-with-preview.ts` 先读取真实隔离快照，再进入正式恢复服务。禁止在生产中引入绕过预览的备用入口。验证只使用独立 npm 依赖、合成账本和临时浏览器配置。真机验收清单见进度文档。
 
-#### R-H02 · 标准备份与诊断备份
-
-`src/domain/ledger-integrity.ts` 集中检查分类引用、交易类型、退款原单、退款方向、日期约束和累计金额。`createBackup()` 先读取一致快照、执行完整性检查，再执行既有 JSON v3 校验。任何异常均阻止标准备份，并通过 `BackupIntegrityError` 把问题交给设置页。`createDiagnosticBackup()` 仍读取同一四表快照，原样保留 transactions、refunds、categories、settings，附带 `restorable: false` 和问题列表。诊断文件使用独立 format，`parseBackupJson()` 不会接受它进入直接恢复流程。
-
-#### R-M01 · 分类、交易、退款关联
-
-`src/repositories/db.ts` 的 `inspectCategories()` 在 v5 升级和运行期补齐时读取同一事务中的三类账务数据。只有 `expense-12` 和 `income-5` 这两个新增 ID 的历史交易引用会阻止自动补入。原有 17 个分类在空分类表初始化时仍按旧规则补齐。异常关系只生成告警并保留原始交易、退款和分类 ID，禁止删除、修改或重新归类。补齐和告警都经过幂等规划，失败由升级事务整体回滚。
-
-#### 文件映射
-
-| 需求 | 当前实现位置 | 修改或新增文件 | 是否新增 |
-| --- | --- | --- | --- |
-| 完整快照与恢复冲突 | `src/services/backup.ts`、`src/views/SettingsView.vue` | `src/services/ledger-snapshot.ts`、上述两个文件 | 是，快照服务 |
-| 标准备份校验与诊断导出 | `src/services/backup.ts`、设置页数据管理区域 | `src/domain/ledger-integrity.ts`、`src/services/backup.ts`、`src/views/SettingsView.vue` | 是，完整性领域服务 |
-| 分类及退款关联检查 | `src/repositories/db.ts`、`src/domain/refund.ts` | `src/domain/ledger-integrity.ts`、`src/repositories/db.ts` | 是，完整性领域服务 |
-| 回归测试 | `tests/unit/backup.test.ts`、`tests/unit/settings-recovery.test.ts`、`tests/unit/schema-migration-v5.test.ts` | `tests/unit/backup-consistency.test.ts` 及相关测试 | 是 |
-
-#### 验收标准与风险
-
-- 同一恢复事务内令牌比较发生在清空前，任一表的内容变化都必须中止覆盖，不能只依赖数量或时间戳。
-- 正常备份必须通过完整性和 JSON v3 恢复校验。异常诊断备份只能用于核查，不得被普通恢复流程接受。
-- 迁移失败、恢复写失败和快照冲突均保留原账本。无法确认归属的历史数据不自动接管新默认分类。
-- 只在 fake-indexeddb、happy-dom、合成数据和本地自动化环境验证。iPhone Safari、主屏幕 PWA、系统文件选择器和 VoiceOver 仍需人工验收。
-
-本阶段完成后独立本地提交并停止，等待人工验收。未授权阶段不得开始。
+本轮本地提交后停止。Phase 2.2-B、Phase 2.2-C 和 Phase 3 须另行授权。
 
 ## 4. Phase 3 · 可选借贷管理（未授权）
 

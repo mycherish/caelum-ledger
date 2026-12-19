@@ -1,6 +1,7 @@
 import type { Transaction as DbTransaction } from 'dexie'
 import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
 import { db } from '../repositories/db'
+import { encodeLedgerValue, LedgerValueError } from './ledger-value'
 
 export interface LedgerSnapshot {
   transactions: Transaction[]
@@ -14,21 +15,76 @@ export interface LedgerSnapshotWithToken {
   token: string
 }
 
-function sortById<T extends { id: string }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => a.id.localeCompare(b.id))
+// 完整性检查必须区分缺失字段、显式 undefined 和负零等特殊数值。
+function scalar(value: unknown) {
+  return (
+    value === undefined ||
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0))
+  )
 }
 
-function sortSettings(rows: readonly AppSettings[]): AppSettings[] {
-  return [...rows].sort((a, b) => a.key.localeCompare(b.key))
+// 每行独立克隆。连续同形的扁平记录共享一次字段名，复杂行独立编码引用图。
+// 每段由类型前缀和换行分隔；JSON 字符串的换行会转义，用户字段无法与分隔符混淆。
+function* rowParts<T extends object>(rows: readonly T[], key: (row: T) => string) {
+  if (rows.some((row) => typeof key(row) !== 'string')) throw new LedgerValueError('主键类型异常')
+  // IndexedDB 的 getAll 通常已经按主键排列。
+  const ordered = rows.some((row, i) => i > 0 && key(row) < key(rows[i - 1]))
+    ? [...rows].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
+    : rows
+  let previousKeys: string[] = []
+  let columns: string[] = []
+  for (const row of ordered) {
+    const keys = Object.keys(row)
+    const sameKeys = keys.length === previousKeys.length && keys.every((name, i) => name === previousKeys[i])
+    const sorted = sameKeys ? columns : [...keys].sort()
+    const values = []
+    for (const name of sorted) {
+      const item = row[name as keyof T]
+      if (!scalar(item)) break
+      // 标量行没有用户数组，空数组可唯一表示显式 undefined。
+      values.push(item === undefined ? [] : item)
+    }
+    if (values.length !== keys.length || Array.isArray(row)) {
+      yield 'g' + JSON.stringify(encodeLedgerValue(row)) + '\n'
+      continue
+    }
+    if (!sameKeys) {
+      if (sorted.length !== columns.length || sorted.some((name, i) => name !== columns[i])) {
+        yield 'k' + JSON.stringify(sorted) + '\n'
+      }
+      columns = sorted
+      previousKeys = keys
+    }
+    yield 'v' + JSON.stringify(values) + '\n'
+  }
+}
+
+function* snapshotParts(snapshot: LedgerSnapshot) {
+  yield 'transactions\n'
+  yield* rowParts(snapshot.transactions, (row) => row.id)
+  yield 'refunds\n'
+  yield* rowParts(snapshot.refunds, (row) => row.id)
+  yield 'categories\n'
+  yield* rowParts(snapshot.categories, (row) => row.id)
+  yield 'settings\n'
+  yield* rowParts(snapshot.settings, (row) => row.key)
 }
 
 export function snapshotToken(snapshot: LedgerSnapshot): string {
-  return JSON.stringify({
-    transactions: sortById(snapshot.transactions),
-    refunds: sortById(snapshot.refunds),
-    categories: sortById(snapshot.categories),
-    settings: sortSettings(snapshot.settings),
-  })
+  return Array.from(snapshotParts(snapshot)).join('')
+}
+
+// 最终事务内逐段比较，不构造第二份全库字符串。
+export function matchesSnapshot(snapshot: LedgerSnapshot, token: string): boolean {
+  let offset = 0
+  for (const part of snapshotParts(snapshot)) {
+    if (!token.startsWith(part, offset)) return false
+    offset += part.length
+  }
+  return offset === token.length
 }
 
 export async function readSnapshotInTransaction(transaction: DbTransaction): Promise<LedgerSnapshot> {
@@ -41,9 +97,11 @@ export async function readSnapshotInTransaction(transaction: DbTransaction): Pro
   return { transactions, refunds, categories, settings }
 }
 
+export function readLedgerTables(): Promise<LedgerSnapshot> {
+  return db.transaction('r', db.transactions, db.refunds, db.categories, db.settings, readSnapshotInTransaction)
+}
+
 export async function readLedgerSnapshot(): Promise<LedgerSnapshotWithToken> {
-  return db.transaction('r', db.transactions, db.refunds, db.categories, db.settings, async (transaction) => {
-    const snapshot = await readSnapshotInTransaction(transaction)
-    return { snapshot, token: snapshotToken(snapshot) }
-  })
+  const snapshot = await readLedgerTables()
+  return { snapshot, token: snapshotToken(snapshot) }
 }

@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { BackupIntegrityError, createBackup, createDiagnosticBackup, downloadFile, exportCsv, parseBackupJson, restoreBackup } from '../services/backup'
+import {
+  createBackup,
+  createDiagnosticBackup,
+  downloadFile,
+  exportCsv,
+  parseBackupJson,
+  restoreBackup,
+  RestoreConflictError,
+} from '../services/backup'
+import { LedgerValueError } from '../services/ledger-value'
 import { readLedgerSnapshot } from '../services/ledger-snapshot'
 import { planV5Categories } from '../domain/category'
 import type { BackupFile } from '../domain/types'
@@ -10,11 +19,13 @@ import CategoryManager from '../components/CategoryManager.vue'
 
 const message = ref('')
 const errorMessage = ref('')
-const pendingBackup = shallowRef<BackupFile | null>(null)
-const pendingSnapshotToken = ref<string | null>(null)
+const preview = shallowRef<{ backup: BackupFile; token: string } | null>(null)
+const pendingBackup = computed(() => preview.value?.backup)
 const currentTransactionCount = ref(0)
 const currentRefundCount = ref(0)
 const restoring = ref(false)
+const fileBusy = ref(false)
+const fileDisabled = computed(() => fileBusy.value || !!preview.value)
 const emptyConfirmed = ref(false)
 const route = useRoute()
 const router = useRouter()
@@ -29,76 +40,84 @@ const backupTransactionCount = computed(() => pendingBackup.value?.transactions.
 const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
 const categoryPlan = computed(() => pendingBackup.value && planV5Categories(pendingBackup.value.categories))
 const pendingEmpty = computed(() => backupTransactionCount.value === 0)
-const canConfirm = computed(() => !!pendingBackup.value && !restoring.value && (!pendingEmpty.value || emptyConfirmed.value))
+const canConfirm = computed(
+  () => !!pendingBackup.value && !restoring.value && (!pendingEmpty.value || emptyConfirmed.value),
+)
 
-async function backup() {
-  try {
-    const data = await createBackup()
-    downloadFile(`caelum-ledger-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
-    message.value = '备份文件已生成'
-    errorMessage.value = ''
-    diagnosticAvailable.value = false
-  } catch (error) {
-    diagnosticAvailable.value = error instanceof BackupIntegrityError
-    errorMessage.value = error instanceof Error ? error.message : '备份失败，请稍后重试'
-  }
+function clearFeedback() {
+  message.value = ''
+  errorMessage.value = ''
 }
 
-async function diagnosticBackup() {
-  const data = await createDiagnosticBackup()
-  downloadFile(`caelum-ledger-diagnostic-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')
-  message.value = '诊断备份已生成，仅用于保留原始数据，不能直接恢复'
-  errorMessage.value = ''
+async function backup(diagnostic = false) {
+  if (fileDisabled.value) return
+  fileBusy.value = true
+  clearFeedback()
+  try {
+    const data = diagnostic ? await createDiagnosticBackup() : await createBackup()
+    const name = diagnostic ? 'caelum-ledger-diagnostic' : 'caelum-ledger'
+    const content = diagnostic ? JSON.stringify(data) : JSON.stringify(data, null, 2)
+    downloadFile(`${name}-${new Date().toISOString().slice(0, 10)}.json`, content, 'application/json')
+    diagnosticAvailable.value = diagnostic
+    message.value = diagnostic ? '诊断备份已生成，仅用于保留原始数据，不能直接恢复' : '备份文件已生成'
+  } catch (error) {
+    diagnosticAvailable.value = true
+    const reason = error instanceof Error ? error.message : '未生成文件，请稍后重试'
+    errorMessage.value = diagnostic ? `诊断备份失败，${reason}` : reason
+  } finally {
+    fileBusy.value = false
+  }
 }
 
 async function restore(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  message.value = ''
-  errorMessage.value = ''
+  if (!file || fileDisabled.value) return
+  fileBusy.value = true
+  clearFeedback()
   try {
     const backup = parseBackupJson(await file.text())
     const current = await readLedgerSnapshot()
     currentTransactionCount.value = current.snapshot.transactions.length
     currentRefundCount.value = current.snapshot.refunds.length
-    pendingSnapshotToken.value = current.token
-    pendingBackup.value = backup
+    preview.value = { backup, token: current.token }
     emptyConfirmed.value = false
   } catch (error) {
-    pendingBackup.value = null
+    preview.value = null
+    if (error instanceof LedgerValueError) diagnosticAvailable.value = true
     errorMessage.value = error instanceof Error ? error.message : '读取备份文件失败，请重试'
+  } finally {
+    fileBusy.value = false
   }
 }
 
 function cancelRestore() {
   if (restoring.value) return
-  pendingBackup.value = null
-  pendingSnapshotToken.value = null
+  preview.value = null
   emptyConfirmed.value = false
   errorMessage.value = ''
   message.value = '已取消恢复，账本未改变'
 }
 
 async function confirmRestore() {
-  if (!canConfirm.value || !pendingBackup.value) return
-  const backup = pendingBackup.value
+  if (!canConfirm.value || !preview.value) return
+  const { backup, token } = preview.value
   const added = categoryPlan.value?.missing.length ?? 0
   restoring.value = true
-  message.value = ''
-  errorMessage.value = ''
+  clearFeedback()
   try {
-    await restoreBackup(backup, pendingSnapshotToken.value ?? undefined)
-    pendingBackup.value = null
+    await restoreBackup(backup, token)
+    preview.value = null
     emptyConfirmed.value = false
-    currentTransactionCount.value = backup.transactions.length
+    diagnosticAvailable.value = false
     message.value = `恢复成功：已导入 ${backup.transactions.length} 笔账单、${backup.refunds.length} 笔退款、${backup.categories.length} 个分类`
     if (added) message.value += `，另补齐 ${added} 个默认分类`
   } catch (error) {
-    if (error instanceof Error && error.name === 'RestoreConflictError') {
-      pendingBackup.value = null
-      pendingSnapshotToken.value = null
+    if (error instanceof RestoreConflictError || error instanceof LedgerValueError) {
+      preview.value = null
+      emptyConfirmed.value = false
+      if (error instanceof LedgerValueError) diagnosticAvailable.value = true
     }
     errorMessage.value = error instanceof Error ? error.message : '恢复失败，请稍后重试'
   } finally {
@@ -154,11 +173,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     <div class="settings-group">
       <h2>数据管理</h2>
       <div class="settings-card">
-        <button class="setting-row" @click="backup"><span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b>›</b></button>
-        <button v-if="diagnosticAvailable" class="setting-row" type="button" @click="diagnosticBackup">
+        <button class="setting-row" type="button" :disabled="fileDisabled" @click="backup()">
+          <span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b aria-hidden="true">›</b>
+        </button>
+        <button v-if="diagnosticAvailable" class="setting-row" type="button" :disabled="fileDisabled" @click="backup(true)">
           <span><strong>导出诊断备份</strong><small>保留原始异常数据，仅供核查，不能直接恢复</small></span><b aria-hidden="true">›</b>
         </button>
-        <label class="setting-row file-row"><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b>›</b><input type="file" accept="application/json,.json" @change="restore" /></label>
+        <label class="setting-row file-row">
+          <span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b aria-hidden="true">›</b>
+          <input type="file" accept="application/json,.json" :disabled="fileDisabled" @change="restore" />
+        </label>
         <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
         <RouterLink class="setting-row" to="/import"><span><strong>导入 CSV</strong><small>先映射、预览核对，再追加到账本</small></span><b>›</b></RouterLink>
       </div>
@@ -182,8 +206,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <button class="setting-row" type="button" @click="openDevBirthdayPreview"><span><strong>生日彩蛋测试</strong><small>仅开发环境 · 重置并直接打开完整流程</small></span><b>›</b></button>
       </div>
     </div>
-    <p v-if="message" class="notice">{{ message }}</p>
-    <p v-if="errorMessage && !pendingBackup" class="notice notice-error">{{ errorMessage }}</p>
+    <p v-if="message" class="notice" role="status">{{ message }}</p>
+    <p v-if="errorMessage && !pendingBackup" class="notice notice-error" role="alert">{{ errorMessage }}</p>
     <p class="settings-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p>
   </section>
   <Teleport to="body">

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { birthdayVideoRepository } from '../../src/repositories/birthday-video'
 import { db } from '../../src/repositories/db'
 import { BIRTHDAY_VIDEO_ID, type BirthdayVideoRecord, type BirthdayVideoStoredRecord } from '../../src/domain/birthday-video'
-import { restoreBackup } from '../../src/services/backup'
+import { restoreWithPreview } from '../restore-with-preview'
 import { importBirthdayVideo } from '../../src/services/birthday-video-import'
 
 const DB_NAME = 'caelum-ledger'
@@ -136,7 +136,7 @@ describe('Dexie v5 升级与生日视频仓储', () => {
 
   it('恢复账本 JSON 不会覆盖或删除生日视频', async () => {
     await birthdayVideoRepository.save(record())
-    await restoreBackup({ format: 'caelum-ledger-backup', schemaVersion: 1, exportedAt: new Date().toISOString(), transactions: [], categories: [], settings: [] })
+    await restoreWithPreview({ format: 'caelum-ledger-backup', schemaVersion: 1, exportedAt: new Date().toISOString(), transactions: [], categories: [], settings: [] })
     expect(await db.transactions.count()).toBe(0)
     expect(await birthdayVideoRepository.getMetadata()).not.toBeNull()
   })

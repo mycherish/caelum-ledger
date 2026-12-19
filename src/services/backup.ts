@@ -1,12 +1,10 @@
-import { isV5Default, planV5Categories } from '../domain/category'
+import { planV5Categories } from '../domain/category'
+import { encodeLedgerValue, isJsonTree, LedgerValueError, type ValueGraph } from './ledger-value'
 import { db } from '../repositories/db'
 import { ledgerRepository } from '../repositories/ledger'
-import { isValidLocalDate, isValidLocalTime } from '../domain/date'
-import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
-import { groupRefunds, validateRefunds } from '../domain/refund'
 import { inspectLedgerIntegrity, type LedgerIntegrityIssue } from '../domain/ledger-integrity'
-import { readLedgerSnapshot, readSnapshotInTransaction, snapshotToken, type LedgerSnapshot } from './ledger-snapshot'
-import type { AppSettings, BackupFile, Category, Refund, Transaction, TransactionType } from '../domain/types'
+import { matchesSnapshot, readLedgerTables, readSnapshotInTransaction, type LedgerSnapshot } from './ledger-snapshot'
+import type { BackupFile } from '../domain/types'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
 const DIAGNOSTIC_BACKUP_FORMAT = 'caelum-ledger-diagnostic-backup'
@@ -26,17 +24,16 @@ export class BackupIntegrityError extends Error {
   }
 }
 
-export interface DiagnosticBackupFile {
+export type DiagnosticBackupFile = {
   format: typeof DIAGNOSTIC_BACKUP_FORMAT
   schemaVersion: 3
   exportedAt: string
   restorable: false
   integrityIssues: LedgerIntegrityIssue[]
-  transactions: Transaction[]
-  refunds: Refund[]
-  categories: Category[]
-  settings: AppSettings[]
-}
+} & (
+  | ({ encoding: 'json' } & LedgerSnapshot)
+  | ({ encoding: 'structured-rows-v1' } & Record<keyof LedgerSnapshot, ValueGraph[]>)
+)
 
 function invalid(message: string): never {
   throw new Error(message)
@@ -46,170 +43,65 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isTransactionType(value: unknown): value is TransactionType {
-  return value === 'expense' || value === 'income'
-}
+const tableNames = ['transactions', 'refunds', 'categories', 'settings'] as const
+const optionalKeys = {
+  transactions: ['time', 'project', 'importKey'],
+  refunds: ['time'],
+  categories: [],
+  settings: [],
+} as const
+const tableLabels = { transactions: '账单', refunds: '退款', categories: '分类', settings: '设置' }
 
-function isSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value)
-}
-
-function requireNonEmptyString(value: unknown, message: string): string {
-  if (typeof value !== 'string' || value.length === 0) invalid(message)
-  return value
-}
-
-function requireText(value: unknown, message: string): string {
-  if (typeof value !== 'string') invalid(message)
-  return value
-}
-
-function requireTimestamp(value: unknown, message: string): number {
-  if (!isSafeInteger(value) || value < 0) invalid(message)
-  return value
-}
-
-function requireAmount(value: unknown, message: string): number {
-  if (!isSafeInteger(value) || value <= 0) invalid(message)
-  return value
-}
-
-function validateTransaction(value: unknown, index: number): Transaction {
-  if (!isRecord(value)) invalid(`第 ${index + 1} 条账单数据无效`)
-
-  const id = requireNonEmptyString(value.id, `第 ${index + 1} 条账单缺少有效 ID`)
-  const type = value.type
-  if (!isTransactionType(type)) invalid(`第 ${index + 1} 条账单的收支类型无效`)
-  const amount = requireAmount(value.amount, `第 ${index + 1} 条账单的金额必须是大于 0 的整数分`)
-  const categoryId = requireNonEmptyString(value.categoryId, `第 ${index + 1} 条账单缺少分类 ID`)
-  const date = requireNonEmptyString(value.date, `第 ${index + 1} 条账单缺少日期`)
-  if (!isValidLocalDate(date)) invalid(`第 ${index + 1} 条账单的日期无效`)
-  const note = requireText(value.note, `第 ${index + 1} 条账单的备注无效`)
-  const createdAt = requireTimestamp(value.createdAt, `第 ${index + 1} 条账单的创建时间无效`)
-  const updatedAt = requireTimestamp(value.updatedAt, `第 ${index + 1} 条账单的更新时间无效`)
-
-  let time: string | undefined
-  if (value.time !== undefined) {
-    if (typeof value.time !== 'string' || !isValidLocalTime(value.time)) invalid(`第 ${index + 1} 条账单的时间无效`)
-    time = value.time
+// 所有入口共用领域校验。文件另检查 JSON 能否无损表达每行，仓储的可选空字段允许缺省。
+function inspectSnapshot(snapshot: LedgerSnapshot): LedgerIntegrityIssue[] {
+  const { issues } = inspectLedgerIntegrity(snapshot)
+  for (const table of tableNames) {
+    for (const [index, row] of snapshot[table].entries()) {
+      if (isJsonTree(row, optionalKeys[table])) continue
+      const key = table === 'settings' ? snapshot.settings[index].key : snapshot[table][index].id
+      const id = typeof key === 'string' ? key : undefined
+      issues.push({
+        code: 'non-json-value',
+        message: `第 ${index + 1} 条${tableLabels[table]}含有无法用 JSON 无损表示的值`,
+        ...{
+          transactions: { transactionId: id },
+          refunds: { refundId: id },
+          categories: { categoryId: id },
+          settings: { settingKey: id },
+        }[table],
+      })
+    }
   }
-
-  let project: string | undefined
-  if (value.project !== undefined) {
-    if (typeof value.project !== 'string') invalid(`第 ${index + 1} 条账单的项目无效`)
-    project = normalizeProjectName(value.project)
-    if (!project || project.length > PROJECT_MAX_LENGTH) invalid(`第 ${index + 1} 条账单的项目无效`)
-  }
-
-  let importKey: string | undefined
-  if (value.importKey !== undefined) {
-    if (typeof value.importKey !== 'string' || value.importKey.length === 0) invalid(`第 ${index + 1} 条账单的导入标识无效`)
-    importKey = value.importKey
-  }
-
-  return { id, type, amount, categoryId, date, note, createdAt, updatedAt, ...(time ? { time } : {}), ...(project ? { project } : {}), ...(importKey ? { importKey } : {}) }
+  return issues
 }
 
-function validateRefund(value: unknown, index: number): Refund {
-  const label = `第 ${index + 1} 条退款`
-  if (!isRecord(value)) invalid(`${label}数据无效`)
-  return {
-    id: requireNonEmptyString(value.id, `${label}缺少 ID`),
-    transactionId: requireNonEmptyString(value.transactionId, `${label}缺少原账单 ID`),
-    amount: requireAmount(value.amount, `${label}金额无效`),
-    date: requireText(value.date, `${label}日期无效`),
-    ...(value.time === undefined ? {} : { time: requireText(value.time, `${label}时间无效`) }),
-    note: requireText(value.note, `${label}备注无效`),
-    createdAt: requireTimestamp(value.createdAt, `${label}创建时间无效`),
-    updatedAt: requireTimestamp(value.updatedAt, `${label}更新时间无效`),
+function checkBackupFile(data: unknown): BackupFile {
+  if (!isRecord(data)) invalid('备份文件格式无效')
+  if (data.format !== BACKUP_FORMAT || data.restorable === false) invalid('不支持此备份文件或版本')
+  if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== SCHEMA_VERSION)
+    invalid('备份文件版本不兼容，仅支持 schemaVersion 1、2 或 3')
+  if (data.schemaVersion !== SCHEMA_VERSION && data.refunds !== undefined) invalid('旧版备份不应包含退款数据')
+  const refunds = data.schemaVersion === SCHEMA_VERSION ? data.refunds : []
+  if (!Array.isArray(refunds)) invalid('备份文件缺少退款数据')
+  const { transactions, categories, settings, exportedAt } = data
+  if (!Array.isArray(transactions) || !Array.isArray(categories) || !Array.isArray(settings)) {
+    invalid('备份文件缺少账单、分类或设置数据')
   }
-}
-
-function validateCategory(value: unknown, index: number): Category {
-  if (!isRecord(value)) invalid(`第 ${index + 1} 个分类数据无效`)
-
-  const id = requireNonEmptyString(value.id, `第 ${index + 1} 个分类缺少有效 ID`)
-  const name = requireNonEmptyString(value.name, `第 ${index + 1} 个分类名称无效`)
-  const type = value.type
-  if (!isTransactionType(type)) invalid(`第 ${index + 1} 个分类的收支类型无效`)
-  const icon = requireNonEmptyString(value.icon, `第 ${index + 1} 个分类缺少图标`)
-  const sortOrder = requireTimestamp(value.sortOrder, `第 ${index + 1} 个分类的排序值无效`)
-  const isActive = value.isActive
-  if (typeof isActive !== 'boolean') invalid(`第 ${index + 1} 个分类的启用状态无效`)
-
-  const row: Category = { id, name, type, icon, sortOrder, isActive }
-  if (value.defaultOrigin === 'v5' && isV5Default({ ...row, defaultOrigin: 'v5' })) row.defaultOrigin = 'v5'
-  return row
-}
-
-// 在事务前重建每层 JSON，避免嵌套的响应式代理进入 IndexedDB。
-function copySettingValue(value: unknown): unknown {
-  if (value === null || typeof value === 'boolean' || typeof value === 'string' || Number.isFinite(value)) return value
-  if (Array.isArray(value)) return Array.from(value, copySettingValue)
-  if (isRecord(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copySettingValue(item)]))
+  if (typeof exportedAt !== 'string' || !exportedAt) invalid('备份文件缺少导出时间')
+  const snapshot = { transactions, refunds, categories, settings }
+  for (const table of tableNames) {
+    for (const [index, row] of snapshot[table].entries()) {
+      if (!isRecord(row)) invalid(`第 ${index + 1} 条${tableLabels[table]}数据无效`)
+    }
   }
-  invalid('设置值必须是有效的 JSON 数据')
-}
-
-function validateSetting(value: unknown, index: number): AppSettings {
-  if (!isRecord(value)) invalid(`第 ${index + 1} 项设置数据无效`)
-
-  const key = requireNonEmptyString(value.key, `第 ${index + 1} 项设置缺少有效 key`)
-  if (!Object.prototype.hasOwnProperty.call(value, 'value')) invalid(`第 ${index + 1} 项设置缺少 value`)
-  const updatedAt = requireTimestamp(value.updatedAt, `第 ${index + 1} 项设置的更新时间无效`)
-
-  return { key, value: copySettingValue(value.value), updatedAt }
+  const [issue] = inspectSnapshot(snapshot)
+  if (issue) invalid(issue.message)
+  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt, ...snapshot }
 }
 
 export function validateBackup(data: unknown): BackupFile {
-  if (!isRecord(data)) invalid('备份文件格式无效')
-  if (data.format !== BACKUP_FORMAT) invalid('不支持此备份文件或版本')
-  if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== SCHEMA_VERSION) invalid('备份文件版本不兼容，仅支持 schemaVersion 1、2 或 3')
-  if (data.schemaVersion !== SCHEMA_VERSION && data.refunds !== undefined) invalid('旧版备份不应包含退款数据')
-  const rawRefunds = data.schemaVersion === SCHEMA_VERSION ? data.refunds : []
-  if (!Array.isArray(rawRefunds)) invalid('备份文件缺少退款数据')
-  const refunds = rawRefunds.map(validateRefund)
-  if (!Array.isArray(data.transactions) || !Array.isArray(data.categories) || !Array.isArray(data.settings)) {
-    invalid('备份文件缺少账单、分类或设置数据')
-  }
-
-  const exportedAt = requireNonEmptyString(data.exportedAt, '备份文件缺少导出时间')
-  const transactions = data.transactions.map((item, index) => validateTransaction(item, index))
-  const categories = data.categories.map((item, index) => validateCategory(item, index))
-  const settings = data.settings.map((item, index) => validateSetting(item, index))
-
-  const transactionById = new Map<string, Transaction>()
-  for (const transaction of transactions) {
-    if (transactionById.has(transaction.id)) invalid(`备份文件存在重复的账单 ID：${transaction.id}`)
-    transactionById.set(transaction.id, transaction)
-  }
-  if (new Set(refunds.map(item => item.id)).size !== refunds.length) invalid('备份文件存在重复的退款 ID')
-  for (const [id, items] of groupRefunds(refunds)) {
-    validateRefunds(transactionById.get(id), items)
-  }
-
-  const categoryIds = new Set<string>()
-  const categoryById = new Map<string, Category>()
-  for (const category of categories) {
-    if (categoryIds.has(category.id)) invalid(`备份文件存在重复的分类 ID：${category.id}`)
-    categoryIds.add(category.id)
-    categoryById.set(category.id, category)
-  }
-
-  const settingKeys = new Set<string>()
-  for (const setting of settings) {
-    if (settingKeys.has(setting.key)) invalid(`备份文件存在重复的设置项：${setting.key}`)
-    settingKeys.add(setting.key)
-  }
-
-  for (const [index, transaction] of transactions.entries()) {
-    const category = categoryById.get(transaction.categoryId)
-    if (!category) invalid(`第 ${index + 1} 条账单引用了不存在的分类：${transaction.categoryId}`)
-    if (category.type !== transaction.type) invalid(`第 ${index + 1} 条账单的分类与收支类型不一致`)
-  }
-
-  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt, transactions, refunds, categories, settings }
+  // 验证可无损表达后脱离 Vue Proxy，保留项目原文和历史扩展。写事务等待期间输入也不会变化。
+  return JSON.parse(JSON.stringify(checkBackupFile(data)))
 }
 
 export function parseBackupJson(text: string): BackupFile {
@@ -219,54 +111,48 @@ export function parseBackupJson(text: string): BackupFile {
   } catch {
     invalid('备份文件不是有效的 JSON，请选择由本应用导出的备份文件')
   }
-  return validateBackup(data)
-}
-
-function snapshotBackup(snapshot: LedgerSnapshot): BackupFile {
-  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
-}
-
-function inspectSnapshot(snapshot: LedgerSnapshot): LedgerIntegrityIssue[] {
-  const issues = [...inspectLedgerIntegrity(snapshot).blocking]
-  try {
-    validateBackup(snapshotBackup(snapshot))
-  } catch (error) {
-    issues.push({
-      code: 'invalid-record',
-      message: error instanceof Error ? error.message : '账本数据无法生成可恢复备份',
-    })
-  }
-  return issues.filter((issue, index, all) => all.findIndex((item) => item.message === issue.message) === index)
+  // 文件刚刚解析，预览无需再次拷贝整个账本。
+  return checkBackupFile(data)
 }
 
 export async function createBackup(): Promise<BackupFile> {
-  const { snapshot } = await readLedgerSnapshot()
+  const snapshot = await readLedgerTables()
   const issues = inspectSnapshot(snapshot)
   if (issues.length) throw new BackupIntegrityError(issues)
-  return validateBackup(snapshotBackup(snapshot))
+  return { format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...snapshot }
 }
 
 export async function createDiagnosticBackup(): Promise<DiagnosticBackupFile> {
-  const { snapshot } = await readLedgerSnapshot()
-  return {
+  const snapshot = await readLedgerTables()
+  const header = {
     format: DIAGNOSTIC_BACKUP_FORMAT,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     restorable: false,
     integrityIssues: inspectSnapshot(snapshot),
-    ...snapshot,
+  } as const
+  if (tableNames.every((table) => snapshot[table].every((row) => isJsonTree(row)))) {
+    return { ...header, encoding: 'json', ...snapshot }
+  }
+  // IndexedDB 逐行结构化克隆，引用只在一行内共享。标签只在独立诊断格式中解释。
+  return {
+    ...header,
+    encoding: 'structured-rows-v1',
+    transactions: snapshot.transactions.map(encodeLedgerValue),
+    refunds: snapshot.refunds.map(encodeLedgerValue),
+    categories: snapshot.categories.map(encodeLedgerValue),
+    settings: snapshot.settings.map(encodeLedgerValue),
   }
 }
 
-export async function restoreBackup(data: unknown, expectedSnapshotToken?: string): Promise<void> {
+export async function restoreBackup(data: unknown, expectedSnapshotToken: string): Promise<void> {
+  if (typeof expectedSnapshotToken !== 'string' || !expectedSnapshotToken) throw new RestoreConflictError()
   const file = validateBackup(data)
   const { missing } = planV5Categories(file.categories)
   try {
     await db.transaction('rw', db.transactions, db.refunds, db.categories, db.settings, async (transaction) => {
-      if (expectedSnapshotToken !== undefined) {
-        const current = await readSnapshotInTransaction(transaction)
-        if (snapshotToken(current) !== expectedSnapshotToken) throw new RestoreConflictError()
-      }
+      const current = await readSnapshotInTransaction(transaction)
+      if (!matchesSnapshot(current, expectedSnapshotToken)) throw new RestoreConflictError()
       await db.transactions.clear()
       await db.refunds.clear()
       await db.categories.clear()
@@ -277,7 +163,7 @@ export async function restoreBackup(data: unknown, expectedSnapshotToken?: strin
       await db.settings.bulkAdd(file.settings)
     })
   } catch (error) {
-    if (error instanceof RestoreConflictError) throw error
+    if (error instanceof RestoreConflictError || error instanceof LedgerValueError) throw error
     throw new Error('恢复失败：数据库写入未完成，原账本已保留')
   }
 }

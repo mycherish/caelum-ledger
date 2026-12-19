@@ -6,7 +6,8 @@ import { isDefaultCategory, prepareCategory, type CategoryDraft } from '../../sr
 import { db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository as ledger } from '../../src/repositories/ledger'
 import { refundRepository } from '../../src/repositories/refund'
-import { createBackup, createLedgerCsv, restoreBackup } from '../../src/services/backup'
+import { createBackup, createLedgerCsv } from '../../src/services/backup'
+import { restoreWithPreview } from '../restore-with-preview'
 
 const draft: CategoryDraft = { type: 'expense', name: '宠物', icon: 'paw-print', isActive: true }
 
@@ -125,7 +126,7 @@ describe('分类持久化与历史数据', () => {
     expect(backup.schemaVersion).toBe(3)
     expect(db.verno).toBe(5)
     await db.categories.clear()
-    await restoreBackup(JSON.parse(JSON.stringify(backup)))
+    await restoreWithPreview(JSON.parse(JSON.stringify(backup)))
     expect(await db.categories.get(original.id)).toEqual(disabled)
     expect(await db.refunds.get(refundId)).toEqual(refund)
     const active = await ledger.saveCategory({ ...disabled, isActive: true }, disabled)
@@ -137,7 +138,7 @@ describe('分类持久化与历史数据', () => {
     const before = await createBackup()
     const history = { ...draft, id: 'history', icon: '宠', sortOrder: 20 }
     const unknown = { ...history, id: 'unknown', name: '旧分类', icon: 'some-old-symbol' }
-    await restoreBackup({
+    await restoreWithPreview({
       ...before,
       schemaVersion,
       categories: [...before.categories, history, unknown],
@@ -152,14 +153,14 @@ describe('分类持久化与历史数据', () => {
     const exported = await createBackup()
     expect(exported.schemaVersion).toBe(3)
     expect(exported.categories).toEqual(expect.arrayContaining([...before.categories, edited, unknown]))
-    await restoreBackup(JSON.parse(JSON.stringify(exported)))
+    await restoreWithPreview(JSON.parse(JSON.stringify(exported)))
     expect((await createBackup()).categories).toEqual(exported.categories)
   })
 
   it.each([1, 2, 3])('旧 JSON v%i 的目录外图标、长名称和排序保持原值', async (schemaVersion) => {
     const legacy = { ...draft, id: 'legacy', icon: '旧', sortOrder: 99, name: '这是一个很长很长很长的旧分类名称' }
     const backup = await createBackup()
-    await restoreBackup({
+    await restoreWithPreview({
       ...backup,
       schemaVersion,
       categories: [legacy],
@@ -207,7 +208,7 @@ it('多字符历史图标在 JSON 和改名后保持原值', async () => {
   try {
     const original = { ...draft, id: 'old-icon', icon: '旧图标-legacy', sortOrder: 99 }
     await db.categories.put(original)
-    await restoreBackup(JSON.parse(JSON.stringify(await createBackup())))
+    await restoreWithPreview(JSON.parse(JSON.stringify(await createBackup())))
     await ledger.saveCategory({ ...original, name: '保留原图标' }, original)
     expect((await createBackup()).categories.find((c) => c.id === original.id)?.icon).toBe(original.icon)
   } finally {

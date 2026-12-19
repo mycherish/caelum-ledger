@@ -8,7 +8,8 @@ import type { Category, Transaction } from '../../src/domain/types'
 import { categoryIntegrity, db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository } from '../../src/repositories/ledger'
 import { refundRepository } from '../../src/repositories/refund'
-import { createBackup, createLedgerCsv, restoreBackup } from '../../src/services/backup'
+import { createBackup, createLedgerCsv } from '../../src/services/backup'
+import { restoreWithPreview } from '../restore-with-preview'
 
 const expense: Category = {
   id: 'expense-12',
@@ -159,7 +160,7 @@ it.each([1, 2, 3])('JSON v%i 补齐、重开、再导出为 v3 并恢复保持�
     settings: [setting],
     refunds: schemaVersion === 3 ? [refund] : undefined,
   }
-  await restoreBackup(JSON.parse(JSON.stringify(file)))
+  await restoreWithPreview(JSON.parse(JSON.stringify(file)))
   db.close()
   await initializeDatabase()
   const exported = await createBackup()
@@ -171,7 +172,7 @@ it.each([1, 2, 3])('JSON v%i 补齐、重开、再导出为 v3 并恢复保持�
   })
   expect(exported.categories).toHaveLength(19)
   expect(exported.categories).toEqual(expect.arrayContaining([...old, addedExpense, addedIncome]))
-  await restoreBackup(JSON.parse(JSON.stringify(exported)))
+  await restoreWithPreview(JSON.parse(JSON.stringify(exported)))
   expect(await createBackup()).toEqual({ ...exported, exportedAt: expect.any(String) })
 })
 
@@ -182,9 +183,9 @@ it('恢复时 ID 被占用及自定义同名都不覆盖，坏引用在补齐前
   const file = { ...(await createBackup()), categories: [occupied, custom] }
   expect(planV5Categories(file.categories)).toEqual({ missing: [], conflicts: [expense] })
   expect(isDefaultCategory(occupied)).toBe(false)
-  await restoreBackup(file)
+  await restoreWithPreview(file)
   await expect(
-    restoreBackup({ ...file, categories: old, transactions: [{ ...tx, categoryId: expense.id }] }),
+    restoreWithPreview({ ...file, categories: old, transactions: [{ ...tx, categoryId: expense.id }] }),
   ).rejects.toThrow('不存在的分类')
   expect(await db.categories.toArray()).toEqual([custom, occupied])
 })
@@ -245,7 +246,7 @@ it('升级与旧备份保留相同 ID、名称、图标的自定义分类，改�
   const occupied = (await db.categories.get(expense.id))!
   await ledgerRepository.saveCategory({ ...occupied, name: expense.name }, occupied)
   const file = JSON.parse(JSON.stringify(await createBackup()))
-  await restoreBackup(file)
+  await restoreWithPreview(file)
   for (const row of [expense, income]) {
     const current = (await db.categories.get(row.id))!
     expect(current).toEqual(row)
@@ -257,7 +258,7 @@ it('升级与旧备份保留相同 ID、名称、图标的自定义分类，改�
 it('新增默认分类仅允许恢复且事务内拒绝同方向重名，恢复后不能再次停用', async () => {
   await initializeDatabase()
   await db.categories.update(income.id, { isActive: false })
-  await restoreBackup(JSON.parse(JSON.stringify(await createBackup())))
+  await restoreWithPreview(JSON.parse(JSON.stringify(await createBackup())))
   const inactive = (await db.categories.get(income.id))!
   expect(isDefaultCategory(inactive)).toBe(true)
   await db.categories.add({ ...income, id: 'duplicate', name: ' 礼金 ' })
@@ -382,7 +383,7 @@ it('停用同名自定义分类改名后原子补齐，历史交易、退款与�
   expect(snapshot.categories).toHaveLength(20)
   expect(snapshot.transactions).toEqual([original])
   expect(snapshot.refunds).toEqual([refund])
-  await restoreBackup(JSON.parse(JSON.stringify(snapshot)))
+  await restoreWithPreview(JSON.parse(JSON.stringify(snapshot)))
   await initializeDatabase()
   expect(await createBackup()).toEqual({ ...snapshot, exportedAt: expect.any(String) })
 })

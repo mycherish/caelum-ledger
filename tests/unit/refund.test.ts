@@ -5,7 +5,10 @@ import { db, initializeDatabase } from '../../src/repositories/db'
 import { ledgerRepository as ledger } from '../../src/repositories/ledger'
 import { refundRepository as refunds } from '../../src/repositories/refund'
 import { createBackup, restoreBackup, validateBackup } from '../../src/services/backup'
+import { readLedgerSnapshot } from '../../src/services/ledger-snapshot'
+import { restoreWithPreview } from '../restore-with-preview'
 import { refundSummary } from '../../src/domain/refund'
+import { V3_DEFAULT_CATEGORIES } from '../../src/domain/categories'
 import type { Transaction } from '../../src/domain/types'
 
 const original: Transaction = {
@@ -31,6 +34,7 @@ beforeAll(async () => {
     birthdayVideos: 'id',
   })
   await legacy.open()
+  await legacy.table('categories').bulkAdd([...V3_DEFAULT_CATEGORIES])
   await legacy.table('transactions').add(original)
   await legacy.table('birthdayVideos').add({ id: 'video', size: 12 })
   legacy.close()
@@ -114,9 +118,9 @@ describe('退款备份', () => {
     expect(file.refunds).toHaveLength(1)
     const { refunds: saved, ...legacy } = file
     for (const schemaVersion of [1, 2]) {
-      await restoreBackup({ ...legacy, schemaVersion })
+      await restoreWithPreview({ ...legacy, schemaVersion })
       expect(await refunds.count()).toBe(0)
-      await restoreBackup(JSON.parse(JSON.stringify(file)))
+      await restoreWithPreview(JSON.parse(JSON.stringify(file)))
       expect(await db.refunds.toArray()).toEqual(saved)
     }
   })
@@ -125,6 +129,7 @@ describe('退款备份', () => {
     await refunds.save(draft)
     const file = await createBackup()
     const [item] = file.refunds
+    const { token } = await readLedgerSnapshot()
     const spy = vi.spyOn(db, 'transaction')
     try {
       for (const invalid of [
@@ -137,7 +142,7 @@ describe('退款备份', () => {
         [{ ...item, date: '2023-12-20' }],
         [item, { ...item, id: 'other', amount: original.amount }],
       ]) {
-        await expect(restoreBackup({ ...file, refunds: invalid })).rejects.toThrow(/退款/)
+        await expect(restoreBackup({ ...file, refunds: invalid }, token)).rejects.toThrow(/退款/)
       }
       expect(() => validateBackup({ ...file, schemaVersion: 2 })).toThrow(/旧版/)
       expect(spy).not.toHaveBeenCalled()
@@ -152,7 +157,7 @@ describe('退款备份', () => {
     await refunds.save(draft)
     const spy = vi.spyOn(db.settings, 'bulkAdd').mockRejectedValueOnce(new Error('fail'))
     try {
-      await expect(restoreBackup({ ...empty, transactions: [] })).rejects.toThrow('恢复失败')
+      await expect(restoreWithPreview({ ...empty, transactions: [] })).rejects.toThrow('恢复失败')
     } finally {
       spy.mockRestore()
     }
