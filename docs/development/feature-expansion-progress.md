@@ -7,6 +7,7 @@
 | Phase 0 | 技术审计及方案审核 | 已完成 |
 | Phase 1 | 分类管理及图标选择 | 已开发，待人工验收 |
 | Phase 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 |
+| Phase 1.2 | 分类编辑页启用开关微调 | 已开发，待人工验收 |
 | Phase 2 | 人情往来及礼金分类 | 待开始，未授权 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
@@ -79,3 +80,11 @@
 - 浏览器模拟 320、375、390、430px 深浅色，43 个图标最小 45×44px，末组选择后底部预览可见，无横向溢出。模拟 VisualViewport 收缩，检查键盘焦点往返。四种手机宽度和 1100px 在 Service Worker 控制后断网，验证新增、切换启用、修改默认图标及刷新。
 - 主库仍为 v4，JSON v3，17 个内置分类。无迁移、无模型改动。与本记录同次本地提交，使用 git log -1 --grep='fix: harden category management and data recovery' 定位。未推送。
 - 待人工验收 iPhone Safari、主屏幕 PWA 的中文输入法、滚动、安全区、前后台恢复和离线冷启动，以及 VoiceOver 的确认、焦点和选中反馈。未授权启动 Phase 2 或 Phase 3。
+
+## Phase 1.2 · 分类启用开关
+
+- 基线 f5542b9。本地提交 `style: refine category availability switch`，不推送。仅调整 src/components/CategoryManager.vue 的局部样式及本记录。保留原生复选框、开关语义、整行触摸和草稿逻辑。Dexie v4、JSON v3 不变。
+- 轨道 48×28px，白色滑块 24px，内边距 2px，触摸区 48×44px。开启使用品牌填充色，关闭使用主题分隔线强调色。滑动与底色过渡 200ms，减少动态效果时为 0ms。
+- 全量 Vitest 45 文件、472 例通过。vue-tsc、组件 Oxlint 和 Prettier 检查通过。生产构建成功，Service Worker 预缓存 12 项。
+- 隔离 WebKit 和 Chrome 模拟 iPhone 12（390×844，3 倍像素），深浅色开关、触摸区对角边缘、空格键与焦点环、放弃修改、保存刷新、恢复启用和减少动态效果均通过。WebKit 连续七次触摸逐次切换，最终位置正确。无障碍树包含“启用分类”及选中状态。已留存四张 WebKit 截图，未提交截图。
+- 待人工验收 iPhone 12 真机 Safari 和主屏幕 PWA 的触感、动效及 VoiceOver 状态朗读。

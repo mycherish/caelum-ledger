@@ -454,12 +454,18 @@ fieldset {
   margin-block-start: var(--cl-space-1);
 }
 .availability input {
+  --track-width: var(--cl-space-9);
+  --thumb-size: var(--cl-space-6);
+  --track-height: calc(var(--thumb-size) + var(--cl-space-1));
   appearance: none;
   position: relative;
   flex: none;
-  width: var(--cl-space-9);
+  width: var(--track-width);
   height: var(--cl-hit-min);
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 .availability input::before,
@@ -472,20 +478,23 @@ fieldset {
 }
 .availability input::before {
   inset-inline: 0;
-  height: var(--cl-space-7);
-  background: var(--cl-text-4);
+  height: var(--track-height);
+  background-color: var(--cl-line-strong);
+  transition: background-color var(--cl-dur-state) var(--cl-ease-standard);
 }
 .availability input::after {
-  left: var(--cl-space-1);
-  width: var(--cl-space-6);
-  height: var(--cl-space-6);
-  background: var(--cl-on-accent);
+  left: calc((var(--track-height) - var(--thumb-size)) / 2);
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  background: white;
+  box-shadow: var(--cl-shadow-1);
+  transition: transform var(--cl-dur-state) var(--cl-ease-standard);
 }
 .availability input:checked::before {
-  background: var(--cl-accent-fill);
+  background-color: var(--cl-accent-fill);
 }
 .availability input:checked::after {
-  left: var(--cl-space-5);
+  transform: translate(calc(var(--track-width) - var(--track-height)), -50%);
 }
 .legacy-icon {
   white-space: pre-wrap;
