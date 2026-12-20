@@ -6,11 +6,22 @@ import type { Category } from './types'
 export const CATEGORY_NAME_LIMIT = 12
 const originalDefaultIds = new Set(V3_DEFAULT_CATEGORIES.map((item) => item.id))
 
+function matchesV5Definition(row: Category): boolean {
+  return V5_CATEGORY_ADDITIONS.some((item) => item.id === row.id && sameCategoryName(item, row))
+}
+
 export function isV5Default(row: Category): boolean {
-  return (
-    row.defaultOrigin === 'v5' &&
-    V5_CATEGORY_ADDITIONS.some((item) => item.id === row.id && sameCategoryName(item, row))
-  )
+  return row.defaultOrigin === 'v5' && matchesV5Definition(row)
+}
+
+/**
+ * 来源标记只由当前版本补入的两项使用。缺失标记代表历史数据，不能反向猜测来源。
+ * 运行时仍可能读到旧脚本或未来版本写入的未知值，必须保留并按异常处理，不能静默丢弃。
+ * v5 标记与名称失配则视为旧页面改写后的遗留标记，编辑时会按自定义分类处理并清除。
+ */
+export function hasInvalidDefaultOrigin(row: Category): boolean {
+  const origin = (row as Category & { defaultOrigin?: unknown }).defaultOrigin
+  return origin !== undefined && origin !== 'v5'
 }
 
 function sameCategoryName(a: Category, b: Category): boolean {
@@ -76,6 +87,7 @@ export function prepareCategory(
   if (type !== 'expense' && type !== 'income') throw new Error('分类类型无效')
   if (typeof isActive !== 'boolean' || (!original && !isActive)) throw new Error('分类启用状态无效')
   if (original && original.type !== type) throw new Error('不能更改分类类型')
+  if (original && hasInvalidDefaultOrigin(original)) throw new Error('分类来源标记无效，请先导出诊断备份')
   if (original && isDefaultCategory(original)) {
     const recovering = isV5Default(original) && !original.isActive && isActive
     if (draft.name !== original.name || (isActive !== original.isActive && !recovering)) {

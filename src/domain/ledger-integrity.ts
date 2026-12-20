@@ -2,6 +2,7 @@ import { isValidLocalDate, isValidLocalTime, localDate } from './date'
 import { isValidAmountFen } from './money'
 import { normalizeProjectName, PROJECT_MAX_LENGTH } from './project'
 import { groupRefunds, inspectRefunds, type RefundIssue } from './refund'
+import { hasInvalidDefaultOrigin } from './category'
 import type { AppSettings, Category, Refund, Transaction } from './types'
 
 export type LedgerIntegrityIssueCode =
@@ -74,7 +75,7 @@ function inspectCategory(row: Category, report: ReportField) {
   if (!text(row.icon)) report('icon', '缺少图标')
   if (!timestamp(row.sortOrder)) report('sortOrder', '排序值无效')
   if (typeof row.isActive !== 'boolean') report('isActive', '启用状态无效')
-  if (row.defaultOrigin !== undefined && row.defaultOrigin !== 'v5') report('defaultOrigin', '来源标记无效')
+  if (hasInvalidDefaultOrigin(row)) report('defaultOrigin', '来源标记无效')
 }
 
 // 每条记录只检查一次。按实际字段和关联生成问题，不按中文提示文案合并不同记录。
