@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { ledgerRepository } from '../repositories/ledger'
 import CategoryIcon from '../components/CategoryIcon.vue'
 import { formatFen } from '../domain/money'
@@ -9,6 +9,7 @@ import { projectMatchKey } from '../domain/project'
 import { signedBalanceFen } from './ledger-summary'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import type { LedgerEntry, Category } from '../domain/types'
+import { subscribeLedgerSync } from '../services/ledger-sync'
 
 /* 月份与悬浮顶栏的月份胶囊共享；无壳时退回页面自己的 ref */
 const headerMonth = useHeaderMonth()
@@ -52,7 +53,23 @@ function shift(d: number) {
   if (headerMonth) { headerMonth.shift(d); return }
   month.value = shiftMonthKey(month.value, d)
 }
-onMounted(load)
+let stopSync: (() => void) | undefined
+function onVisible() {
+  if (document.visibilityState === 'visible') void load()
+}
+onMounted(() => {
+  void load()
+  stopSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'mutation' || event.kind === 'restore') void load()
+  })
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', load)
+})
+onUnmounted(() => {
+  stopSync?.()
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('pageshow', load)
+})
 </script>
 
 <template>

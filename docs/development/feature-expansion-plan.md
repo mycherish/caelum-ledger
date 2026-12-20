@@ -9,6 +9,7 @@
 | 1.1 | 分类管理与恢复缺陷修复 | 已开发，待人工验收 | 4 | 3 | 5 |
 | 2 | 人情往来和礼金默认分类、记账表单 | 已开发，待人工验收 | 5 | 3 | 5 |
 | 2.2-A | 恢复一致性、诊断备份、账本完整性 | 第二轮已开发，待人工验收 | 5 | 3 | 5 |
+| 2.2-B | 跨页面草稿、恢复同步、过期编辑防护 | 已开发，待人工验收 | 5 | 3 | 5 |
 | 3 | 可关闭的借出款管理 | 待开始，未授权 | 6 | 4 | 7 |
 
 每阶段独立交付、本地提交、报告并停止。下一阶段须在上一阶段人工验收后获得明确授权。总体路线通过不代表可以连续开发。未经授权不推送。首次审计时 .gitignore 有未暂存修改，diagnostics/phase-1.4.4b/ 有未跟踪诊断文件，严禁将其纳入功能提交。
@@ -219,3 +220,16 @@ JSON v4 在原文件基础上要求 loans 和 loanRepayments 数组。导出、�
 - `tests/unit/diagnostic-backup.test.ts` 的诊断读回校验覆盖固定长度 TypedArray、DataView、引用越界、缓冲区边界和未知节点类型。R3-L02 的 `defaultOrigin` 拒绝策略保持不变。
 
 回归覆盖 `tests/unit/restored-records.test.ts`、`tests/unit/ledger-filter.test.ts`、`tests/unit/refund-statistics.test.ts` 和诊断备份测试。提交前执行全量 Vitest、类型检查、Oxlint、Prettier、生产构建及 Chromium/WebKit 验证。
+
+### Phase 2.2-B · 跨页面草稿与恢复同步（本轮已开发，待人工验收）
+
+本阶段基于 `3feac465ed09fb0c001c41139552c35d2bcfd35c`，只处理跨标签页未保存草稿保护、恢复后的页面同步和过期编辑防护。Dexie 仍为 v5，JSON Schema 仍为 v3，不增加表，不改变 Transaction、Refund 或 Category 数据模型，也不处理 Phase 2.2-C 的历史来源兼容问题。
+
+- `src/domain/record-equality.ts` 提供确定性记录比较。编辑保存、删除和分类保存均在现有 Dexie 写事务中重新读取当前记录，并与编辑开始时的快照比较。字段、未知扩展字段和嵌套结构不一致时拒绝旧草稿，无法可靠比较时按冲突处理。
+- `src/services/ledger-sync.ts` 使用 `BroadcastChannel`，并以 `storage` 事件作为降级通知。事件只携带事件类型、随机事件 ID、来源和更新请求 ID，不写入账本数据。恢复事务成功后才发布 `restore`，普通交易、退款和分类写入成功后发布 `mutation`。
+- `src/components/RecordSheet.vue`、`src/components/CategoryManager.vue` 注册脏草稿守卫。收到其他页面恢复或写入事件时保留输入，显示“继续编辑”与“放弃并重新加载”，保存或删除时由仓储快照校验做最终保护。页面重新获得前台焦点时再次读取当前记录。
+- `src/views/LedgerView.vue`、`src/views/StatisticsView.vue` 收到恢复或普通写入事件后刷新，并在回到前台时重新读取。设置页收到恢复事件会清除过期的恢复预览。PWA 更新按钮在发送更新请求并确认没有其他标签页脏草稿后才允许更新。
+
+事件通知不是数据真相，IndexedDB 事务内的记录比较才是最终门禁。广播或可见性事件可能不可用或延迟，任何编辑保存仍依赖仓储校验。事件发送失败不回滚已提交数据。脏草稿不会被静默覆盖，用户选择放弃后才重新读取数据库。当前只阻止应用内更新按钮，无法追溯阻止已经加载且没有本阶段代码的旧脚本写入，旧版本页面仍由数据库事务和过期快照校验保护。
+
+测试覆盖交易、退款和分类的过期快照保存，删除保护，跨标签更新请求阻断，恢复事件通知，以及原有记账表单确认流程。浏览器人工验收需在 Chromium 和 WebKit 的 320、375、390、430px 视口、浅色及深色模式下验证两个标签页恢复、脏草稿保留、放弃重载、前后台切换、PWA 更新提示和离线启动。iPhone Safari、主屏幕 PWA 与 VoiceOver 仍需真机验收。

@@ -318,3 +318,19 @@ it('旧页面停用新增默认分类后，仅提供受控恢复，保存后名�
   expect(wrapper.find('[role=switch]').exists()).toBe(false)
   expect(wrapper.get('#category-name').attributes('readonly')).toBeDefined()
 })
+
+it('分类草稿收到其他页面变更时保留输入并提供重新加载选项', async () => {
+  await openManager()
+  await row('餐饮').trigger('click')
+  await wrapper.get('[aria-label="选择图标「食品」"]').trigger('click')
+  window.dispatchEvent(new StorageEvent('storage', {
+    key: 'caelum-ledger-sync-event-v1',
+    newValue: JSON.stringify({ kind: 'mutation', id: 'category-remote', source: 'remote-tab' }),
+  }))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('其他页面已更新分类'))
+  const continueButton = wrapper.findAll('button').find((item) => item.text() === '继续编辑')
+  expect(continueButton).toBeDefined()
+  await continueButton!.trigger('click')
+  expect(wrapper.get('#category-editor').exists()).toBe(true)
+  expect(wrapper.get('.preview').attributes('data-icon')).toBe('apple')
+})

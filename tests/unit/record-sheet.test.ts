@@ -235,7 +235,10 @@ describe('RecordSheet', () => {
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
     await wrapper.get('input[type=date]').setValue('2024-02-01')
     await wrapper.get('.cl-save-button').trigger('click')
-    expect(refundRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'r', amount: 1234, date: '2024-02-01' }))
+    expect(refundRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r', amount: 1234, date: '2024-02-01' }),
+      expect.objectContaining({ id: 'r' }),
+    )
   })
 
   it('切换回顶部，阻止重复提交，写入失败时保留退款输入', async () => {
@@ -269,7 +272,7 @@ describe('RecordSheet', () => {
     expect(refundRepo.remove).not.toHaveBeenCalled()
     await buttonByText(wrapper, '确认删除').trigger('click')
     await settle()
-    expect(refundRepo.remove).toHaveBeenCalledWith('r')
+    expect(refundRepo.remove).toHaveBeenCalledWith('r', expect.objectContaining({ id: 'r' }))
     expect(repo.remove).not.toHaveBeenCalled()
   })
 
@@ -462,7 +465,7 @@ describe('RecordSheet', () => {
     await buttonByText(wrapper, '确认删除').trigger('click');
     await settle();
 
-    expect(repo.remove).toHaveBeenCalledWith('tx-1');
+    expect(repo.remove).toHaveBeenCalledWith('tx-1', expect.objectContaining({ id: 'tx-1' }));
     expect(router.currentRoute.value.fullPath).toBe('/');
   });
 

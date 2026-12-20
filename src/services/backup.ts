@@ -4,6 +4,7 @@ import { db } from '../repositories/db'
 import { ledgerRepository } from '../repositories/ledger'
 import { inspectLedgerIntegrity, type LedgerIntegrityIssue } from '../domain/ledger-integrity'
 import { matchesSnapshot, readLedgerTables, readSnapshotInTransaction, type LedgerSnapshot } from './ledger-snapshot'
+import { publishLedgerSync } from './ledger-sync'
 import type { BackupFile } from '../domain/types'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
@@ -166,6 +167,7 @@ export async function restoreBackup(data: unknown, expectedSnapshotToken: string
     if (error instanceof RestoreConflictError || error instanceof LedgerValueError) throw error
     throw new Error('恢复失败：数据库写入未完成，原账本已保留')
   }
+  publishLedgerSync('restore')
 }
 
 export function downloadFile(name: string, content: string, type: string) {

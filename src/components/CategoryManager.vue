@@ -15,6 +15,7 @@ import {
 import { resolveCategoryIcon } from '../domain/category-icons'
 import type { Category, TransactionType } from '../domain/types'
 import { ledgerRepository } from '../repositories/ledger'
+import { registerDraftGuard, subscribeLedgerSync, type LedgerSyncEvent } from '../services/ledger-sync'
 import BottomSheet from './BottomSheet.vue'
 import CategoryIcon from './CategoryIcon.vue'
 import CategoryIconPicker from './CategoryIconPicker.vue'
@@ -28,6 +29,7 @@ const saving = ref(false)
 const error = ref('')
 const nameError = ref('')
 const notice = ref('')
+const externalChange = ref(false)
 const discard = ref(false)
 const type = ref<TransactionType>('expense')
 const tabs = { expense: '支出', income: '收入' }
@@ -85,13 +87,41 @@ function load() {
 function refreshWhenVisible() {
   if (document.visibilityState === 'visible') load()
 }
+function handleExternalChange(event: LedgerSyncEvent) {
+  void event
+  if (draft.value && dirty.value) {
+    externalChange.value = true
+    return
+  }
+  if (draft.value) backToList()
+  load()
+}
+function reloadAfterExternalChange() {
+  externalChange.value = false
+  backToList()
+  load()
+}
+function continueAfterExternalChange() {
+  externalChange.value = false
+}
+let stopSync: (() => void) | undefined
+let stopDraftGuard: (() => void) | undefined
 onMounted(() => {
   load()
   document.addEventListener('visibilitychange', refreshWhenVisible)
   window.addEventListener('pageshow', load)
+  stopSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'mutation' || event.kind === 'restore') handleExternalChange(event)
+  })
+  stopDraftGuard = registerDraftGuard({
+    isDirty: () => dirty.value,
+    onExternalChange: handleExternalChange,
+  })
 })
 onUnmounted(() => {
   subscription?.unsubscribe()
+  stopSync?.()
+  stopDraftGuard?.()
   document.removeEventListener('visibilitychange', refreshWhenVisible)
   window.removeEventListener('pageshow', load)
 })
@@ -136,6 +166,7 @@ function backToList() {
   original.value = undefined
   nameError.value = ''
   error.value = ''
+  externalChange.value = false
   void nextTick(() => {
     const button = rowButtons.value.find((row) => row.dataset.categoryId === id) ?? addButton.value
     if (button) button.focus()
@@ -226,6 +257,11 @@ async function save() {
       </button>
     </template>
     <p v-if="loading" role="status">正在读取分类…</p>
+    <div v-else-if="externalChange" class="cl-inline-error" role="alert">
+      <span>其他页面已更新分类，当前草稿可能已过期。</span>
+      <button class="cl-button cl-button--ghost" type="button" @click="continueAfterExternalChange">继续编辑</button>
+      <button class="cl-button cl-button--primary" type="button" @click="reloadAfterExternalChange">放弃并重新加载</button>
+    </div>
     <form v-else-if="draft" ref="editor" id="category-editor" @submit.prevent="save">
       <fieldset @focusin="rememberFocus" :disabled="saving || discard">
         <div class="identity">

@@ -13,6 +13,7 @@ import type { Category, LedgerEntry } from '../domain/types'
 import { summarize } from '../domain/statistics'
 import { groupTransactionsByDay } from './ledger-summary'
 import { filterLedgerTransactions } from './ledger-filter'
+import { subscribeLedgerSync } from '../services/ledger-sync'
 
 const route = useRoute()
 const router = useRouter()
@@ -244,10 +245,19 @@ function showSavedToast() {
   savedTimer = window.setTimeout(() => { saved.value = false }, 1800)
 }
 
+let stopSync: (() => void) | undefined
+function onVisible() {
+  if (document.visibilityState === 'visible') void load()
+}
 onMounted(async () => {
   document.addEventListener('pointerdown', onDocumentPointerDown, true)
   window.addEventListener('scroll', onPageScroll, true)
   window.addEventListener('resize', onWindowResize)
+  stopSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'mutation' || event.kind === 'restore') void load()
+  })
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', load)
   await load()
   if (route.query.saved === '1') showSavedToast()
 })
@@ -256,6 +266,9 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onPageScroll, true)
   window.removeEventListener('resize', onWindowResize)
   if (savedTimer) window.clearTimeout(savedTimer)
+  stopSync?.()
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('pageshow', load)
 })
 </script>
 

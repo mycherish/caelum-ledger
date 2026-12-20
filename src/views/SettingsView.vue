@@ -12,6 +12,7 @@ import {
 } from '../services/backup'
 import { LedgerValueError } from '../services/ledger-value'
 import { readLedgerSnapshot } from '../services/ledger-snapshot'
+import { subscribeLedgerSync } from '../services/ledger-sync'
 import { planV5Categories } from '../domain/category'
 import type { BackupFile } from '../domain/types'
 import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
@@ -156,7 +157,19 @@ watch(
 )
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+let stopSync: (() => void) | undefined
+onMounted(() => {
+  stopSync = subscribeLedgerSync((event) => {
+    if (event.kind !== 'restore') return
+    preview.value = null
+    emptyConfirmed.value = false
+    message.value = '其他页面已恢复账本，当前页面已放弃旧的恢复预览'
+  })
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  stopSync?.()
+})
 </script>
 <template>
   <section class="settings-page">

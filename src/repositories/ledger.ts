@@ -7,6 +7,8 @@ import { refundRepository } from './refund'
 import { isValidLocalDate, isValidLocalTime } from '../domain/date'
 import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
 import type { Category, LedgerEntry, Transaction, TransactionType } from '../domain/types'
+import { assertRecordUnchanged } from '../domain/record-equality'
+import { publishLedgerSync } from '../services/ledger-sync'
 
 function compareTransactionsNewestFirst(a: LedgerEntry, b: LedgerEntry): number {
   const byDate = b.date.localeCompare(a.date)
@@ -80,7 +82,7 @@ export const ledgerRepository = {
   get: (id: string) => db.transactions.get(id),
   count: () => db.transactions.count(),
   list: async (month?: string) => (await listTransactions(month)).sort(compareTransactionsNewestFirst),
-  save: async (item: Transaction) => {
+  save: async (item: Transaction, expected?: Transaction) => {
     if (!Number.isSafeInteger(item.amount) || item.amount <= 0) throw new Error('金额必须是大于 0 的整数分')
     if (item.type !== 'expense' && item.type !== 'income') throw new Error('收支类型无效')
     if (!item.categoryId) throw new Error('请选择分类')
@@ -88,11 +90,12 @@ export const ledgerRepository = {
     if (item.time !== undefined && item.time !== '' && !isValidLocalTime(item.time)) throw new Error('时间格式无效')
     const project = item.project ? normalizeProjectName(item.project) : ''
     if (project.length > PROJECT_MAX_LENGTH) throw new Error('项目名称过长')
-    return db.transaction('rw', db.transactions, db.refunds, db.categories, async () => {
+    const result = await db.transaction('rw', db.transactions, db.refunds, db.categories, async () => {
+      const current = await db.transactions.get(item.id)
+      if (expected) assertRecordUnchanged(current, expected, '账单')
       validateRefunds(item, await refundRepository.forTransaction(item.id))
       const category = await db.categories.get(item.categoryId)
       if (!category || category.type !== item.type) throw new Error('请选择有效的收支分类')
-      const current = await db.transactions.get(item.id)
       // 停用前已打开的表单不能再新增该分类的账单，历史原单仍可保留原分类。
       if (!category.isActive && current?.categoryId !== category.id) {
         throw new Error('分类已停用，请重新选择')
@@ -113,12 +116,17 @@ export const ledgerRepository = {
       // 只更新事务内读到的副本，保留未知扩展及其指向记录本身的引用。
       return db.transactions.put(current ? Object.assign(current, fields) : fields)
     })
+    publishLedgerSync('mutation')
+    return result
   },
-  remove: (id: string) =>
-    db.transaction('rw', db.transactions, db.refunds, async () => {
+  remove: async (id: string, expected?: Transaction) => {
+    await db.transaction('rw', db.transactions, db.refunds, async () => {
+      if (expected) assertRecordUnchanged(await db.transactions.get(id), expected, '账单')
       if (await db.refunds.where('transactionId').equals(id).count()) throw new Error('请先删除关联的退款记录')
       await db.transactions.delete(id)
-    }),
+    })
+    publishLedgerSync('mutation')
+  },
   categories: (type?: TransactionType) =>
     type
       ? db.categories
@@ -127,23 +135,13 @@ export const ledgerRepository = {
           .filter((category) => category.isActive)
           .sortBy('sortOrder')
       : db.categories.toArray(),
-  saveCategory: (draft: CategoryDraft, original?: Category) => {
+  saveCategory: async (draft: CategoryDraft, original?: Category) => {
     const checkDefaults = original && original.name !== draft.name && occupiesV5Name(original)
     const tables = checkDefaults ? [db.categories, db.transactions, db.refunds] : [db.categories]
-    return db.transaction('rw', tables, async (tx) => {
+    const result = await db.transaction('rw', tables, async (tx) => {
       const rows = await db.categories.toArray()
       const current = original && rows.find((row) => row.id === original.id)
-      if (
-        original &&
-        (!current ||
-          current.defaultOrigin !== original.defaultOrigin ||
-          current.name !== original.name ||
-          current.icon !== original.icon ||
-          current.isActive !== original.isActive ||
-          current.type !== original.type)
-      ) {
-        throw new Error('分类已变更，请重新打开分类管理')
-      }
+      if (original) assertRecordUnchanged(current, original, '分类')
       const fields = prepareCategory(rows, draft, current)
       const item = { ...current, ...fields, id: current?.id ?? createId() }
       if (current && !isV5Default(current)) delete item.defaultOrigin
@@ -153,6 +151,8 @@ export const ledgerRepository = {
       } else await db.categories.add(item)
       return item
     })
+    publishLedgerSync('mutation')
+    return result
   },
   totals: async (month: string) => {
     const { income, expense } = summarize(await entries(month))

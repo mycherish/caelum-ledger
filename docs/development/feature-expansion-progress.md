@@ -12,6 +12,7 @@
 | Phase 2 | 人情往来及礼金分类、记账表单布局 | 已开发，待人工验收 |
 | Phase 2.1 | 分类身份、迁移与恢复安全、项目推荐交互 | 已开发，待人工验收 |
 | Phase 2.2-A | 恢复一致性、诊断备份、账本完整性 | 第三轮已开发，待人工验收 |
+| Phase 2.2-B | 跨页面草稿、恢复同步、过期编辑防护 | 已开发，待人工验收 |
 | Phase 3 | 可选借贷管理 | 待开始，未授权 |
 
 ## Phase 0
@@ -294,3 +295,35 @@
 | R3-L02 | 延期至 Phase 2.2-C，继续拒绝未知 `defaultOrigin`，本轮未修改。 |
 
 当前状态：代码和测试已完成，待最终质量验证、独立本地提交及人工验收。四个受保护文件不纳入本轮提交。
+
+## Phase 2.2-B · 跨页面草稿与恢复同步（已开发，待人工验收）
+
+基线为 `3feac465ed09fb0c001c41139552c35d2bcfd35c`。本阶段仅处理跨标签页未保存草稿保护、恢复后的页面同步和过期编辑防护，不启动 Phase 2.2-C 或 Phase 3，不推送和部署。
+
+### 完成内容
+
+- 新增 `src/domain/record-equality.ts`，在交易、退款和分类仓储写事务中比较编辑快照，阻止旧草稿覆盖其他页面的修改或删除。
+- 新增 `src/services/ledger-sync.ts`，提供 `BroadcastChannel` 与 `storage` 事件降级通知、脏草稿登记和 PWA 更新请求阻断。普通写入成功后广播 `mutation`，恢复事务成功后广播 `restore`。
+- `RecordSheet.vue` 和 `CategoryManager.vue` 收到外部恢复或写入事件时保留草稿并显示继续编辑、放弃并重新加载选项。账单页面从后台恢复时重新检查当前记录。
+- `LedgerView.vue`、`StatisticsView.vue`、`SettingsView.vue` 接收跨页面事件并刷新或清除过期恢复预览。`App.vue` 更新 Service Worker 前询问其他页面是否存在脏草稿。
+- 新增 `tests/unit/phase-2.2-b.test.ts`，覆盖交易过期编辑、退款过期编辑与删除、脏草稿阻断更新请求和恢复事件通知。原有记账表单断言同步更新为验证快照参数。
+
+### 数据与兼容边界
+
+Dexie 保持 v5，JSON Schema 保持 v3，仍为五张 IndexedDB 表。没有新增同步表、没有改变交易或退款字段。广播事件不包含账务内容，只传递类型和随机标识。记录比较失败按冲突处理，数据库事务失败仍由 Dexie 回滚。没有真实用户账本参与测试。
+
+### 验证结果
+
+- 定向回归：相关交易、退款、分类和同步测试通过。
+- 全量 Vitest：53 个文件、621 个用例通过。
+- `npx vue-tsc -b --force`：通过。
+- `npm run build -- --outDir /private/tmp/caelum-p22b-build`：通过，PWA 生成 `sw.js`，预缓存 12 项。
+- Prettier 3.8.1 已检查本阶段文件。已有文件包含基线格式差异，未对无关内容做批量重排。
+- 本地提交：`fix: protect cross-tab drafts and synchronize restores`。未推送 GitHub。
+
+### 待人工验收
+
+- [ ] Chromium 与 WebKit 双标签页恢复账本时，脏交易、退款和分类草稿保持不变，放弃后显示最新数据。
+- [ ] 320、375、390、430px 浅色和深色模式下检查外部变更提示、键盘焦点、底部操作区和滚动。
+- [ ] PWA 更新提示在其他标签页有未保存草稿时阻止更新，无脏草稿时可继续更新。验证 `visibilitychange`、`pageshow`、离线冷启动和 Service Worker 更新。
+- [ ] iPhone Safari、主屏幕 PWA、VoiceOver 的真机验证仍未完成。

@@ -14,6 +14,7 @@ import { birthdayMedia } from './config/birthday-media'
 import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
 import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
+import { requestApplicationUpdate } from './services/ledger-sync'
 
 const integrityWarning = ref('')
 const stale = ref(false)
@@ -151,6 +152,10 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
 
 async function applyUpdate() {
   if (updating.value) return
+  if (!(await requestApplicationUpdate())) {
+    updateError.value = '请先保存或放弃当前页面及其它标签页中的未保存内容，再更新应用'
+    return
+  }
   updating.value = true
   updateError.value = ''
   const timer = window.setTimeout(() => {

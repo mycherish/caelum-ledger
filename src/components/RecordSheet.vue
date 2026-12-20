@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomSheet from './BottomSheet.vue'
 import NumberPad from './NumberPad.vue'
@@ -17,6 +17,8 @@ import { deleteRecord, saveRecord } from '../views/record-save'
 import { suggestProjects } from '../domain/project-suggestions'
 import { buildCategoryRankings } from '../domain/category-suggestions'
 import type { Category, Refund, Transaction, TransactionType } from '../domain/types'
+import { recordsEqual } from '../domain/record-equality'
+import { registerDraftGuard, subscribeLedgerSync, type LedgerSyncEvent } from '../services/ledger-sync'
 
 /**
  * 记账 Modal（Phase 1.4.4a 起由底部 Sheet 改为近全屏 Modal；新增 / 编辑同源）：
@@ -43,6 +45,7 @@ const deleting = ref(false)
 const formError = ref('')
 const deleteError = ref('')
 const pendingClose = ref(false)
+const externalChange = ref(false)
 const pendingNav = ref<{ path: string; query?: Record<string, string> } | null>(null)
 
 const categories = ref<Category[]>([])
@@ -147,6 +150,46 @@ const isDirty = computed(() => {
   if (!initial) return amount.value.trim().length > 0 || note.value.trim().length > 0;
   return JSON.stringify(initial) !== JSON.stringify(currentDraft.value)
 });
+
+function markExternalChange(event: LedgerSyncEvent) {
+  if (busy.value || !open.value) return
+  if (isDirty.value || event.kind === 'update-request') {
+    externalChange.value = true
+    return
+  }
+  void load()
+}
+
+function reloadAfterExternalChange() {
+  externalChange.value = false
+  formError.value = ''
+  deleteError.value = ''
+  void load()
+}
+
+function reportSaveError(message: string) {
+  if (/已变更|无法可靠核对/.test(message)) externalChange.value = true
+  formError.value = friendlyError(message, '保存')
+}
+
+async function checkCurrentRecord() {
+  if (document.visibilityState !== 'visible' || !open.value || loading.value || busy.value) return
+  if (!isEditing.value) {
+    if (!isDirty.value) void load()
+    return
+  }
+  const current = await ledgerRepository.get(props.editingId as string)
+  if (!current) {
+    externalChange.value = true
+    return
+  }
+  try {
+    if (!original.value || !recordsEqual(current, original.value)) externalChange.value = true
+    else if (!isDirty.value) void load()
+  } catch {
+    externalChange.value = true
+  }
+}
 
 function snapshotDraft() {
   initialDraft.value = { ...currentDraft.value }
@@ -271,16 +314,18 @@ async function save() {
     saving.value = true
     formError.value = ''
     try {
-      await refundRepository.save({
+      const refundInput = {
         id: refundDraft.value.item?.id, transactionId: original.value.id,
         amount: amountFen.value as number, date: date.value, time: time.value,
         note: note.value,
-      })
+      }
+      if (refundDraft.value.item) await refundRepository.save(refundInput, refundDraft.value.item)
+      else await refundRepository.save(refundInput)
       headerMonth?.set(monthKey(date.value))
       pendingNav.value = { path: '/', query: { saved: '1' } }
       closeSheet()
     } catch (error) {
-      formError.value = friendlyError(error instanceof Error ? error.message : '', '保存')
+      reportSaveError(error instanceof Error ? error.message : '')
     } finally {
       saving.value = false
     }
@@ -298,6 +343,7 @@ async function save() {
       note: note.value,
       createdAt: createdAt.value,
       importKey: importKey.value || undefined,
+      original: original.value,
     },
     {
       createId,
@@ -307,7 +353,7 @@ async function save() {
         closeSheet()
       },
       setSaving: (value) => { saving.value = value },
-      setError: (message) => { formError.value = friendlyError(message, '保存') },
+      setError: reportSaveError,
     },
   );
 }
@@ -335,14 +381,16 @@ async function confirmDelete() {
   const refund = refundDraft.value?.item
   if (refundDraft.value && !refund) return
   const ok = await deleteRecord(refund?.id ?? props.editingId, {
-    remove: refund ? refundRepository.remove : ledgerRepository.remove,
+    remove: (id, expected) => refund
+      ? refundRepository.remove(id, expected as Refund | undefined)
+      : ledgerRepository.remove(id, expected as Transaction | undefined),
     navigate: () => {
       pendingNav.value = { path: '/' }
       closeSheet()
     },
     setDeleting: (value) => { deleting.value = value },
     setError: (message) => { deleteError.value = friendlyError(message, '删除') },
-  });
+  }, refund ?? original.value);
   if (!ok) return
 }
 
@@ -425,7 +473,26 @@ watch(keyboardInset, (inset) => {
   })
 });
 
-onMounted(load);
+let stopSync: (() => void) | undefined
+let stopDraftGuard: (() => void) | undefined
+onMounted(() => {
+  stopSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'mutation' || event.kind === 'restore') markExternalChange(event)
+  })
+  stopDraftGuard = registerDraftGuard({
+    isDirty: () => isDirty.value,
+    onExternalChange: markExternalChange,
+  })
+  document.addEventListener('visibilitychange', checkCurrentRecord)
+  window.addEventListener('pageshow', checkCurrentRecord)
+  void load()
+})
+onUnmounted(() => {
+  stopSync?.()
+  stopDraftGuard?.()
+  document.removeEventListener('visibilitychange', checkCurrentRecord)
+  window.removeEventListener('pageshow', checkCurrentRecord)
+})
 </script>
 
 <template>
@@ -526,8 +593,13 @@ onMounted(load);
     </template>
 
     <template #footer>
+      <div v-if="externalChange" class="cl-discard-bar cl-external-change" role="alert">
+        <span>其他页面已更新账本，当前草稿可能已过期。</span>
+        <button type="button" class="cl-discard-keep" @click="externalChange = false">继续编辑</button>
+        <button type="button" class="cl-discard-confirm" @click="reloadAfterExternalChange">放弃并重新加载</button>
+      </div>
       <!-- 有未保存修改时的放弃确认条（44 高 inline bar，不是嵌套 Sheet） -->
-      <div v-if="pendingClose" class="cl-discard-bar" role="alert">
+      <div v-else-if="pendingClose" class="cl-discard-bar" role="alert">
         <span>{{ refundDraft ? '放弃退款修改？' : '放弃这笔记录？' }}</span>
         <button type="button" class="cl-discard-keep" @click="continueEditing">继续编辑</button>
         <button type="button" class="cl-discard-confirm" @click="discardDraft">放弃</button>

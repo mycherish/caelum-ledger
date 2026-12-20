@@ -11,11 +11,13 @@ export interface RecordSaveDraft {
   note: string
   createdAt: number
   importKey?: string
+  /** 原始数据库快照。编辑时必须提供，新增时留空。 */
+  original?: Transaction
 }
 
 export interface RecordSaveEffects {
   createId: () => string
-  save: (item: Transaction) => Promise<unknown>
+  save: (item: Transaction, expected?: Transaction) => Promise<unknown>
   navigate: () => Promise<unknown> | unknown
   setSaving: (saving: boolean) => void
   setError: (message: string) => void
@@ -23,7 +25,7 @@ export interface RecordSaveEffects {
 }
 
 export interface RecordDeleteEffects {
-  remove: (id: string) => Promise<unknown>
+  remove: (id: string, expected?: unknown) => Promise<unknown>
   navigate: () => Promise<unknown> | unknown
   setDeleting: (deleting: boolean) => void
   setError: (message: string) => void
@@ -52,7 +54,8 @@ export async function saveRecord(draft: RecordSaveDraft, effects: RecordSaveEffe
     const now = (effects.now ?? Date.now)()
     const id = draft.editingId || effects.createId()
     const item = buildTransaction(draft, id, now)
-    await effects.save(item)
+    if (draft.original) await effects.save(item, draft.original)
+    else await effects.save(item)
     await effects.navigate()
   } catch (error) {
     effects.setError(error instanceof Error ? error.message : '保存失败，请稍后重试')
@@ -62,12 +65,13 @@ export async function saveRecord(draft: RecordSaveDraft, effects: RecordSaveEffe
 }
 
 /** 删除流程：确认后调用仓储 remove，成功才 navigate；失败保留 Sheet 并给出错误。返回是否成功。 */
-export async function deleteRecord(id: string, effects: RecordDeleteEffects): Promise<boolean> {
+export async function deleteRecord(id: string, effects: RecordDeleteEffects, expected?: unknown): Promise<boolean> {
   if (!id) return false
   effects.setDeleting(true)
   effects.setError('')
   try {
-    await effects.remove(id)
+    if (expected === undefined) await effects.remove(id)
+    else await effects.remove(id, expected)
     await effects.navigate()
     return true
   } catch (error) {
