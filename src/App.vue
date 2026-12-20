@@ -67,9 +67,9 @@ const headerMonthValue = headerMonth.month
 /* 空账本时隐藏 FAB（LedgerView 会把空态写进来），避免两个等价主操作 */
 const ledgerEmpty = ref(false)
 provide('ledgerEmpty', ledgerEmpty)
-const showFab = computed(() => route.path !== '/import' && !(route.path === '/' && ledgerEmpty.value))
 const loanManagementEnabled = ref(false)
 const quickAddOpen = ref(false)
+const showFab = computed(() => route.path !== '/import' && (!(route.path === '/' && ledgerEmpty.value) || loanManagementEnabled.value))
 async function refreshLoanFeature() {
   try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() }
   catch { loanManagementEnabled.value = false }
