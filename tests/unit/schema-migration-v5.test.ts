@@ -102,7 +102,7 @@ it('v4 升 v5 保留五表原值，重开和再次规划均无重复写入', asy
   await initializeDatabase()
   db.close()
   await initializeDatabase()
-  expect(db.verno).toBe(5)
+  expect(db.verno).toBe(6)
   const rows = await db.categories.toArray()
   expect(rows).toHaveLength(19)
   expect(rows).toEqual(expect.arrayContaining([...old, addedExpense, addedIncome]))
@@ -165,7 +165,7 @@ it.each([1, 2, 3])('JSON v%i 补齐、重开、再导出为 v3 并恢复保持�
   await initializeDatabase()
   const exported = await createBackup()
   expect(exported).toMatchObject({
-    schemaVersion: 3,
+    schemaVersion: 4,
     transactions: [tx],
     settings: [setting],
     refunds: file.refunds ?? [],
@@ -358,7 +358,7 @@ it('旧客户端重连 v5 并恢复旧分类后重开补齐，后续并发检查
 it('版本变更后禁止旧实例自动重连写入，手动打开过新库也被拒绝', async () => {
   await initializeDatabase()
   const future = new Dexie(db.name)
-  future.version(5.1).stores({ categories: 'id, type, sortOrder, isActive' })
+  future.version(6.1).stores({ categories: 'id, type, sortOrder, isActive' })
   try {
     await future.open()
     expect(db.isOpen()).toBe(false)

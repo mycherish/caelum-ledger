@@ -47,7 +47,7 @@ afterAll(async () => {
 
 describe('Dexie v2 → v5 数据迁移', () => {
   it('补齐新默认分类、日用改名，同时保留旧交易、设置和自建分类', async () => {
-    expect(db.verno).toBe(5)
+    expect(db.verno).toBe(6)
     expect(await db.categories.get('expense-12')).toMatchObject({ name: '人情往来', icon: 'hand-heart' })
     expect(await db.categories.get('income-5')).toMatchObject({ name: '礼金', icon: 'gift' })
     expect(await db.refunds.count()).toBe(0)

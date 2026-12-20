@@ -49,12 +49,44 @@ export interface AppSettings {
   value: unknown
   updatedAt: number
 }
+export type LoanStatus = 'pending' | 'partial' | 'settled'
+export interface Loan {
+  id: string
+  borrower: string
+  amount: number
+  date: string
+  dueDate?: string
+  account?: string
+  note: string
+  createdAt: number
+  updatedAt: number
+}
+export interface LoanRepayment {
+  id: string
+  loanId: string
+  amount: number
+  date: string
+  account?: string
+  note: string
+  createdAt: number
+  updatedAt: number
+}
+export interface LoanSummary extends Loan {
+  repaid: number
+  remaining: number
+  status: LoanStatus
+  overdue: boolean
+  repaymentCount: number
+  repayments: LoanRepayment[]
+}
 export interface BackupFile {
   format: 'caelum-ledger-backup'
-  schemaVersion: 3
+  schemaVersion: 4
   exportedAt: string
   transactions: Transaction[]
   refunds: Refund[]
   categories: Category[]
   settings: AppSettings[]
+  loans: Loan[]
+  loanRepayments: LoanRepayment[]
 }

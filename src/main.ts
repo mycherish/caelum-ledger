@@ -6,6 +6,7 @@ import RecordView from './views/RecordView.vue'
 import StatisticsView from './views/StatisticsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import ImportView from './views/ImportView.vue'
+import LoansView from './views/LoansView.vue'
 import { initializeDatabase, STALE_DATABASE_MESSAGE } from './repositories/db'
 import { decodeGitHubPagesRedirect } from './router/github-pages'
 import './styles/base.css'
@@ -23,7 +24,8 @@ const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL
   },
   { path: '/statistics', component: StatisticsView },
   { path: '/settings', component: SettingsView },
-  { path: '/import', component: ImportView }
+  { path: '/import', component: ImportView },
+  { path: '/loans', component: LoansView }
 ] })
 
 initializeDatabase()

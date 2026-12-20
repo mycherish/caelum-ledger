@@ -206,5 +206,5 @@ it('连续点击备份或确认只产生一次下载和一次恢复事务', asyn
   const confirm = view.get('.dialog-button-danger')
   await Promise.all([confirm.trigger('click'), confirm.trigger('click')])
   await vi.waitFor(() => expect(view.text()).toContain('恢复成功'))
-  expect(clear).toHaveBeenCalledTimes(4)
+  expect(clear).toHaveBeenCalledTimes(6)
 })

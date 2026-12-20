@@ -61,7 +61,7 @@ afterAll(() => { db.close() })
 
 describe('Dexie v5 升级与生日视频仓储', () => {
   it('从 v1 升到 v5：新增生日视频表与新字段索引，原账单不丢', async () => {
-    expect(db.verno).toBe(5)
+    expect(db.verno).toBe(6)
     expect(await db.refunds.count()).toBe(0)
     expect(db.tables.map((table) => table.name)).toEqual(expect.arrayContaining(['transactions', 'categories', 'settings', 'birthdayVideos']))
     expect(await db.transactions.get('legacy-1')).toMatchObject({ amount: 1280, note: '旧账留着' })

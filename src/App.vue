@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { liveQuery } from 'dexie'
 import { categoryIntegrity, db, reconcileCategories, STALE_DATABASE_MESSAGE } from './repositories/db'
-import { computed, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AppTabBar from './components/AppTabBar.vue'
@@ -14,7 +14,9 @@ import { birthdayMedia } from './config/birthday-media'
 import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
 import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
-import { requestApplicationUpdate } from './services/ledger-sync'
+import { requestApplicationUpdate, subscribeLedgerSync } from './services/ledger-sync'
+import { settingsRepository } from './repositories/settings'
+import QuickAddMenu from './components/QuickAddMenu.vue'
 
 const integrityWarning = ref('')
 const stale = ref(false)
@@ -66,6 +68,17 @@ const headerMonthValue = headerMonth.month
 const ledgerEmpty = ref(false)
 provide('ledgerEmpty', ledgerEmpty)
 const showFab = computed(() => route.path !== '/import' && !(route.path === '/' && ledgerEmpty.value))
+const loanManagementEnabled = ref(false)
+const quickAddOpen = ref(false)
+async function refreshLoanFeature() {
+  try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() }
+  catch { loanManagementEnabled.value = false }
+}
+async function openQuickAdd() {
+  await refreshLoanFeature()
+  if (loanManagementEnabled.value) quickAddOpen.value = true
+  else void router.push('/record')
+}
 
 /* ---- 生日彩蛋：日期、视频就绪度与展示标记分开；只在账本首页满足全部条件时自动展示 ---- */
 const devBirthdayPreview = ref(false)
@@ -173,6 +186,15 @@ async function applyUpdate() {
     updateError.value = '更新失败，请稍后重试'
   }
 }
+
+let stopLoanSync: (() => void) | undefined
+onMounted(() => {
+  void refreshLoanFeature()
+  stopLoanSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'mutation' || event.kind === 'restore') void refreshLoanFeature()
+  })
+})
+onUnmounted(() => stopLoanSync?.())
 </script>
 
 <template>
@@ -196,7 +218,8 @@ async function applyUpdate() {
     </main>
 
     <div v-if="!isBare" class="cl-tabbar-fade" aria-hidden="true" />
-    <AppTabBar v-if="!isBare" :show-fab="showFab" @add="router.push('/record')" />
+    <AppTabBar v-if="!isBare" :show-fab="showFab" @add="openQuickAdd" />
+    <QuickAddMenu v-if="quickAddOpen" @close="quickAddOpen = false" />
 
     <div class="cl-overlay-host">
       <div v-if="stale" class="cl-update-banner" role="alert">{{ STALE_DATABASE_MESSAGE }}</div>

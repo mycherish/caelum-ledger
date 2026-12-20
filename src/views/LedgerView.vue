@@ -14,6 +14,7 @@ import { summarize } from '../domain/statistics'
 import { groupTransactionsByDay } from './ledger-summary'
 import { filterLedgerTransactions } from './ledger-filter'
 import { subscribeLedgerSync } from '../services/ledger-sync'
+import LoanSummaryCard from '../components/LoanSummaryCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -299,6 +300,7 @@ onUnmounted(() => {
 
   <template v-else>
     <HeroCard :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded" />
+    <LoanSummaryCard />
 
     <div v-if="rows.length" class="ledger-section">
       <h2 class="ledger-section-title">收支明细</h2>

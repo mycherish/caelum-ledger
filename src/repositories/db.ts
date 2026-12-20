@@ -1,5 +1,5 @@
 import Dexie, { type Table, type Transaction as DbTransaction } from 'dexie'
-import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
+import type { AppSettings, Category, Loan, LoanRepayment, Refund, Transaction } from '../domain/types'
 import type { BirthdayVideoStoredRecord } from '../domain/birthday-video'
 import { DEFAULT_CATEGORIES, V3_DEFAULT_CATEGORIES } from '../domain/categories'
 import { planV5Categories } from '../domain/category'
@@ -79,6 +79,8 @@ export class LedgerDatabase extends Dexie {
   categories!: Table<Category, string>
   settings!: Table<AppSettings, string>
   birthdayVideos!: Table<BirthdayVideoStoredRecord, string>
+  loans!: Table<Loan, string>
+  loanRepayments!: Table<LoanRepayment, string>
   constructor() {
     super('caelum-ledger')
     this.version(1).stores({
@@ -106,6 +108,10 @@ export class LedgerDatabase extends Dexie {
     this.version(4).stores({ refunds: 'id, transactionId, date' })
     // 继承全部表与索引，只在升级事务中追加缺失分类，写入失败由 Dexie 整体回滚。
     this.version(5).upgrade(completeCategories)
+    this.version(6).stores({
+      loans: 'id, borrower, date, dueDate',
+      loanRepayments: 'id, loanId, date',
+    })
 
     // Dexie 默认允许旧实例在 versionchange 后自动重连，且可能以更高的原生版本打开。
     this.on('versionchange', () => {

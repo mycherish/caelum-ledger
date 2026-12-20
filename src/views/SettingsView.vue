@@ -14,6 +14,8 @@ import { LedgerValueError } from '../services/ledger-value'
 import { readLedgerSnapshot } from '../services/ledger-snapshot'
 import { subscribeLedgerSync } from '../services/ledger-sync'
 import { planV5Categories } from '../domain/category'
+import { LOAN_FEATURE_KEY } from '../domain/loan'
+import { settingsRepository } from '../repositories/settings'
 import type { BackupFile } from '../domain/types'
 import BirthdayVideoManager from '../components/birthday/BirthdayVideoManager.vue'
 import CategoryManager from '../components/CategoryManager.vue'
@@ -36,9 +38,13 @@ const openBirthdayPreview = inject<(() => void) | null>('openBirthdayPreview', n
 const deferBirthdayAutoShow = inject<(() => void) | null>('deferBirthdayAutoShow', null)
 const isDev = import.meta.env.DEV
 const diagnosticAvailable = ref(false)
+const loanManagementEnabled = ref(false)
+const loanSettingBusy = ref(false)
 
 const backupTransactionCount = computed(() => pendingBackup.value?.transactions.length ?? 0)
 const backupCategoryCount = computed(() => pendingBackup.value?.categories.length ?? 0)
+const backupLoanCount = computed(() => pendingBackup.value?.loans.length ?? 0)
+const backupRepaymentCount = computed(() => pendingBackup.value?.loanRepayments.length ?? 0)
 const categoryPlan = computed(() => pendingBackup.value && planV5Categories(pendingBackup.value.categories))
 const pendingEmpty = computed(() => backupTransactionCount.value === 0)
 const canConfirm = computed(
@@ -157,6 +163,9 @@ watch(
 )
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(async () => {
+  try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() } catch { loanManagementEnabled.value = false }
+})
 let stopSync: (() => void) | undefined
 onMounted(() => {
   stopSync = subscribeLedgerSync((event) => {
@@ -166,6 +175,22 @@ onMounted(() => {
     message.value = '其他页面已恢复账本，当前页面已放弃旧的恢复预览'
   })
 })
+
+async function toggleLoanManagement(event: Event) {
+  const input = event.target as HTMLInputElement
+  const next = input.checked
+  if (loanSettingBusy.value) return
+  loanSettingBusy.value = true
+  try {
+    await settingsRepository.set(LOAN_FEATURE_KEY, next)
+    loanManagementEnabled.value = next
+  } catch (error) {
+    loanManagementEnabled.value = !next
+    errorMessage.value = error instanceof Error ? `功能开关保存失败：${error.message}` : '功能开关保存失败，请重试'
+  } finally {
+    loanSettingBusy.value = false
+  }
+}
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   stopSync?.()
@@ -181,6 +206,23 @@ onUnmounted(() => {
         <button class="setting-row" type="button" aria-haspopup="dialog" @click="categoryManagerOpen = true">
           <span><strong>分类管理</strong><small>添加收支分类，更换图标</small></span><b aria-hidden="true">›</b>
         </button>
+      </div>
+    </div>
+    <div class="settings-group">
+      <h2>功能管理</h2>
+      <div class="settings-card">
+        <label class="setting-row feature-toggle-row">
+          <span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
+          <input
+            class="feature-toggle"
+            type="checkbox"
+            role="switch"
+            :checked="loanManagementEnabled"
+            :disabled="loanSettingBusy"
+            aria-label="借贷管理"
+            @change="toggleLoanManagement"
+          />
+        </label>
       </div>
     </div>
     <div class="settings-group">
@@ -233,6 +275,8 @@ onUnmounted(() => {
           <div><span>备份账单</span><strong>{{ backupTransactionCount }} 笔</strong></div>
           <div><span>备份退款</span><strong>{{ pendingBackup.refunds.length }} 笔</strong></div>
           <div><span>备份分类</span><strong>{{ backupCategoryCount }} 个</strong></div>
+          <div><span>备份借出款</span><strong>{{ backupLoanCount }} 笔</strong></div>
+          <div><span>备份归还</span><strong>{{ backupRepaymentCount }} 笔</strong></div>
           <div v-if="categoryPlan?.missing.length">
             <span>另补齐默认分类</span><strong>{{ categoryPlan.missing.length }} 个</strong>
           </div>
@@ -320,6 +364,15 @@ onUnmounted(() => {
   font-size: var(--cl-fs-title-3);
   line-height: 1;
   font-weight: var(--cl-weight-regular);
+}
+.feature-toggle-row { cursor: pointer; }
+.feature-toggle {
+  flex: none;
+  inline-size: 48px;
+  block-size: 28px;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  accent-color: var(--cl-accent);
 }
 .settings-card .setting-row:active { background: var(--cl-fill-1); }
 .settings-card .file-row:focus-within { outline: 2px solid var(--cl-accent); outline-offset: -2px; }

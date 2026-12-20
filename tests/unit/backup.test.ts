@@ -120,7 +120,7 @@ describe('JSON backup validation and import', () => {
     const current = transaction({ time: '17:04', project: 'Coffee', importKey: 'csv:abc', note: '原项目：Americano' })
     await db.transactions.put(current)
     const exported = await createBackup()
-    expect(exported.schemaVersion).toBe(3)
+    expect(exported.schemaVersion).toBe(4)
     await db.transactions.clear()
     await restoreWithPreview(exported)
     expect(await db.transactions.get('tx-1')).toEqual(current)
@@ -128,7 +128,7 @@ describe('JSON backup validation and import', () => {
     const legacy = clone(backup({ schemaVersion: 1 }))
     const validated = validateBackup(legacy)
     expect(validated.transactions[0].time).toBeUndefined()
-    expect(validated.schemaVersion).toBe(3)
+    expect(validated.schemaVersion).toBe(4)
   })
 
   it('拒绝 v2 备份中格式错误的时间、项目或 importKey', () => {
@@ -142,7 +142,7 @@ describe('JSON backup validation and import', () => {
     await expect(restoreWithPreview('')).rejects.toThrow('备份文件格式无效')
     await expect(restoreWithPreview({})).rejects.toThrow('不支持此备份文件或版本')
     await expect(restoreWithPreview(backup({ format: 'other' as BackupFile['format'] }))).rejects.toThrow('不支持此备份文件或版本')
-    await expect(restoreWithPreview(backup({ schemaVersion: 4 }))).rejects.toThrow('备份文件版本不兼容')
+    await expect(restoreWithPreview(backup({ schemaVersion: 5 }))).rejects.toThrow('备份文件版本不兼容')
     await expect(restoreWithPreview(without(backup(), 'exportedAt') as unknown)).rejects.toThrow('备份文件缺少导出时间')
     await expect(restoreWithPreview({ format: 'caelum-ledger-backup', schemaVersion: 1 } as unknown)).rejects.toThrow('备份文件缺少账单、分类或设置数据')
   })

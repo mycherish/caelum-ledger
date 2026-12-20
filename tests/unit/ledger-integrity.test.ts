@@ -195,7 +195,7 @@ it.each([1, 2, 3, 4])('历史 v%i 空分类库升级不重新归类原有孤立�
     legacy.close()
   }
   await initializeDatabase()
-  expect(db.verno).toBe(5)
+  expect(db.verno).toBe(6)
   expect(await db.categories.get(t.categoryId)).toBeUndefined()
   expect(await db.transactions.get(t.id)).toEqual(t)
   if (version >= 4) expect(await db.refunds.get(r.id)).toEqual(r)

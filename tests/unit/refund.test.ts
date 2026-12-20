@@ -49,7 +49,7 @@ afterAll(() => db.close())
 
 describe('关联退款', () => {
   it('从 v3 升级至 v5，保留导入标识及视频，按原单和日期查退款', async () => {
-    expect(db.verno).toBe(5)
+    expect(db.verno).toBe(6)
     expect(await ledger.get(original.id)).toEqual(original)
     expect(await db.birthdayVideos.get('video')).toMatchObject({ size: 12 })
     expect(db.refunds.schema.indexes.map((index) => index.name)).toEqual(
@@ -114,7 +114,7 @@ describe('退款备份', () => {
   it('v3 完整往返，v1/v2 替换恢复时不残留旧退款', async () => {
     await refunds.save(draft)
     const file = await createBackup()
-    expect(file.schemaVersion).toBe(3)
+    expect(file.schemaVersion).toBe(4)
     expect(file.refunds).toHaveLength(1)
     const { refunds: saved, ...legacy } = file
     for (const schemaVersion of [1, 2]) {

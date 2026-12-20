@@ -240,7 +240,7 @@ it('两个恢复请求共享同一预览时只提交一次，过期请求不清�
   expect(results.find((result) => result.status === 'rejected')).toMatchObject({
     reason: expect.any(RestoreConflictError),
   })
-  expect(clear).toHaveBeenCalledTimes(4)
+  expect(clear).toHaveBeenCalledTimes(6)
   const final = await db.transactions.get(transaction.id)
   expect(final?.note).toBe(results[0].status === 'fulfilled' ? '文件 A' : '文件 B')
 })

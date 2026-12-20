@@ -10,7 +10,7 @@
 | 2 | 人情往来和礼金默认分类、记账表单 | 已开发，待人工验收 | 5 | 3 | 5 |
 | 2.2-A | 恢复一致性、诊断备份、账本完整性 | 第二轮已开发，待人工验收 | 5 | 3 | 5 |
 | 2.2-B | 跨页面草稿、恢复同步、过期编辑防护 | 已开发，待人工验收 | 5 | 3 | 5 |
-| 3 | 可关闭的借出款管理 | 待开始，未授权 | 6 | 4 | 7 |
+| 3 | 可关闭的借出款管理 | 已开发，待人工验收 | 6 | 4 | 7 |
 
 每阶段独立交付、本地提交、报告并停止。下一阶段须在上一阶段人工验收后获得明确授权。总体路线通过不代表可以连续开发。未经授权不推送。首次审计时 .gitignore 有未暂存修改，diagnostics/phase-1.4.4b/ 有未跟踪诊断文件，严禁将其纳入功能提交。
 
@@ -137,9 +137,9 @@ src/services/backup.ts 在同一读事务导出交易、退款、分类和设置
 
 无并发语境的兼容性测试经 `tests/restore-with-preview.ts` 先读取真实隔离快照，再进入正式恢复服务。禁止在生产中引入绕过预览的备用入口。验证只使用独立 npm 依赖、合成账本和临时浏览器配置。真机验收清单见进度文档。
 
-本轮本地提交后停止。Phase 2.2-B、Phase 2.2-C 和 Phase 3 须另行授权。
+Phase 2.2-B、Phase 2.2-C 已验收后，Phase 3 获授权实施。本阶段完成后停止，等待借贷功能人工验收，不启动后续功能。
 
-## 4. Phase 3 · 可选借贷管理（未授权）
+## 4. Phase 3 · 可选借贷管理（已开发，待人工验收）
 
 只管借出款与收回。不做借入、利息、催收、通讯录、账户余额或推送。按独立交易域设计，不能给 TransactionType、LedgerEntry、普通分类或收支统计添加借贷类型。
 
@@ -147,11 +147,11 @@ src/services/backup.ts 在同一读事务导出交易、退款、分类和设置
 
 | 需求 | 基线位置 | 计划修改或新增 |
 | --- | --- | --- |
-| 开关 | src/views/SettingsView.vue、已有 settings 表 | 设置页新增功能管理“借贷管理 · 记录借出款、部分归还及待收回金额”。拟新增 src/domain/settings.ts、src/repositories/settings.ts、src/composables/useFeatureSettings.ts |
-| 数据 | src/domain/types.ts、src/repositories/db.ts | 增加 Loan、LoanRepayment、LoanSummary 及 v6 两表。拟新增 src/domain/loan.ts、src/repositories/loan.ts，参考 src/domain/refund.ts 和 src/repositories/refund.ts 的事务校验 |
-| 首页 | src/views/LedgerView.vue 的 HeroCard 下方、收支明细上方 | 拟新增 src/components/LoanSummaryCard.vue。展示全部月份未结清金额和笔数，有逾期时提示数量，切换月份不改变待收回。没有普通收支也可进入 |
-| 快捷操作 | src/App.vue、src/components/AppTabBar.vue 的 add 及首页空态按钮 | 开启才展示“记一笔 / 借出一笔”，拟新增 src/components/QuickAddMenu.vue。关闭时保留原始直达 /record 行为，不新增底部导航按钮 |
-| 管理页面 | src/main.ts 现有路由 | 增加 /loans 并守卫。拟新增 src/views/LoansView.vue、src/components/LoanDetail.vue、src/components/LoanForm.vue、src/components/LoanRepaymentForm.vue。复用 src/components/NumberPad.vue 和 BottomSheet |
+| 开关 | src/views/SettingsView.vue、已有 settings 表 | 设置页新增功能管理“借贷管理 · 记录借出款、部分归还及待收回金额”。实际新增 src/repositories/settings.ts |
+| 数据 | src/domain/types.ts、src/repositories/db.ts | 增加 Loan、LoanRepayment、LoanSummary 及 v6 两表。实际新增 src/domain/loan.ts、src/repositories/loan.ts，参考 src/domain/refund.ts 和 src/repositories/refund.ts 的事务校验 |
+| 首页 | src/views/LedgerView.vue 的 HeroCard 下方、收支明细上方 | 实际新增 src/components/LoanSummaryCard.vue。展示全部月份未结清金额和笔数，有逾期时提示数量，切换月份不改变待收回。没有普通收支也可进入 |
+| 快捷操作 | src/App.vue、src/components/AppTabBar.vue 的 add 及首页空态按钮 | 开启才展示“记一笔 / 借出一笔”，实际新增 src/components/QuickAddMenu.vue。关闭时保留原始直达 /record 行为，不新增底部导航按钮 |
+| 管理页面 | src/main.ts 现有路由 | 增加 /loans 并守卫。实际新增 src/views/LoansView.vue，复用现有设计令牌 |
 | 文件 | src/services/backup.ts、src/views/SettingsView.vue | 完整 JSON v4、风险预览、确认、恢复刷新。普通 CSV 仍限收支与退款，不混入借贷 |
 | 隔离 | src/domain/statistics.ts、src/views/ledger-summary.ts、src/views/ledger-filter.ts、src/domain/category-suggestions.ts、src/domain/project-suggestions.ts | 保持业务计算输入不变，新增对照回归测试 |
 

@@ -61,10 +61,13 @@ describe('移动端 UI 精修契约', () => {
   it('设置的数据操作行共用一张卡片，行间仅用令牌发丝线，旧 first-of-type 圆角被覆盖', () => {
     const view = read('src/views/SettingsView.vue')
     const style = styleOf(view)
-    expect(view.match(/class="settings-card"/g)).toHaveLength(5);
-    const categoryGroup = view.slice(view.indexOf('<h2>账本管理</h2>'), view.indexOf('<h2>数据管理</h2>'))
+    expect(view.match(/class="settings-card"/g)).toHaveLength(6);
+    const categoryGroup = view.slice(view.indexOf('<h2>账本管理</h2>'), view.indexOf('<h2>功能管理</h2>'))
     expect(categoryGroup.match(/class="settings-card"/g)).toHaveLength(1)
     expect(categoryGroup).toContain('分类管理')
+    const featureGroup = view.slice(view.indexOf('<h2>功能管理</h2>'), view.indexOf('<h2>数据管理</h2>'))
+    expect(featureGroup.match(/class="settings-card"/g)).toHaveLength(1)
+    expect(featureGroup).toContain('借贷管理')
     const dataGroup = view.slice(view.indexOf('<h2>数据管理</h2>'), view.indexOf('<h2>关于</h2>'))
     expect(dataGroup.match(/class="settings-card"/g)).toHaveLength(1)
     expect(dataGroup.match(/class="setting-row\b/g)).toHaveLength(5)

@@ -1,5 +1,5 @@
 import type { Transaction as DbTransaction } from 'dexie'
-import type { AppSettings, Category, Refund, Transaction } from '../domain/types'
+import type { AppSettings, Category, Loan, LoanRepayment, Refund, Transaction } from '../domain/types'
 import { db } from '../repositories/db'
 import { encodeLedgerValue, LedgerValueError } from './ledger-value'
 
@@ -8,6 +8,8 @@ export interface LedgerSnapshot {
   refunds: Refund[]
   categories: Category[]
   settings: AppSettings[]
+  loans?: Loan[]
+  loanRepayments?: LoanRepayment[]
 }
 
 export interface LedgerSnapshotWithToken {
@@ -71,6 +73,10 @@ function* snapshotParts(snapshot: LedgerSnapshot) {
   yield* rowParts(snapshot.categories, (row) => row.id)
   yield 'settings\n'
   yield* rowParts(snapshot.settings, (row) => row.key)
+  yield 'loans\n'
+  yield* rowParts(snapshot.loans ?? [], (row) => row.id)
+  yield 'loanRepayments\n'
+  yield* rowParts(snapshot.loanRepayments ?? [], (row) => row.id)
 }
 
 export function snapshotToken(snapshot: LedgerSnapshot): string {
@@ -88,17 +94,19 @@ export function matchesSnapshot(snapshot: LedgerSnapshot, token: string): boolea
 }
 
 export async function readSnapshotInTransaction(transaction: DbTransaction): Promise<LedgerSnapshot> {
-  const [transactions, refunds, categories, settings] = await Promise.all([
+  const [transactions, refunds, categories, settings, loans, loanRepayments] = await Promise.all([
     transaction.table<Transaction, string>('transactions').toArray(),
     transaction.table<Refund, string>('refunds').toArray(),
     transaction.table<Category, string>('categories').toArray(),
     transaction.table<AppSettings, string>('settings').toArray(),
+    transaction.table<Loan, string>('loans').toArray(),
+    transaction.table<LoanRepayment, string>('loanRepayments').toArray(),
   ])
-  return { transactions, refunds, categories, settings }
+  return { transactions, refunds, categories, settings, loans, loanRepayments }
 }
 
 export function readLedgerTables(): Promise<LedgerSnapshot> {
-  return db.transaction('r', db.transactions, db.refunds, db.categories, db.settings, readSnapshotInTransaction)
+  return db.transaction('r', [db.transactions, db.refunds, db.categories, db.settings, db.loans, db.loanRepayments], readSnapshotInTransaction)
 }
 
 export async function readLedgerSnapshot(): Promise<LedgerSnapshotWithToken> {
