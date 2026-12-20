@@ -7,15 +7,49 @@ import type { ValueGraph } from '../../src/services/ledger-value'
 
 // 只在测试中读回诊断数据。正式应用不提供把诊断文件导入账本的入口。
 function unpack({ root, nodes }: ValueGraph): unknown {
+  if (!Array.isArray(nodes) || !Array.isArray(root)) throw new Error('诊断图结构无效')
   const refs = new Map<number, unknown>()
+  const viewTypes: Record<
+    string,
+    { new (data: ArrayBuffer, offset: number, length: number): ArrayBufferView; readonly BYTES_PER_ELEMENT: number }
+  > = {
+    Int8Array,
+    Uint8Array,
+    Uint8ClampedArray,
+    Int16Array,
+    Uint16Array,
+    Int32Array,
+    Uint32Array,
+    Float32Array,
+    Float64Array,
+    BigInt64Array,
+    BigUint64Array,
+  }
+  const fail = (message: string): never => {
+    throw new Error('诊断图结构无效：' + message)
+  }
   function read(atom: ValueGraph['root']): unknown {
     if (!Array.isArray(atom)) return atom
     if (atom[0] === 'undefined') return undefined
-    if (atom[0] === 'number') return Number(atom[1])
-    if (atom[0] === 'bigint') return BigInt(atom[1])
+    if (atom[0] === 'number') {
+      if (!['NaN', 'Infinity', '-Infinity', '-0'].includes(atom[1] as string)) fail('特殊数字无效')
+      return Number(atom[1])
+    }
+    if (atom[0] === 'bigint') {
+      if (typeof atom[1] !== 'string' || !/^-?\d+$/.test(atom[1])) fail('大整数无效')
+      return BigInt(atom[1])
+    }
+    if (
+      atom[0] !== 'ref' ||
+      !Number.isSafeInteger(atom[1]) ||
+      (atom[1] as number) < 0 ||
+      (atom[1] as number) >= nodes.length
+    )
+      fail('引用越界')
     const id = atom[1] as number
     if (refs.has(id)) return refs.get(id)
     const node = nodes[id]
+    if (!Array.isArray(node)) fail('节点无效')
     let result: unknown
     switch (node[0]) {
       case 'array':
@@ -47,16 +81,24 @@ function unpack({ root, nodes }: ValueGraph): unknown {
       case 'view': {
         const [_, kind, buffer, offset, bytes] = node
         const data = read(buffer) as ArrayBuffer
+        if (
+          !Number.isSafeInteger(offset) ||
+          !Number.isSafeInteger(bytes) ||
+          offset < 0 ||
+          bytes < 0 ||
+          offset + bytes > data.byteLength
+        )
+          fail('视图超出缓冲区')
         if (kind === 'DataView') result = new DataView(data, offset, bytes)
         else {
-          const Type: {
-            new (data: ArrayBuffer, offset: number, length: number): ArrayBufferView
-            readonly BYTES_PER_ELEMENT: number
-          } = { Uint8Array, Int16Array, BigInt64Array }[kind]!
+          const Type = viewTypes[kind as string]
+          if (!Type || bytes % Type.BYTES_PER_ELEMENT !== 0) fail('视图类型或长度无效')
           result = new Type(data, offset, bytes / Type.BYTES_PER_ELEMENT)
         }
         break
       }
+      default:
+        fail('节点类型未知')
     }
     refs.set(id, result)
     return result
@@ -69,6 +111,45 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await db.delete()
+})
+
+it('诊断解码器覆盖全部固定长度二进制视图并拒绝畸形引用', () => {
+  const buffer = new ArrayBuffer(64)
+  const samples: Array<[string, ArrayBufferView]> = [
+    ['Int8Array', new Int8Array(buffer, 0, 2)],
+    ['Uint8Array', new Uint8Array(buffer, 0, 2)],
+    ['Uint8ClampedArray', new Uint8ClampedArray(buffer, 0, 2)],
+    ['Int16Array', new Int16Array(buffer, 0, 2)],
+    ['Uint16Array', new Uint16Array(buffer, 0, 2)],
+    ['Int32Array', new Int32Array(buffer, 0, 2)],
+    ['Uint32Array', new Uint32Array(buffer, 0, 2)],
+    ['Float32Array', new Float32Array(buffer, 0, 2)],
+    ['Float64Array', new Float64Array(buffer, 0, 2)],
+    ['BigInt64Array', new BigInt64Array(buffer, 0, 2)],
+    ['BigUint64Array', new BigUint64Array(buffer, 0, 2)],
+    ['DataView', new DataView(buffer, 1, 7)],
+  ]
+  for (const [kind, view] of samples) {
+    const graph = {
+      root: ['ref', 1],
+      nodes: [
+        ['buffer', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
+        ['view', kind, ['ref', 0], view.byteOffset, view.byteLength],
+      ],
+    } as unknown as ValueGraph
+    expect(unpack(graph)).toBeInstanceOf(view.constructor)
+  }
+  expect(() => unpack({ root: ['ref', 2], nodes: [] } as unknown as ValueGraph)).toThrow('引用越界')
+  expect(() =>
+    unpack({
+      root: ['ref', 0],
+      nodes: [
+        ['view', 'Uint16Array', ['ref', 1], 1, 4],
+        ['buffer', 'AA=='],
+      ],
+    } as unknown as ValueGraph),
+  ).toThrow('视图超出缓冲区')
+  expect(() => unpack({ root: ['ref', 0], nodes: [['unknown']] } as unknown as ValueGraph)).toThrow('节点类型未知')
 })
 
 it('实际 JSON 文件往返保留特殊值、键名、循环、稀疏数组、共享对象和二进制视图', async () => {

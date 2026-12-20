@@ -1,3 +1,4 @@
+import { projectMatchKey } from '../domain/project'
 import type { LedgerEntry } from '../domain/types'
 
 /**
@@ -12,11 +13,14 @@ export function filterLedgerTransactions<T extends LedgerEntry>(
   categoryId: string,
 ): T[] {
   const keyword = query.trim().toLocaleLowerCase()
+  const projectKeyword = projectMatchKey(query)
   return rows.filter((row) => {
     if (categoryId && row.categoryId !== categoryId) return false
     if (!keyword) return true
-    return (row.project ?? '').toLocaleLowerCase().includes(keyword) ||
+    return (
+      projectMatchKey(row.project ?? '').includes(projectKeyword) ||
       row.note.toLocaleLowerCase().includes(keyword) ||
       (row.type === 'refund' && row.originalNote.toLocaleLowerCase().includes(keyword))
+    )
   })
 }

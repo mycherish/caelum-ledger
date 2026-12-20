@@ -99,7 +99,7 @@ src/services/backup.ts 在同一读事务导出交易、退款、分类和设置
 
 浏览器回归使用独立 Playwright 环境，不添加项目依赖。构建后在本机 127.0.0.1 启动 Vite preview，通过 PREVIEW_PORT 指定端口，默认 4173。NODE_PATH 可指向外部安装 Playwright 的 node_modules。运行 `node tests/browser/record-project.cjs` 检查 Chromium 与 WebKit 四种宽度下的明暗主题、清除和键盘操作。将 V4_DIST 指向 6296b84 的独立生产构建目录，再运行 `node tests/browser/category-versions.cjs`。使用两个版本的合成空账本，测试旧页面停用、覆盖恢复、重开、后续版本变化和保留草稿。不得使用真实用户浏览器配置。
 
-### Phase 2.2-A · 数据安全加固（第二轮已开发，待人工验收）
+### Phase 2.2-A · 数据安全加固（第三轮已开发，待人工验收）
 
 第一轮从 `d0b66786b4c3e60537079ae6a4984060233efb76` 开始。第二轮修复基线为 `43ef658e26744187b571aef36c9cf1be37943f9f`。只覆盖 R-C01、R-H02、R-M01 的九个复审问题。数据库仍为 Dexie v5，JSON 仍为 v3，保留 19 个默认分类和 5 张表。只备份账本四表，生日视频表不进入任何清表、导出或恢复操作。交易和退款模型、日期时间含义、退款归属月份、CSV 格式与 PWA 更新机制保持不变。
 
@@ -207,3 +207,15 @@ JSON v4 在原文件基础上要求 loans 和 loanRepayments 数组。导出、�
 - src/views/SettingsView.vue 用 shallowRef 保存预览。src/services/backup.ts 在验证阶段逐层复制 JSON 设置，保留数组、对象和标量，写入失败仍由原四表事务整体回滚。
 - src/domain/csv-import.ts 和 src/views/ImportView.vue 用方向加冒号加源名作为内存键，文件格式不变。唯一同名优先，歧义手选。流水 ID 或原导入键匹配先占用原交易签名次数，再按含分类 ID 的内容签名配平。仅有内容且无稳定来源的外部文件无法跨任意改写推断身份，仍需在预览核对。
 - 验收证据见进度记录。无需迁移或批处理，不包含后续阶段。
+
+### Phase 2.2-A · 第三轮修复（已开发，待人工验收）
+
+本轮基于 `32c54ef37e3955602bb5016cd7dc39ebe2f16fb6`，只处理第二轮独立审查确认的五项问题。Dexie 仍为 v5，JSON 备份仍为 v3，未改变交易、退款模型或五张表。
+
+- `src/repositories/ledger.ts` 和 `src/repositories/refund.ts` 在事务内读取现有记录，编辑时只更新明确业务字段，保留历史扩展字段、原 ID、创建时间及未知结构化引用。
+- `src/repositories/ledger.ts` 展示退款摘要只接受真实 `refunds` 流水生成的结果。历史扩展字段仍原样存储和备份，但不再影响账本派生展示。
+- `src/repositories/refund.ts` 新增退款时在同一读写事务内检查原交易字段和分类关联。异常原单被拒绝，停用分类仍允许已有历史账单退款。
+- `src/views/ledger-filter.ts` 和 `src/views/StatisticsView.vue` 使用 `projectMatchKey` 统一全半角、连续空白和大小写搜索，数据库中的原始项目名称保持不变。
+- `tests/unit/diagnostic-backup.test.ts` 的诊断读回校验覆盖固定长度 TypedArray、DataView、引用越界、缓冲区边界和未知节点类型。R3-L02 的 `defaultOrigin` 拒绝策略保持不变。
+
+回归覆盖 `tests/unit/restored-records.test.ts`、`tests/unit/ledger-filter.test.ts`、`tests/unit/refund-statistics.test.ts` 和诊断备份测试。提交前执行全量 Vitest、类型检查、Oxlint、Prettier、生产构建及 Chromium/WebKit 验证。

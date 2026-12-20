@@ -47,7 +47,11 @@ function entries(month?: string): Promise<LedgerEntry[]> {
     }
     const result: LedgerEntry[] = transactions.map((item) => {
       const refunds = groups.get(item.id)
-      return refunds ? { ...item, refundSummary: refundSummary(item, refunds) } : item
+      if (item.type === 'expense' && refunds) return { ...item, refundSummary: refundSummary(item, refunds) }
+      // 历史文件可能有同名扩展。只从展示对象排除，备份仍保留原值。
+      if (!('refundSummary' in item)) return item
+      const { refundSummary: _legacy, ...entry } = item
+      return entry
     })
     for (const refund of arrivals) {
       const original = originals.get(refund.transactionId)
@@ -88,17 +92,26 @@ export const ledgerRepository = {
       validateRefunds(item, await refundRepository.forTransaction(item.id))
       const category = await db.categories.get(item.categoryId)
       if (!category || category.type !== item.type) throw new Error('请选择有效的收支分类')
+      const current = await db.transactions.get(item.id)
       // 停用前已打开的表单不能再新增该分类的账单，历史原单仍可保留原分类。
-      if (!category.isActive && (await db.transactions.get(item.id))?.categoryId !== category.id) {
+      if (!category.isActive && current?.categoryId !== category.id) {
         throw new Error('分类已停用，请重新选择')
       }
-      return db.transactions.put({
-        ...item,
+      const fields: Transaction = {
+        id: item.id,
+        type: item.type,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        date: item.date,
         time: item.time || undefined,
         project: project || undefined,
         note: item.note.trim(),
         importKey: item.importKey || undefined,
-      })
+        createdAt: current?.createdAt ?? item.createdAt,
+        updatedAt: item.updatedAt,
+      }
+      // 只更新事务内读到的副本，保留未知扩展及其指向记录本身的引用。
+      return db.transactions.put(current ? Object.assign(current, fields) : fields)
     })
   },
   remove: (id: string) =>

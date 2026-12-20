@@ -19,6 +19,12 @@ describe('账本搜索与分类筛选', () => {
     expect(ids(filterLedgerTransactions(rows, '月费', ''))).toEqual(['c']);
   })
 
+  it('项目搜索使用全半角、连续空格和大小写的统一规范化规则', () => {
+    const legacy = { ...rows[0], id: 'legacy', project: ' Ａ  旅行 ' }
+    expect(ids(filterLedgerTransactions([legacy], 'a 旅行', ''))).toEqual(['legacy']);
+    expect(ids(filterLedgerTransactions([legacy], ' A   旅 ', ''))).toEqual(['legacy']);
+  })
+
   it('不再搜索分类名、日期、时间、金额或收支类型；空查询和纯空格返回全部', () => {
     for (const keyword of ['餐饮', 'expense-1', '2026-12-17', '08:30', '100', 'expense']) {
       expect(filterLedgerTransactions(rows, keyword, '')).toEqual([]);

@@ -5,6 +5,7 @@ import CategoryIcon from '../components/CategoryIcon.vue'
 import { formatFen } from '../domain/money'
 import { localDate, monthKey, monthLabel, shiftMonthKey } from '../domain/date'
 import { projectExpenses, rankCategoriesByExpense, summarize } from '../domain/statistics'
+import { projectMatchKey } from '../domain/project'
 import { signedBalanceFen } from './ledger-summary'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import type { LedgerEntry, Category } from '../domain/types'
@@ -30,8 +31,8 @@ const ranking = computed(() => {
 })
 const projects = computed(() => projectExpenses(allRows.value))
 const projectRanking = computed(() => {
-  const keyword = projectQuery.value.trim().toLocaleLowerCase()
-  return projects.value.ranking.filter(item => !keyword || item.name.toLocaleLowerCase().includes(keyword))
+  const keyword = projectMatchKey(projectQuery.value)
+  return projects.value.ranking.filter(item => !keyword || projectMatchKey(item.name).includes(keyword))
 })
 
 async function load() {

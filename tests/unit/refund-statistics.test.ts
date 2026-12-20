@@ -55,6 +55,7 @@ describe('退款统计与流水', () => {
       categoryId: 'expense-2',
       originalNote: '运动鞋',
     })
+    expect(filterLedgerTransactions([{ ...jan[0], project: ' Ａ  旅行 ' }], 'a 旅行', '')).toHaveLength(1)
     for (const keyword of ['运动鞋', '旅行', '补差']) {
       expect(filterLedgerTransactions(jan, keyword, 'expense-2')).toHaveLength(1)
     }
