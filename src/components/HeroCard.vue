@@ -48,8 +48,8 @@ const expenseAria = computed(() => `${caption.value} ${expenseText.value} 元`)
 
 <style scoped>
 .cl-hero {
-  min-height: var(--cl-hero-min-height);
-  padding: var(--cl-space-5) var(--cl-space-5) var(--cl-space-4);
+  min-height: 156px;
+  padding: var(--cl-space-4) var(--cl-space-5) var(--cl-space-3);
   border: 1px solid var(--cl-material-green-border);
   border-radius: var(--cl-radius-xl);
   background: var(--cl-material-green);
@@ -87,16 +87,17 @@ const expenseAria = computed(() => `${caption.value} ${expenseText.value} 元`)
 .cl-hero-chips {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--cl-space-2);
-  margin: var(--cl-space-4) 0 0;
+  gap: 0;
+  margin: var(--cl-space-3) 0 0;
 }
 
 .cl-hero-chip {
   display: grid;
   gap: var(--cl-space-1);
-  padding: var(--cl-space-2) var(--cl-space-3);
-  border: 1px solid var(--cl-material-green-border);
-  border-radius: var(--cl-radius-md);
+  padding: 0 var(--cl-space-3);
+}
+.cl-hero-chip + .cl-hero-chip {
+  border-inline-start: 1px solid var(--cl-material-green-border);
 }
 
 .cl-hero-chip dt {
@@ -116,7 +117,6 @@ const expenseAria = computed(() => `${caption.value} ${expenseText.value} 元`)
 
 @media (max-width: 359px) {
   .cl-hero { padding: var(--cl-space-4); }
-  .cl-hero-chips { gap: var(--cl-space-1); margin-top: var(--cl-space-3); }
-  .cl-hero-chip { padding: var(--cl-space-2); }
+  .cl-hero-chip { padding-inline: var(--cl-space-2); }
 }
 </style>

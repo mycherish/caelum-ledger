@@ -32,14 +32,17 @@ onUnmounted(() => stopSync?.())
 
 <template>
   <RouterLink v-if="visible" class="loan-summary-card" to="/loans">
-    <div>
-      <p class="loan-summary-label">借贷管理</p>
-      <strong>待收回 ¥{{ formatFen(remaining) }}</strong>
-      <small
-        >{{ pendingCount }} 笔待归还<span v-if="overdueCount"> · {{ overdueCount }} 笔逾期</span></small
-      >
-    </div>
-    <span aria-hidden="true">›</span>
+    <span class="loan-summary-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 7.5h15v12h-15z" /><path d="M4.5 7.5 7 4.5h10l2.5 3" /><path d="M8 11.5h8" />
+      </svg>
+    </span>
+    <span class="loan-summary-copy">
+      <strong>借贷管理</strong>
+      <small>{{ pendingCount ? `${pendingCount} 笔待归还` : '暂无待归还' }}<span v-if="overdueCount"> · {{ overdueCount }} 笔逾期</span></small>
+    </span>
+    <span class="loan-summary-amount">¥{{ formatFen(remaining) }}</span>
+    <span class="loan-summary-arrow" aria-hidden="true">›</span>
   </RouterLink>
 </template>
 
@@ -47,10 +50,10 @@ onUnmounted(() => stopSync?.())
 .loan-summary-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-3);
+  min-height: 64px;
+  gap: var(--cl-space-2);
   margin-top: var(--cl-space-4);
-  padding: var(--cl-space-4);
+  padding: var(--cl-space-2) var(--cl-space-3);
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-lg);
   background: var(--cl-surface);
@@ -58,25 +61,45 @@ onUnmounted(() => stopSync?.())
   box-shadow: var(--cl-shadow-1);
   text-decoration: none;
 }
-.loan-summary-card strong,
-.loan-summary-card small {
-  display: block;
+.loan-summary-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
 }
-.loan-summary-label {
-  margin: 0 0 4px;
+.loan-summary-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+.loan-summary-copy strong {
+  font-size: var(--cl-fs-subhead);
+  font-weight: var(--cl-weight-semibold);
+}
+.loan-summary-copy small {
   color: var(--cl-text-3);
   font-size: var(--cl-fs-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.loan-summary-card strong {
-  font-size: var(--cl-fs-title-3);
+.loan-summary-amount {
+  flex: none;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-headline);
+  font-weight: var(--cl-weight-semibold);
+  font-variant-numeric: var(--cl-num-variant);
+  white-space: nowrap;
 }
-.loan-summary-card small {
-  margin-top: 3px;
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-footnote);
-}
-.loan-summary-card > span {
+.loan-summary-arrow {
+  flex: none;
   color: var(--cl-text-4);
-  font-size: 26px;
+  font-size: 24px;
+  line-height: 1;
 }
 </style>

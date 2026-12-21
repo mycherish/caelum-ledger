@@ -441,13 +441,14 @@ onUnmounted(() => stopSync?.())
   inset: 0;
   z-index: 80;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: end center;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   background: rgb(0 0 0 / 30%);
 }
 .loan-dialog {
   width: min(100%, 420px);
-  max-height: calc(100dvh - 32px);
+  max-height: 100%;
   overflow: auto;
   padding: 20px;
   border-radius: 22px 22px 16px 16px;
@@ -469,6 +470,7 @@ onUnmounted(() => stopSync?.())
 .loan-dialog textarea {
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
   border: 1px solid var(--cl-line);
@@ -476,6 +478,8 @@ onUnmounted(() => stopSync?.())
   background: var(--cl-bg);
   color: var(--cl-text-1);
   font: inherit;
+  /* 避免继承标签的 13px 字号，触发 iOS 聚焦放大。 */
+  font-size: var(--cl-fs-body);
 }
 .loan-dialog textarea {
   min-height: 72px;

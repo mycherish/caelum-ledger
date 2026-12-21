@@ -465,7 +465,7 @@ onUnmounted(() => {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--cl-space-3);
-  margin-bottom: var(--cl-space-4);
+  margin-bottom: var(--cl-space-3);
 }
 
 .ledger-head-copy {
@@ -479,7 +479,7 @@ onUnmounted(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--cl-space-2);
-  margin-top: var(--cl-space-6);
+  margin-top: var(--cl-space-4);
 }
 
 .ledger-section-title {
@@ -497,7 +497,7 @@ onUnmounted(() => {
 }
 
 .ledger-other-month-hint {
-  margin-top: var(--cl-space-2);
+  margin-top: var(--cl-space-1);
   color: var(--cl-text-3);
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
@@ -512,7 +512,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--cl-space-2);
-  margin-top: var(--cl-space-3);
+  margin-top: var(--cl-space-2);
 }
 
 /* 搜索框让出剩余宽度，分类筛选随屏宽在 118–148px 间收放；320px 仍保持同一行。 */

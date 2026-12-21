@@ -9,6 +9,33 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8')
 const styleOf = (source: string) => source.slice(source.indexOf('<style'))
 
 describe('移动端 UI 精修契约', () => {
+  it('底部加号直接进入普通记账，不再显示记账类型二次选择', () => {
+    const app = read('src/App.vue')
+    expect(app).toContain("function openQuickAdd() { void router.push('/record') }")
+    expect(app).not.toContain("import QuickAddMenu")
+    expect(app).not.toContain('quickAddOpen')
+  })
+
+  it('借贷入口保持紧凑横向结构并提供无待归还状态', () => {
+    const view = read('src/components/LoanSummaryCard.vue')
+    const style = styleOf(view)
+    expect(view).toContain('暂无待归还')
+    expect(view).toContain('class="loan-summary-icon"')
+    expect(style).toMatch(/\.loan-summary-card\s*\{[^}]*min-height:\s*64px/)
+    expect(style).toMatch(/\.loan-summary-card\s*\{[^}]*display:\s*flex/)
+    expect(style).toMatch(/\.loan-summary-icon\s*\{[^}]*width:\s*40px[^}]*height:\s*40px/)
+  })
+
+  it('借出和归还表单使用至少 16px 的正文字号，避免 iOS 聚焦时放大页面', () => {
+    const style = styleOf(read('src/views/LoansView.vue'))
+    const fields = style.match(/\.loan-dialog input,\s*\.loan-dialog textarea\s*\{([^}]*)\}/)?.[1] ?? ''
+    const bodySize = read('src/styles/tokens.css').match(/--cl-fs-body:\s*(\d+)px/)?.[1]
+    expect(Number(bodySize)).toBeGreaterThanOrEqual(16)
+    expect(fields).toContain('font-size: var(--cl-fs-body)')
+    expect(fields.lastIndexOf('font-size:')).toBeGreaterThan(fields.lastIndexOf('font:'))
+    expect(fields).toMatch(/min-width:\s*0;/)
+  })
+
   it('账本搜索+自定义分类筛选在 320px 仍同一行，不再渲染原生 select 外观', () => {
     const view = read('src/views/LedgerView.vue')
     const style = styleOf(view)
@@ -39,11 +66,12 @@ describe('移动端 UI 精修契约', () => {
     expect(style).not.toContain('appearance: auto')
   });
 
-  it('账本主卡在 320px 仍保留双胶囊，不因窄屏把主卡拉成长条', () => {
+  it('账本主卡在 320px 保留双列信息，不因窄屏把主卡拉成长条', () => {
     const style = styleOf(read('src/components/HeroCard.vue'))
     expect(style).toMatch(/\.cl-hero-chips\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
     expect(style).not.toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(style).toMatch(/\.cl-hero-chip dd\s*\{[^}]*font-size:\s*clamp\(14px, 4\.4vw, var\(--cl-fs-money-m\)\)/);
+    expect(style).toMatch(/\.cl-hero-chip \+ \.cl-hero-chip\s*\{[^}]*border-inline-start/);
+    expect(style).not.toMatch(/\.cl-hero-chip\s*\{[^}]*border:/);
   });
 
   it('统计摘要共用一张令牌卡片，320px 拆为三行不截断金额；排行采用令牌间距与低饱和绿进度条', () => {

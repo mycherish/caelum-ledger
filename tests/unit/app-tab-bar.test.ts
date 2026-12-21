@@ -10,7 +10,7 @@ const routes = [
   { path: '/', component: Blank },
   { path: '/statistics', component: Blank },
   { path: '/settings', component: Blank },
-  { path: '/record', component: Blank },
+  { path: '/record', component: Blank, meta: { overlay: true } },
 ]
 
 async function mountAt(path: string, props: Record<string, unknown> = {}) {

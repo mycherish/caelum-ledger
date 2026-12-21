@@ -16,7 +16,6 @@ import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
 import { requestApplicationUpdate, subscribeLedgerSync } from './services/ledger-sync'
 import { settingsRepository } from './repositories/settings'
-import QuickAddMenu from './components/QuickAddMenu.vue'
 
 const integrityWarning = ref('')
 const stale = ref(false)
@@ -68,17 +67,12 @@ const headerMonthValue = headerMonth.month
 const ledgerEmpty = ref(false)
 provide('ledgerEmpty', ledgerEmpty)
 const loanManagementEnabled = ref(false)
-const quickAddOpen = ref(false)
 const showFab = computed(() => route.path !== '/import' && (!(route.path === '/' && ledgerEmpty.value) || loanManagementEnabled.value))
 async function refreshLoanFeature() {
   try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() }
   catch { loanManagementEnabled.value = false }
 }
-async function openQuickAdd() {
-  await refreshLoanFeature()
-  if (loanManagementEnabled.value) quickAddOpen.value = true
-  else void router.push('/record')
-}
+function openQuickAdd() { void router.push('/record') }
 
 /* ---- 生日彩蛋：日期、视频就绪度与展示标记分开；只在账本首页满足全部条件时自动展示 ---- */
 const devBirthdayPreview = ref(false)
@@ -219,7 +213,6 @@ onUnmounted(() => stopLoanSync?.())
 
     <div v-if="!isBare" class="cl-tabbar-fade" aria-hidden="true" />
     <AppTabBar v-if="!isBare" :show-fab="showFab" @add="openQuickAdd" />
-    <QuickAddMenu v-if="quickAddOpen" @close="quickAddOpen = false" />
 
     <div class="cl-overlay-host">
       <div v-if="stale" class="cl-update-banner" role="alert">{{ STALE_DATABASE_MESSAGE }}</div>

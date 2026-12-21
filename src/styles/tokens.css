@@ -95,8 +95,8 @@
   --cl-scrim: rgba(16, 22, 17, .32);
 
   /* 阴影 */
-  --cl-shadow-1: 0 1px 2px rgba(20, 24, 18, .05);
-  --cl-shadow-2: 0 6px 20px -8px rgba(20, 24, 18, .22);
+  --cl-shadow-1: 0 1px 2px rgba(20, 24, 18, .035);
+  --cl-shadow-2: 0 4px 14px -8px rgba(20, 24, 18, .16);
   --cl-shadow-3: 0 18px 44px -16px rgba(20, 24, 18, .32);
   --cl-shadow-sheet: 0 -20px 60px -24px rgba(14, 20, 15, .55);
   --cl-shadow-modal: 0 24px 64px -24px rgba(14, 20, 15, .55);
@@ -145,8 +145,8 @@
 
     --cl-scrim: rgba(0, 0, 0, .45);
 
-    --cl-shadow-1: 0 1px 2px rgba(0, 0, 0, .40);
-    --cl-shadow-2: 0 6px 20px -8px rgba(0, 0, 0, .55);
+    --cl-shadow-1: 0 1px 2px rgba(0, 0, 0, .30);
+    --cl-shadow-2: 0 4px 14px -8px rgba(0, 0, 0, .42);
     --cl-shadow-3: 0 18px 44px -16px rgba(0, 0, 0, .70);
     --cl-shadow-sheet: 0 -20px 60px -24px rgba(0, 0, 0, .8);
     --cl-shadow-modal: 0 24px 64px -24px rgba(0, 0, 0, .8);
