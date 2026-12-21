@@ -74,13 +74,15 @@ describe('映射建议', () => {
       '某处,3,网络通讯,2026/11/19 10:00,,,',
       '某处,5,数码配件,2026/11/21 10:00,,,',
       '某处,6,日用百货,2026/11/22 10:00,,,',
+      '某处,10,人情,2026/11/23 10:00,,,',
     ])
     const mapping = detectFieldMapping(document.headers)
     const suggested = suggestCategoryMapping(document, mapping, CATEGORIES, 'expense')
     expect(suggested).toMatchObject({
-      'expense:Coffee': categoryId('餐饮'), 'expense:投资': categoryId('其他'), 'expense:网络通讯': categoryId('通讯'), 'expense:数码配件': categoryId('数码产品'), 'expense:日用百货': categoryId('日用百货'),
+      'expense:Coffee': categoryId('餐饮'), 'expense:投资': categoryId('其他'), 'expense:网络通讯': categoryId('通讯'), 'expense:数码配件': categoryId('数码产品'), 'expense:日用百货': categoryId('日用百货'), 'expense:人情': categoryId('人情往来'),
     })
     expect(suggested['expense:投资']).not.toBeUndefined()
+    expect(suggested['expense:人情']).toBe(categoryId('人情往来'))
     expect(CATEGORIES.some(category => category.name.includes('投资'))).toBe(false)
   })
 

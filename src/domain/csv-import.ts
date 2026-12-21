@@ -16,7 +16,7 @@ export const CSV_FIELD_LABELS: Record<CsvImportField, string> = {
 export const CONFIRMED_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
   // “投资”只是本次历史 CSV 的类别映射，仍记为 expense/其他；
   // 原备注、项目和 importKey 都保留，未来投资模块可按这些信息迁移。
-  Coffee: '餐饮', '网络通讯': '通讯', '数码配件': '数码产品', '投资': '其他', '日用': '日用百货',
+  Coffee: '餐饮', '网络通讯': '通讯', '数码配件': '数码产品', '投资': '其他', '日用': '日用百货', '人情': '人情往来',
 }
 export const CONFIRMED_PROJECT_ALIASES: Readonly<Record<string, string>> = {
   americano: 'Coffee', latte: 'Coffee', '茶百道': 'Coffee', 'americano 茶百道美团券': 'Coffee',
