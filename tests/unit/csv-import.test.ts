@@ -7,6 +7,7 @@ import {
   parseImportDateTime, parseImportTime, suggestCategoryMapping,
   suggestProjectMapping, transactionSignature, type CsvImportPreview,
 } from '../../src/domain/csv-import'
+import { detectCsvLoanPrincipalMovement } from '../../src/domain/loan-movement'
 import type { Category, Transaction } from '../../src/domain/types'
 
 const HEADERS = ['项目', '金额', '类别', '创建时间', '备注', '附件', '父记录']
@@ -107,6 +108,27 @@ describe('映射建议', () => {
 })
 
 describe('CSV 预览、项目备注与重复配平', () => {
+  it('识别四类借贷本金并在预览阶段阻止进入普通收支', () => {
+    expect(detectCsvLoanPrincipalMovement(['借出'])).toBe('lend-principal')
+    expect(detectCsvLoanPrincipalMovement(['收回刘东洋'])).toBe('lend-repayment')
+    expect(detectCsvLoanPrincipalMovement(['借入本金'])).toBe('borrow-principal')
+    expect(detectCsvLoanPrincipalMovement(['归还刘东洋'])).toBe('borrow-repayment')
+
+    const rows = [
+      ['借出刘东洋,1000,人情,2026/12/17 13:43,借出,,,', '借出本金'],
+      ['收回刘东洋,500,人情,2026/12/18 13:43,收回,,,', '收回本金'],
+      ['借入张三,800,人情,2026/12/18 14:43,借入,,,', '借入本金'],
+      ['归还张三,300,人情,2026/12/19 14:43,归还,,,', '归还本金'],
+    ] as const
+    for (const [row, label] of rows) {
+      const preview = previewFor([row])
+      expect(preview.errorCount).toBe(1)
+      expect(preview.importCount).toBe(0)
+      expect(preview.rows[0].errors.join('')).toContain(label)
+      expect(preview.rows[0].transaction).toBeUndefined()
+    }
+  })
+
   it('映射后 Coffee 归并、改写项目时保留原备注并追加原项目', () => {
     const preview = previewFor([
       'Coffee,12.50,Coffee,2026/11/11 17:04,,,',

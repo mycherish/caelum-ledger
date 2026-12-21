@@ -9,6 +9,7 @@ import { normalizeProjectName, PROJECT_MAX_LENGTH } from '../domain/project'
 import type { Category, LedgerEntry, Transaction, TransactionType } from '../domain/types'
 import { assertRecordUnchanged } from '../domain/record-equality'
 import { publishLedgerSync } from '../services/ledger-sync'
+import { linkLegacyLoanPrincipalTransactions } from '../domain/loan-movement'
 
 function compareTransactionsNewestFirst(a: LedgerEntry, b: LedgerEntry): number {
   const byDate = b.date.localeCompare(a.date)
@@ -28,7 +29,7 @@ function listTransactions(month?: string) {
 
 /** 一个快照内分别查本月到账的退款和本月支出的全部退款，跨月时两者不同。 */
 function entries(month?: string): Promise<LedgerEntry[]> {
-  return db.transaction('r', db.transactions, db.refunds, async () => {
+  return db.transaction('r', [db.transactions, db.refunds, db.loans, db.loanRepayments], async () => {
     const transactions = await listTransactions(month)
     const arrivals = month
       ? await db.refunds.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray()
@@ -47,13 +48,16 @@ function entries(month?: string): Promise<LedgerEntry[]> {
         if (item) originals.set(item.id, item)
       }
     }
+    const [loans, loanRepayments] = await Promise.all([db.loans.toArray(), db.loanRepayments.toArray()])
+    const loanPrincipalLinks = linkLegacyLoanPrincipalTransactions([...originals.values()], loans, loanRepayments)
     const result: LedgerEntry[] = transactions.map((item) => {
       const refunds = groups.get(item.id)
-      if (item.type === 'expense' && refunds) return { ...item, refundSummary: refundSummary(item, refunds) }
+      const loanPrincipal = loanPrincipalLinks.get(item.id)
+      if (item.type === 'expense' && refunds) return { ...item, ...(loanPrincipal ? { loanPrincipal } : {}), refundSummary: refundSummary(item, refunds) }
       // 历史文件可能有同名扩展。只从展示对象排除，备份仍保留原值。
-      if (!('refundSummary' in item)) return item
+      if (!('refundSummary' in item)) return loanPrincipal ? { ...item, loanPrincipal } : item
       const { refundSummary: _legacy, ...entry } = item
-      return entry
+      return loanPrincipal ? { ...entry, loanPrincipal } : entry
     })
     for (const refund of arrivals) {
       const original = originals.get(refund.transactionId)
@@ -64,6 +68,7 @@ function entries(month?: string): Promise<LedgerEntry[]> {
         project: original.project,
         categoryId: original.categoryId,
         originalNote: original.note,
+        ...(loanPrincipalLinks.get(original.id) ? { loanPrincipal: loanPrincipalLinks.get(original.id) } : {}),
       })
     }
     return result.sort(compareTransactionsNewestFirst)

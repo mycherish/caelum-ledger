@@ -1,9 +1,12 @@
 import { normalizeProjectName } from './project'
+import { isLoanPrincipalEntry } from './loan-movement'
 import type { LedgerEntry } from './types'
+import type { LoanPrincipalLink } from './loan-movement'
 
-type Movement = Pick<LedgerEntry, 'amount' | 'type'>
+type Movement = Pick<LedgerEntry, 'amount' | 'type'> & { loanPrincipal?: LoanPrincipalLink }
 
 export function netExpense(row: Movement) {
+  if (isLoanPrincipalEntry(row)) return 0
   if (row.type === 'income') return 0
   return row.type === 'refund' ? -row.amount : row.amount
 }
@@ -14,6 +17,7 @@ export function summarize(rows: readonly Movement[]) {
   let gross = 0
   let refunded = 0
   for (const row of rows) {
+    if (isLoanPrincipalEntry(row)) continue
     if (row.type === 'income') income += row.amount
     else if (row.type === 'refund') refunded += row.amount
     else gross += row.amount
@@ -26,6 +30,7 @@ export function summarize(rows: readonly Movement[]) {
 export function rankCategoriesByExpense(rows: readonly LedgerEntry[]) {
   const values = new Map<string, number>()
   for (const row of rows) {
+    if (isLoanPrincipalEntry(row)) continue
     if (row.type === 'income') continue
     values.set(row.categoryId, (values.get(row.categoryId) ?? 0) + netExpense(row))
   }
@@ -46,6 +51,7 @@ export function projectExpenses(rows: readonly LedgerEntry[]) {
   let total = 0
   let withoutProjectCount = 0
   for (const row of rows) {
+    if (isLoanPrincipalEntry(row)) continue
     if (row.type === 'income') continue
     const name = normalizeProjectName(row.project ?? '')
     if (!name) {

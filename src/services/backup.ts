@@ -7,6 +7,7 @@ import { validateLoanSnapshot } from '../domain/loan'
 import { matchesSnapshot, readLedgerTables, readSnapshotInTransaction, type LedgerSnapshot } from './ledger-snapshot'
 import { publishLedgerSync } from './ledger-sync'
 import type { BackupFile } from '../domain/types'
+import { loanPrincipalLabel } from '../domain/loan-movement'
 
 const BACKUP_FORMAT = 'caelum-ledger-backup'
 const DIAGNOSTIC_BACKUP_FORMAT = 'caelum-ledger-diagnostic-backup'
@@ -219,7 +220,7 @@ export function downloadFile(name: string, content: string, type: string) {
 }
 
 export async function createLedgerCsv(): Promise<string> {
-  const [rows, categories] = await db.transaction('r', db.transactions, db.refunds, db.categories, () =>
+  const [rows, categories] = await db.transaction('r', [db.transactions, db.refunds, db.categories, db.loans, db.loanRepayments], () =>
     Promise.all([ledgerRepository.entries(), db.categories.toArray()]))
   const names = new Map(categories.map(c => [c.id, c.name]))
   const escape = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
@@ -227,7 +228,8 @@ export async function createLedgerCsv(): Promise<string> {
   const lines = [['日期', '时间', '类型', '金额(元)', '分类', '项目', '备注', '流水ID', '原账单ID']]
   for (const row of rows.reverse()) {
     const amount = `${Math.floor(row.amount / 100)}.${String(row.amount % 100).padStart(2, '0')}`
-    lines.push([row.date, row.time ?? '', labels[row.type], amount, names.get(row.categoryId) ?? '已删除分类',
+    const typeLabel = row.loanPrincipal ? loanPrincipalLabel(row.loanPrincipal.movement) : labels[row.type]
+    lines.push([row.date, row.time ?? '', typeLabel, amount, names.get(row.categoryId) ?? '已删除分类',
       row.project ?? '', row.note, row.id, row.type === 'refund' ? row.transactionId : ''])
   }
   return '\ufeff' + lines.map(line => line.map(escape).join(',')).join('\r\n')

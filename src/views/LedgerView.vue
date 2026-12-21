@@ -419,6 +419,7 @@ onUnmounted(() => {
         :time="item.time"
         :amount="item.amount"
         :type="item.type"
+        :loan-principal="item.loanPrincipal"
         @edit="openEdit"
       />
     </DayGroup>

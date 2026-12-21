@@ -40,6 +40,15 @@ beforeEach(async () => {
 afterAll(() => { db.close() })
 
 describe('CSV 提交与单事务回滚', () => {
+  it('借出本金行在提交阶段被拒绝且不写入普通交易表', async () => {
+    const request = await requestFor([
+      '项目,金额,类别,创建时间,备注,附件,父记录',
+      '借出刘东洋,1000,人情,2026/12/17 13:43,借出,,,',
+    ].join('\n'))
+    await expect(commitCsvImport(request)).rejects.toThrow('没有写入')
+    expect(await db.transactions.count()).toBe(0)
+  })
+
   it('首次只追加新账单；保留项目改写备注；第二次导入新增 0', async () => {
     const request = await requestFor(CSV)
     const first = await commitCsvImport(request)

@@ -6,6 +6,7 @@ import { settingsRepository } from '../../src/repositories/settings'
 import { createBackup, restoreBackup } from '../../src/services/backup'
 import { readLedgerSnapshot } from '../../src/services/ledger-snapshot'
 import { ledgerRepository } from '../../src/repositories/ledger'
+import { projectExpenses, rankCategoriesByExpense, summarize } from '../../src/domain/statistics'
 
 beforeEach(async () => {
   await initializeDatabase()
@@ -116,5 +117,85 @@ describe('可选借贷管理', () => {
     await restoreBackup(backup, token)
     expect(await ledgerRepository.totals('2024-01')).toEqual(before)
     expect((await loanRepository.get(loan.id))?.remaining).toBe(30000)
+  })
+
+  it('历史 CSV 重复的借出和收回行按唯一借贷关联排除统计，但原始交易仍保留', async () => {
+    await settingsRepository.setLoanManagementEnabled(true)
+    const loan = await loanRepository.save({ ...loanDraft, borrower: '刘东洋', amount: 100000, date: '2026-12-17', dueDate: '2027-01-17' })
+    const repayment = await loanRepository.saveRepayment({
+      loanId: loan.id,
+      amount: 50000,
+      date: '2026-12-18',
+      note: '',
+    })
+    await ledgerRepository.save({
+      id: 'legacy-lend',
+      type: 'expense',
+      amount: 100000,
+      categoryId: 'expense-12',
+      date: '2026-12-17',
+      project: '借出刘东洋',
+      note: '借出',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await ledgerRepository.save({
+      id: 'legacy-repayment',
+      type: 'income',
+      amount: 50000,
+      categoryId: 'income-0',
+      date: '2026-12-18',
+      project: '收回刘东洋',
+      note: '收回',
+      createdAt: 2,
+      updatedAt: 2,
+    })
+
+    const rows = await ledgerRepository.entries()
+    expect(rows.find(row => row.id === 'legacy-lend')).toMatchObject({
+      loanPrincipal: { movement: 'lend-principal', loanId: loan.id },
+    })
+    expect(rows.find(row => row.id === 'legacy-repayment')).toMatchObject({
+      loanPrincipal: { movement: 'lend-repayment', loanId: loan.id, repaymentId: repayment.id },
+    })
+    expect(await ledgerRepository.get('legacy-lend')).not.toHaveProperty('loanPrincipal')
+    expect(await ledgerRepository.totals('2026-12')).toEqual({ income: 0, expense: 0 })
+    expect(rankCategoriesByExpense(rows)).toEqual([])
+    expect(projectExpenses(rows)).toMatchObject({ total: 0, withoutProjectCount: 0, ranking: [] })
+    expect((await loanRepository.get(loan.id))?.remaining).toBe(50000)
+  })
+
+  it('四类本金语义都不进入普通收支、分类或项目统计', () => {
+    const rows = [
+      { type: 'expense' as const, amount: 100000, categoryId: 'expense-12', project: '借出', note: '', loanPrincipal: { movement: 'lend-principal' as const } },
+      { type: 'income' as const, amount: 50000, categoryId: 'income-0', project: '收回', note: '', loanPrincipal: { movement: 'lend-repayment' as const } },
+      { type: 'income' as const, amount: 80000, categoryId: 'income-0', project: '借入', note: '', loanPrincipal: { movement: 'borrow-principal' as const } },
+      { type: 'expense' as const, amount: 30000, categoryId: 'expense-12', project: '归还', note: '', loanPrincipal: { movement: 'borrow-repayment' as const } },
+    ]
+    expect(summarize(rows)).toEqual({ income: 0, gross: 0, refunded: 0, expense: 0, balance: 0 })
+    expect(rankCategoriesByExpense(rows)).toEqual([])
+    expect(projectExpenses(rows)).toEqual({ total: 0, withoutProjectCount: 0, ranking: [] })
+  })
+
+  it('历史借出候选出现重复时不自动排除，避免把真实支出误判为本金', async () => {
+    await settingsRepository.setLoanManagementEnabled(true)
+    const loan = await loanRepository.save({ ...loanDraft, borrower: '刘东洋', amount: 100000, date: '2026-12-17', dueDate: '2027-01-17' })
+    for (const id of ['legacy-lend-1', 'legacy-lend-2']) {
+      await ledgerRepository.save({
+        id,
+        type: 'expense',
+        amount: 100000,
+        categoryId: 'expense-12',
+        date: '2026-12-17',
+        project: '借出刘东洋',
+        note: '借出',
+        createdAt: 1,
+        updatedAt: 1,
+      })
+    }
+    const rows = await ledgerRepository.entries()
+    expect(rows.every(row => !row.loanPrincipal)).toBe(true)
+    expect(summarize(rows).expense).toBe(200000)
+    expect((await loanRepository.get(loan.id))?.remaining).toBe(100000)
   })
 })

@@ -2,6 +2,7 @@ import type { Category, Transaction, TransactionType } from './types'
 import type { CsvDocument } from './csv'
 import { isValidLocalDate, isValidLocalTime } from './date'
 import { normalizeProjectName, projectMatchKey, PROJECT_MAX_LENGTH } from './project'
+import { detectCsvLoanPrincipalMovement, loanPrincipalLabel } from './loan-movement'
 
 /** 可映射的导入目标字段（未出现的列可按需忽略）。 */
 export const CSV_IMPORT_FIELDS = ['datetime', 'date', 'time', 'amount', 'type', 'category', 'project', 'note'] as const
@@ -255,7 +256,13 @@ export function buildCsvImportPreview(input: CsvImportPreviewInput): CsvImportPr
     if (row[originalIdColumn]?.trim() || typeValues.some(value => /^(退款|refund)$/i.test(textOf(value)))) {
       errors.push('CSV 暂不支持导入退款，请用 JSON 恢复完整账本，或移除退款行后在原支出中记录退款')
     } else {
-      try { type = parseType(raw.type, input.defaultType) } catch (error) { errors.push(error instanceof Error ? error.message : '收支类型无效') }
+      const loanMovement = detectCsvLoanPrincipalMovement([...typeValues, raw.category, raw.project, raw.note])
+      if (loanMovement) {
+        errors.push(`检测到${loanPrincipalLabel(loanMovement)}，CSV 不会把本金导入普通收支，请在借贷管理中记录`)
+        try { type = parseType(raw.type, input.defaultType) } catch { type = input.defaultType }
+      } else {
+        try { type = parseType(raw.type, input.defaultType) } catch (error) { errors.push(error instanceof Error ? error.message : '收支类型无效') }
+      }
     }
 
     let amount = 0

@@ -1,3 +1,5 @@
+import type { LoanPrincipalLink } from './loan-movement'
+
 export type TransactionType = 'expense' | 'income'
 export interface Transaction {
   id: string
@@ -31,8 +33,14 @@ export interface RefundSummary {
 
 /** 只读流水，退款的展示信息按原单实时补全，不写入交易表。 */
 export type LedgerEntry =
-  | (Transaction & { refundSummary?: RefundSummary })
-  | (Refund & { type: 'refund'; categoryId: string; project?: string; originalNote: string })
+  | (Transaction & { refundSummary?: RefundSummary; loanPrincipal?: LoanPrincipalLink })
+  | (Refund & {
+      type: 'refund'
+      categoryId: string
+      project?: string
+      originalNote: string
+      loanPrincipal?: LoanPrincipalLink
+    })
 
 export interface Category {
   /** 只标记由应用补入的 v5 默认项。无来源的历史占位记录仍按自定义分类管理。 */

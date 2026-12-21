@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import CategoryIcon from './CategoryIcon.vue'
 import { formatFen } from '../domain/money'
 import { signedFen } from '../views/ledger-summary'
+import { loanPrincipalLabel, type LoanPrincipalLink } from '../domain/loan-movement'
 import type { LedgerEntry, RefundSummary } from '../domain/types'
 
 /**
@@ -26,6 +27,7 @@ const props = defineProps<{
   type: LedgerEntry['type']
   refundId?: string
   refundSummary?: RefundSummary
+  loanPrincipal?: LoanPrincipalLink
 }>()
 
 const emit = defineEmits<{
@@ -43,7 +45,8 @@ const noteLabel = computed(() => (hasNote.value ? props.note.trim() : '无备注
 const subtitle = computed(() => {
   const parts: string[] = []
   const summary = props.refundSummary
-  if (props.type === 'refund') parts.push('退款')
+  if (props.loanPrincipal) parts.push(loanPrincipalLabel(props.loanPrincipal.movement))
+  else if (props.type === 'refund') parts.push('退款')
   if (summary) {
     parts.push(summary.remaining === 0 ? '已全额退款' : `已退 ¥${formatFen(summary.refunded)}`)
     if (summary.count > 1) parts.push(`${summary.count} 次`)
@@ -53,8 +56,12 @@ const subtitle = computed(() => {
   if (hasNote.value) parts.push(props.note.trim())
   return parts.join(' · ')
 })
-const typeLabel = computed(() => ({ income: '收入', expense: '支出', refund: '退款' })[props.type])
-const amountText = computed(() => signedFen(props.amount, props.type))
+const typeLabel = computed(() =>
+  props.loanPrincipal
+    ? loanPrincipalLabel(props.loanPrincipal.movement)
+    : ({ income: '收入', expense: '支出', refund: '退款' })[props.type],
+)
+const amountText = computed(() => props.loanPrincipal ? `↔¥${formatFen(props.amount)}` : signedFen(props.amount, props.type))
 const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value || noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
 </script>
 
@@ -66,7 +73,11 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
         <b class="cl-row-title">{{ displayName }}</b>
         <small v-if="subtitle" class="cl-row-note" :title="subtitle">{{ subtitle }}</small>
       </span>
-      <span class="cl-row-amount cl-money" :class="`cl-row-amount--${type}`" aria-hidden="true">
+      <span
+        class="cl-row-amount cl-money"
+        :class="`cl-row-amount--${loanPrincipal ? 'loan' : type}`"
+        aria-hidden="true"
+      >
         {{ amountText }}
       </span>
     </button>
@@ -160,6 +171,10 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
 
 .cl-row-amount--refund {
   color: var(--cl-accent);
+}
+
+.cl-row-amount--loan {
+  color: var(--cl-text-3);
 }
 
 </style>
