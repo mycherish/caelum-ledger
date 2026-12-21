@@ -32,6 +32,7 @@ backups/
 /视频素材/
 /生日短片工作区/
 /飞书账单/
+.workbuddy/
 
 # macOS / editors
 .DS_Store
@@ -41,4 +42,3 @@ Thumbs.db
 
 # Generated design screenshots and local workspace
 design/**/screens/
-_工作区/
