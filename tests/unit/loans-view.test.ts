@@ -71,6 +71,51 @@ afterEach(async () => {
 })
 
 describe('借贷管理表单与操作', () => {
+  it('点击借出日期、预计归还日期和归还日期时打开对应的原生日历', async () => {
+    await seedLoan()
+    const w = await mountLoans()
+    const dialog = await openNewLoan(w)
+    const dates = dialog.findAll<HTMLInputElement>('input[type="date"]')
+    const openLoanDate = vi.fn()
+    const openDueDate = vi.fn()
+    dates[0].element.showPicker = openLoanDate
+    dates[1].element.showPicker = openDueDate
+    await dates[0].trigger('click')
+    expect(openLoanDate).toHaveBeenCalledOnce()
+    expect(openDueDate).not.toHaveBeenCalled()
+    await dates[1].trigger('click')
+    expect(openDueDate).toHaveBeenCalledOnce()
+    await dates[1].setValue(localDate())
+    await w.get('.loan-date-clear').trigger('click')
+    expect(openDueDate).toHaveBeenCalledOnce()
+
+    await button(w, '取消').trigger('click')
+    await w.get('.loan-card').trigger('click')
+    await button(w, '记录归还').trigger('click')
+    const repayment = w.get<HTMLInputElement>('.loan-dialog input[type="date"]')
+    const openRepaymentDate = vi.fn()
+    repayment.element.showPicker = openRepaymentDate
+    await repayment.trigger('click')
+    expect(openRepaymentDate).toHaveBeenCalledOnce()
+  })
+
+  it('浏览器不支持或拒绝 showPicker 时保留原生日期交互', async () => {
+    const w = await mountLoans()
+    const dialog = await openNewLoan(w)
+    const date = dialog.get<HTMLInputElement>('input[type="date"]')
+    const denied = () => {
+      throw new DOMException('受限', 'NotAllowedError')
+    }
+    for (const showPicker of [undefined, denied]) {
+      Object.defineProperty(date.element, 'showPicker', { configurable: true, value: showPicker })
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      date.element.dispatchEvent(click)
+      expect(click.defaultPrevented).toBe(false)
+    }
+    await date.setValue('2024-02-01')
+    expect(w.get('.loan-dialog').text()).toContain('2024年2月1日')
+  })
+
   it('借出日期与预计归还日期并排，提供占位、可选标记和清除操作', async () => {
     const w = await mountLoans()
     const dialog = await openNewLoan(w)
@@ -117,34 +162,35 @@ describe('借贷管理表单与操作', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(w.get('.loans-head h1').element))
   })
 
-  it('借出与归还表单的错误提示都位于操作按钮上方', async () => {
+  it.each([
+    ['借出一笔', '借款人不能为空'],
+    ['记录归还', '归还金额'],
+  ])('%s保存失败后聚焦按钮上方的错误提示，Esc 关闭并归还焦点', async (action, message) => {
     const loan = await seedLoan()
     const w = await mountLoans()
-    let dialog = await openNewLoan(w)
-    await button(w, '保存').trigger('click')
-    await vi.waitFor(() => expect(w.find('.loans-error').exists()).toBe(true))
-    expect(w.get('.loans-error').text()).toContain('借款人不能为空')
+    if (action === '记录归还') await w.get('.loan-card').trigger('click')
+    const opener = button(w, action)
+    opener.element.focus()
+    await opener.trigger('click')
+    const dialog = w.get('.loan-dialog')
+    expect(dialog.text()).toContain(action)
+    if (action === '记录归还') await dialog.get('input[inputmode="decimal"]').setValue('0')
+    const save = button(w, '保存')
+    save.element.focus()
+    await save.trigger('click')
+    await vi.waitFor(() => expect(w.find('.loan-dialog [role="alert"]').exists()).toBe(true))
+    const alert = w.get('.loan-dialog [role="alert"]')
+    expect(alert.text()).toContain(message)
     expect(
-      w.get('.loans-error').element.compareDocumentPosition(w.get('.loan-dialog-actions').element) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.element.compareDocumentPosition(w.get('.loan-dialog-actions').element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    await button(w, '取消').trigger('click')
+    expect(document.activeElement).toBe(alert.element)
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await nextTick()
-    await w.get('.loan-card').trigger('click')
-    await button(w, '记录归还').trigger('click')
-    await nextTick()
-    dialog = w.get('.loan-dialog')
-    expect(dialog.text()).toContain('记录归还')
-    await w.get('.loan-dialog input[inputmode="decimal"]').setValue('0')
-    await nextTick()
-    await button(w, '保存').trigger('click')
-    await vi.waitFor(() => expect(w.find('.loans-error').exists()).toBe(true))
-    expect(w.get('.loans-error').text()).toContain('归还金额')
-    expect(
-      w.get('.loans-error').element.compareDocumentPosition(w.get('.loan-dialog-actions').element) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(w.find('.loan-dialog').exists()).toBe(false)
+    expect(document.activeElement).toBe(opener.element)
     expect(await db.loans.get(loan.id)).toBeTruthy()
+    expect(await db.loanRepayments.count()).toBe(0)
   })
 
   it('未结清且有归还记录时保留记录归还，但禁用借出款删除并说明原因', async () => {
