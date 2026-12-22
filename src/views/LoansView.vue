@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatFen, formatFenInput, parseYuan } from '../domain/money'
 import { localDate } from '../domain/date'
@@ -22,6 +22,10 @@ const editingLoan = ref<Loan | undefined>()
 const editingRepayment = ref<LoanRepayment | undefined>()
 const formError = ref('')
 const saving = ref(false)
+const dialogRef = ref<HTMLElement | null>(null)
+const dueDateInput = ref<HTMLInputElement | null>(null)
+const pageTitle = ref<HTMLElement | null>(null)
+let focusBeforeDialog: HTMLElement | null = null
 
 const borrower = ref('')
 const loanAmount = ref('')
@@ -42,6 +46,55 @@ const visibleRows = computed(() =>
   ),
 )
 const today = localDate()
+const dialogOpen = computed(() => showLoanForm.value || showRepaymentForm.value)
+
+function dateLabel(value: string): string {
+  const [year, month, day] = value.split('-')
+  if (!year || !month || !day) return ''
+  return `${year}年${Number(month)}月${Number(day)}日`
+}
+
+async function clearDueDate() {
+  loanDueDate.value = ''
+  await nextTick()
+  dueDateInput.value?.focus()
+}
+
+async function focusPageTitle() {
+  await nextTick()
+  if (dialogOpen.value) return
+  pageTitle.value?.focus({ preventScroll: true })
+}
+
+function dialogFocusables(): HTMLElement[] {
+  if (!dialogRef.value) return []
+  return Array.from(
+    dialogRef.value.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ),
+  )
+}
+
+function onDialogKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (saving.value) return
+    event.preventDefault()
+    closeForms()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const focusables = dialogFocusables()
+  if (!focusables.length) {
+    event.preventDefault()
+    return
+  }
+  // 按完整可聚焦列表循环：WebKit 默认会跳过按钮，原生 date 控件也会占用 Tab。
+  const current = document.activeElement instanceof HTMLElement ? focusables.indexOf(document.activeElement) : -1
+  const step = event.shiftKey ? -1 : 1
+  const next = current === -1 ? (event.shiftKey ? focusables.length - 1 : 0) : (current + step + focusables.length) % focusables.length
+  event.preventDefault()
+  focusables[next]?.focus()
+}
 
 async function load() {
   loading.value = true
@@ -120,6 +173,7 @@ async function saveLoan() {
     showLoanForm.value = false
     selectedId.value = item.id
     await load()
+    await focusPageTitle()
   } catch (cause) {
     formError.value = cause instanceof Error ? cause.message : '保存失败，请重试'
   } finally {
@@ -145,6 +199,7 @@ async function saveRepayment() {
     )
     showRepaymentForm.value = false
     await load()
+    await focusPageTitle()
   } catch (cause) {
     formError.value = cause instanceof Error ? cause.message : '保存失败，请重试'
   } finally {
@@ -185,6 +240,18 @@ function closeForms() {
   }
 }
 
+watch(dialogOpen, (open) => {
+  if (open) {
+    const active = document.activeElement
+    focusBeforeDialog = active instanceof HTMLElement && active !== document.body ? active : null
+    dialogRef.value?.focus({ preventScroll: true })
+  } else if (focusBeforeDialog) {
+    const target = focusBeforeDialog
+    focusBeforeDialog = null
+    if (document.contains(target)) target.focus({ preventScroll: true })
+  }
+}, { flush: 'post' })
+
 let stopSync: (() => void) | undefined
 onMounted(() => {
   void load()
@@ -201,7 +268,7 @@ onUnmounted(() => stopSync?.())
     <div class="loans-head">
       <div>
         <p class="cl-eyebrow">LOAN MANAGEMENT</p>
-        <h1 class="cl-large-title">借贷管理</h1>
+        <h1 ref="pageTitle" class="cl-large-title" tabindex="-1">借贷管理</h1>
       </div>
       <button class="cl-button cl-button--primary" type="button" @click="openNewLoan">借出一笔</button>
     </div>
@@ -247,10 +314,26 @@ onUnmounted(() => stopSync?.())
           ><small>{{ row.status === 'settled' ? '已结清' : row.status === 'partial' ? '部分归还' : '待归还' }}</small>
         </div>
         <div v-if="selectedId === row.id" class="loan-actions">
-          <button type="button" @click.stop="openRepayment(row)">记录归还</button
-          ><button type="button" @click.stop="openEditLoan(row)">编辑</button
-          ><button type="button" @click.stop="removeLoan(row)">删除</button>
+          <button v-if="row.status !== 'settled'" type="button" @click.stop="openRepayment(row)">记录归还</button>
+          <button type="button" @click.stop="openEditLoan(row)">编辑</button>
+          <button
+            type="button"
+            :disabled="row.repayments.length > 0"
+            :title="row.repayments.length ? '已有归还记录，不能删除借出款' : undefined"
+            :aria-describedby="row.repayments.length ? `loan-delete-reason-${row.id}` : undefined"
+            :aria-label="row.repayments.length ? '删除（已有归还记录，不能删除借出款）' : undefined"
+            @click.stop="removeLoan(row)"
+          >
+            删除
+          </button>
         </div>
+        <p
+          v-if="selectedId === row.id && row.repayments.length"
+          :id="`loan-delete-reason-${row.id}`"
+          class="loan-delete-hint"
+        >
+          已有归还记录，不能删除借出款；请先删除相关归还记录。
+        </p>
         <div v-if="selectedId === row.id && row.repayments.length" class="repayment-list">
           <h3>归还记录</h3>
           <div v-for="item in row.repayments" :key="item.id" class="repayment-row">
@@ -269,27 +352,67 @@ onUnmounted(() => stopSync?.())
   <Teleport to="body">
     <div v-if="showLoanForm || showRepaymentForm" class="loan-backdrop" @click.self="closeForms">
       <section
+        ref="dialogRef"
         class="loan-dialog"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="showLoanForm ? 'loan-form-title' : 'repayment-form-title'"
+        tabindex="-1"
+        @keydown="onDialogKeydown"
       >
         <h2 :id="showLoanForm ? 'loan-form-title' : 'repayment-form-title'">
           {{ showLoanForm ? (editingLoan ? '编辑借出款' : '借出一笔') : editingRepayment ? '编辑归还' : '记录归还' }}
         </h2>
         <template v-if="showLoanForm">
-          <label>借款人<input v-model="borrower" autocomplete="off" /></label>
+          <label>借款人<input v-model="borrower" autocomplete="off" placeholder="例如：小王" /></label>
           <label>借出金额（元）<input v-model="loanAmount" inputmode="decimal" placeholder="0.00" /></label>
-          <label>借出日期<input v-model="loanDate" type="date" :max="today" /></label>
-          <label>预计归还日期<input v-model="loanDueDate" type="date" :min="loanDate" /></label>
-          <label>借出账户（可选）<input v-model="loanAccount" /></label>
-          <label>备注（可选）<textarea v-model="loanNote" rows="2" /></label>
-          <div class="loan-dialog-actions">
-            <button type="button" @click="closeForms">取消</button
-            ><button class="primary" type="button" :disabled="saving" @click="saveLoan">
-              {{ saving ? '保存中…' : '保存' }}
-            </button>
+          <div class="loan-date-pair">
+            <div class="loan-date-field">
+              <div class="loan-date-head"><span class="loan-date-name">借出日期</span></div>
+              <span class="loan-date-control">
+                <span class="loan-date-value" aria-hidden="true">{{ dateLabel(loanDate) || '选择日期' }}</span>
+                <input
+                  v-model="loanDate"
+                  class="loan-date-input"
+                  type="date"
+                  :max="today"
+                  aria-label="借出日期"
+                />
+              </span>
+            </div>
+            <div class="loan-date-field">
+              <div class="loan-date-head">
+                <span class="loan-date-name">预计归还日期</span>
+                <span v-if="!loanDueDate" class="loan-date-optional">可选</span>
+              </div>
+              <span class="loan-date-control">
+                <span
+                  class="loan-date-value"
+                  :class="{ 'loan-date-value--empty': !loanDueDate }"
+                  aria-hidden="true"
+                >{{ dateLabel(loanDueDate) || '选择日期' }}</span>
+                <input
+                  v-model="loanDueDate"
+                  ref="dueDateInput"
+                  class="loan-date-input"
+                  type="date"
+                  :min="loanDate"
+                  aria-label="预计归还日期（可选）"
+                />
+              </span>
+              <button
+                v-if="loanDueDate"
+                type="button"
+                class="loan-date-clear"
+                aria-label="清除预计归还日期"
+                @click="clearDueDate"
+              >
+                清除
+              </button>
+            </div>
           </div>
+          <label>借出账户（可选）<input v-model="loanAccount" placeholder="例如：现金、银行卡" /></label>
+          <label>备注（可选）<textarea v-model="loanNote" rows="2" /></label>
         </template>
         <template v-else>
           <p class="loan-form-hint">{{ selected?.borrower }} · 待收回 ¥{{ formatFen(selected?.remaining ?? 0) }}</p>
@@ -297,14 +420,14 @@ onUnmounted(() => stopSync?.())
           <label>归还日期<input v-model="repaymentDate" type="date" :min="selected?.date" :max="today" /></label>
           <label>到账账户（可选）<input v-model="repaymentAccount" /></label>
           <label>备注（可选）<textarea v-model="repaymentNote" rows="2" /></label>
-          <div class="loan-dialog-actions">
-            <button type="button" @click="closeForms">取消</button
-            ><button class="primary" type="button" :disabled="saving" @click="saveRepayment">
-              {{ saving ? '保存中…' : '保存' }}
-            </button>
-          </div>
         </template>
-        <p v-if="formError" class="loans-error" role="alert">{{ formError }}</p>
+        <p v-if="formError" class="loans-error loan-form-error" role="alert">{{ formError }}</p>
+        <div class="loan-dialog-actions">
+          <button type="button" @click="closeForms">取消</button>
+          <button class="primary" type="button" :disabled="saving" @click="showLoanForm ? saveLoan() : saveRepayment()">
+            {{ saving ? '保存中…' : '保存' }}
+          </button>
+        </div>
       </section>
     </div>
   </Teleport>
@@ -410,6 +533,16 @@ onUnmounted(() => stopSync?.())
   font: inherit;
   font-size: 13px;
 }
+.loan-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.loan-delete-hint {
+  margin: 8px 0 0;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+}
 .repayment-list {
   margin-top: 14px;
   padding-top: 12px;
@@ -485,6 +618,100 @@ onUnmounted(() => stopSync?.())
   min-height: 72px;
   resize: vertical;
 }
+/* 两个日期共用原记账表单的双列控件：可见文本由 DOM 绘制，原生 date 只负责唤起选择器。 */
+.loan-date-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.loan-date-field {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cl-text-2);
+  font-size: 13px;
+}
+.loan-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 22px;
+  color: var(--cl-text-2);
+  font-size: 13px;
+}
+.loan-date-name {
+  white-space: nowrap;
+}
+.loan-date-optional {
+  flex: none;
+  color: var(--cl-text-4);
+  font-size: var(--cl-fs-caption);
+}
+.loan-date-clear {
+  position: absolute;
+  top: calc((22px - var(--cl-hit-min)) / 2);
+  right: 0;
+  z-index: 1;
+  min-inline-size: var(--cl-hit-min);
+  min-block-size: var(--cl-hit-min);
+  padding-inline: var(--cl-space-1);
+  border-radius: var(--cl-radius-xs);
+  color: var(--cl-accent);
+  font-size: var(--cl-fs-footnote);
+  line-height: var(--cl-lh-footnote);
+}
+.loan-date-clear:active {
+  background: var(--cl-accent-soft);
+}
+.loan-date-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--cl-hit-min);
+  padding: 10px 8px;
+  border: 1px solid var(--cl-line);
+  border-radius: 10px;
+  background: var(--cl-bg);
+  color: var(--cl-text-1);
+}
+.loan-date-control:focus-within {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+.loan-date-value {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cl-text-1);
+  font-size: var(--cl-fs-subhead);
+  line-height: var(--cl-lh-subhead);
+  font-variant-numeric: var(--cl-num-variant);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loan-date-value--empty {
+  color: var(--cl-text-4);
+}
+.loan-dialog .loan-date-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+.loan-dialog .loan-date-input:focus-visible {
+  outline: none;
+}
 .loan-form-hint {
   margin: -4px 0 4px;
   color: var(--cl-text-3);
@@ -533,6 +760,18 @@ onUnmounted(() => stopSync?.())
   }
   .loans-head .cl-button {
     padding-inline: 10px;
+  }
+  .loan-backdrop {
+    padding-inline: 8px;
+  }
+  .loan-dialog {
+    padding: 16px 14px;
+  }
+  .loan-date-pair {
+    gap: 8px;
+  }
+  .loan-date-control {
+    padding-inline: 6px;
   }
 }
 </style>

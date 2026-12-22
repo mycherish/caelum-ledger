@@ -283,7 +283,7 @@ async function save() {
         <p v-if="builtin && !canRecover" class="hint">默认分类仅可更换图标</p>
         <label v-else-if="original" class="availability">
           <span>启用分类<small>停用后仍可查看历史账单</small></span>
-          <input v-model="draft.isActive" type="checkbox" role="switch" aria-label="启用分类" />
+          <input v-model="draft.isActive" class="cl-toggle" type="checkbox" role="switch" aria-label="启用分类" />
         </label>
         <p v-if="original && !resolveCategoryIcon(original.icon)" class="hint legacy-icon">
           原图标「{{ original.icon }}」
@@ -494,49 +494,6 @@ fieldset {
 }
 .availability small {
   margin-block-start: var(--cl-space-1);
-}
-.availability input {
-  --track-width: var(--cl-space-9);
-  --thumb-size: var(--cl-space-6);
-  --track-height: calc(var(--thumb-size) + var(--cl-space-1));
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: var(--track-width);
-  height: var(--cl-hit-min);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.availability input::before,
-.availability input::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  border-radius: var(--cl-radius-pill);
-}
-.availability input::before {
-  inset-inline: 0;
-  height: var(--track-height);
-  background-color: var(--cl-line-strong);
-  transition: background-color var(--cl-dur-state) var(--cl-ease-standard);
-}
-.availability input::after {
-  left: calc((var(--track-height) - var(--thumb-size)) / 2);
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  background: white;
-  box-shadow: var(--cl-shadow-1);
-  transition: transform var(--cl-dur-state) var(--cl-ease-standard);
-}
-.availability input:checked::before {
-  background-color: var(--cl-accent-fill);
-}
-.availability input:checked::after {
-  transform: translate(calc(var(--track-width) - var(--track-height)), -50%);
 }
 .legacy-icon {
   white-space: pre-wrap;

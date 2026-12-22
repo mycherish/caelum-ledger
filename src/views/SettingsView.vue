@@ -214,7 +214,7 @@ onUnmounted(() => {
         <label class="setting-row feature-toggle-row">
           <span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
           <input
-            class="feature-toggle"
+            class="cl-toggle"
             type="checkbox"
             role="switch"
             :checked="loanManagementEnabled"
@@ -366,14 +366,6 @@ onUnmounted(() => {
   font-weight: var(--cl-weight-regular);
 }
 .feature-toggle-row { cursor: pointer; }
-.feature-toggle {
-  flex: none;
-  inline-size: 48px;
-  block-size: 28px;
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  accent-color: var(--cl-accent);
-}
 .settings-card .setting-row:active { background: var(--cl-fill-1); }
 .settings-card .file-row:focus-within { outline: 2px solid var(--cl-accent); outline-offset: -2px; }
 @media (hover: hover) {

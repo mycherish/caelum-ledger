@@ -107,4 +107,24 @@ describe('移动端 UI 精修契约', () => {
     expect(cardStyle).not.toContain('first-of-type');
     expect(cardStyle).not.toMatch(/#fff|#eeeee9|#f6f3|#eee\b/i);
   });
+
+  it('借贷日期双列复用记账表单布局，借贷管理开关复用分类 Toggle 视觉规范', () => {
+    const loansStyle = styleOf(read('src/views/LoansView.vue'));
+    expect(loansStyle).toMatch(/\.loan-date-pair\s*\{[^}]*display:\s*grid/);
+    expect(loansStyle).toMatch(/\.loan-date-pair\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(loansStyle).toMatch(/\.loan-date-control\s*\{[^}]*min-height:\s*var\(--cl-hit-min\)|min-height:\s*44px/);
+    const category = read('src/components/CategoryManager.vue');
+    const settings = read('src/views/SettingsView.vue');
+    expect(category).toMatch(/class="[^"]*cl-toggle/);
+    expect(settings).toMatch(/class="[^"]*cl-toggle/);
+    const shared = read('src/styles/components.css');
+    expect(shared).toMatch(/\.cl-toggle\s*\{[^}]*--track-width:\s*var\(--cl-space-9\)/);
+    expect(shared).toMatch(/\.cl-toggle\s*\{[^}]*--thumb-size:\s*var\(--cl-space-6\)/);
+    expect(shared).toMatch(/\.cl-toggle::before\s*\{[^}]*background-color:\s*var\(--cl-line-strong\)/);
+    expect(shared).toMatch(/\.cl-toggle::before\s*\{[^}]*transition:\s*background-color var\(--cl-dur-state\) var\(--cl-ease-standard\)/);
+    expect(shared).toMatch(/\.cl-toggle::after\s*\{[^}]*transition:\s*transform var\(--cl-dur-state\) var\(--cl-ease-standard\)/);
+    expect(shared).toMatch(/\.cl-toggle:checked::before\s*\{[^}]*background-color:\s*var\(--cl-accent-fill\)/);
+    expect(styleOf(category)).not.toMatch(/\.availability input::before/);
+    expect(styleOf(settings)).not.toMatch(/\.feature-toggle\s*\{/);
+  });
 })
