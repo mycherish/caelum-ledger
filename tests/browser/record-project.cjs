@@ -28,7 +28,7 @@ async function check(browser, width, height, colorScheme) {
     assert.equal(await time.inputValue(), '')
     await suggestions.waitFor({ state: 'hidden' })
     // 保存一笔合成数据，重新打开后验证真实项目推荐和键盘导航。
-    await page.locator('.cl-keypad-key[aria-label="5"]').click()
+    await page.getByLabel('金额', { exact: true }).fill('5')
     await page.locator('.cl-save-button').click()
     await page.locator('.cl-field-card').waitFor({ state: 'hidden' })
     await page.locator('.cl-row-main').first().click()

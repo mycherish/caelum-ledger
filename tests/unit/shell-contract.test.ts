@@ -24,7 +24,7 @@ const LAYER_FILES = LAYERS.map((name) => ({
   css: stripComments(read(`src/styles/${name}.css`)),
 }))
 
-const COMPONENT_FILES = ['AppTopBar', 'MonthStepper', 'AppTabBar', 'BottomSheet', 'RecordSheet', 'RecordFormFields', 'NumberPad'].map((name) => ({
+const COMPONENT_FILES = ['AppTopBar', 'MonthStepper', 'AppTabBar', 'BottomSheet', 'RecordSheet', 'RecordFormFields'].map((name) => ({
   name: `src/components/${name}.vue`,
   source: read(`src/components/${name}.vue`),
   style: styleBlocks(read(`src/components/${name}.vue`)),
@@ -198,8 +198,8 @@ describe('1.4.3a 真机优化契约（顶部安全区 / TabBar 选中态）', ()
 
   it('TabBar 选中态有背景形状差异（不只靠颜色），浅/深各一套 token，且不动 FAB 与触控尺寸', () => {
     // 浅色 / 深色各一套选中底色与描边（深色由 media 覆盖，不写第二套主题）
-    expect(tokens).toMatch(/--cl-tab-active-bg:\s*var\(--cl-green-100\)/)
-    expect(tokens).toMatch(/--cl-tab-active-bg:\s*var\(--cl-green-200\)/)
+    expect(tokens).toMatch(/--cl-tab-active-bg:\s*var\(--cl-ice-100\)/)
+    expect(tokens).toMatch(/--cl-tab-active-bg:\s*var\(--cl-ice-800\)/)
     expect(tokens).toMatch(/--cl-tab-active-border:/)
     // 背景由 ::before 绘制：圆角块 + 品牌绿图标/文字 + 更高字重
     expect(tabbar.style).toMatch(/\.cl-tab::before\s*\{[^}]*background:\s*var\(--cl-tab-active-bg\)/)
@@ -250,7 +250,9 @@ describe('不破坏既有行为', () => {
     expect(sheet).toContain("mode.value = 'delete-confirm'")
     expect(sheet).toContain('saveRecord')
     expect(sheet).toContain('deleteRecord')
-    expect(sheet).toContain('applyAmountKey')
+    expect(sheet).toContain('parseYuan')
+    expect(sheet).not.toContain('NumberPad')
+    expect(sheet).toContain(':keyboard-inset="keyboardInset"')
     expect(sheet).toContain("query: { saved: '1' }")
     for (const file of [sheet, row, ledger]) {
       expect(file).not.toMatch(/window\.confirm/)

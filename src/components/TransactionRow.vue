@@ -91,15 +91,16 @@ const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value
   align-items: stretch;
 }
 
-/* 行分隔线：0.5px、左缩 64（16 内边距 + 36 图标 + 12 间距），最后一行不画 */
+/* 行分隔线：1px 发丝线，左对齐文字起点、右端留白并降低不透明度，最后一行不画。 */
 .cl-row-item:not(:last-child)::after {
   content: '';
   position: absolute;
-  right: 0;
+  right: var(--cl-space-4);
   bottom: 0;
   left: calc(var(--cl-space-4) + var(--cl-row-icon) + var(--cl-space-3));
   height: var(--cl-hairline);
   background: var(--cl-line);
+  opacity: 0.68;
 }
 
 .cl-row-main {

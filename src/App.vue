@@ -5,6 +5,8 @@ import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AppTabBar from './components/AppTabBar.vue'
+import RecordSheet from './components/RecordSheet.vue'
+import { RECORD_GESTURE_CONTEXT, type RecordGestureRequest } from './composables/useRecordGesture'
 import AppTopBar from './components/AppTopBar.vue'
 import MonthStepper from './components/MonthStepper.vue'
 import BirthdayExperience from './components/birthday/BirthdayExperience.vue'
@@ -72,7 +74,55 @@ async function refreshLoanFeature() {
   try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() }
   catch { loanManagementEnabled.value = false }
 }
-function openQuickAdd() { void router.push('/record') }
+/* ── Phase 2.1.3：常驻预挂载记账 Modal，真实点击手势内同步 showModal + focus 金额输入 ──
+ * 路由挂载 RecordView/RecordSheet 需要先等路由 + 异步 load；届时 iOS 已过 user gesture 窗口。
+ * 这里让 App 常驻一个 latent RecordSheet（金额表单预先在 closed dialog 中），FAB/空态/编辑入口
+ * 在自己的 click 调用栈里直接 showModal()+focus()，随后才 router.push('/record') 同步 URL。
+ * 直接访问 /record 深链没有手势上下文，仍由 RecordView 的路由板负责（DOM focus + 点击兜底）。 */
+const gestureSheet = ref<InstanceType<typeof RecordSheet> | null>(null)
+const gestureActive = ref(false)
+const showGestureSheet = computed(() => gestureActive.value || !route.path.startsWith('/record'))
+
+function openRecordFromGesture(options: RecordGestureRequest = {}): boolean {
+  if (gestureActive.value) return true
+  const sheet = gestureSheet.value
+  if (!sheet) return false
+  gestureActive.value = true
+  const opened = sheet.openFromGesture(options)
+  if (!opened) {
+    gestureActive.value = false
+    return false
+  }
+  const query: Record<string, string> = {}
+  if (options.editingId) query.id = options.editingId
+  if (options.refundId) query.refundId = options.refundId
+  void router.push({ path: '/record', query })
+  return true
+}
+
+const recordGesture = { active: gestureActive, sheet: gestureSheet, open: openRecordFromGesture }
+provide(RECORD_GESTURE_CONTEXT, recordGesture)
+
+function openQuickAdd() {
+  if (openRecordFromGesture({})) return
+  void router.push('/record')
+}
+
+function onGestureClosed() {
+  if (gestureActive.value && !route.path.startsWith('/record')) gestureActive.value = false
+}
+
+/* 手势板由常驻实例关闭时，RecordSheet.onClosed 会自己回推 '/'；这里等路由真正离开 /record 后
+ * 再释放 active，避免路由板在同一帧重复挂载第二个 Sheet。浏览器返回没有先 close 的情况则补关常驻板。 */
+watch(
+  () => route.path,
+  (to) => {
+    if (!gestureActive.value || to.startsWith('/record')) return
+    const sheet = gestureSheet.value
+    if (sheet?.isOpen()) sheet.dismissAfterRouteLeave()
+    else gestureActive.value = false
+  },
+)
 
 /* ---- 生日彩蛋：日期、视频就绪度与展示标记分开；只在账本首页满足全部条件时自动展示 ---- */
 const devBirthdayPreview = ref(false)
@@ -223,6 +273,13 @@ onUnmounted(() => stopLoanSync?.())
         </button>
       </div>
     </div>
+
+    <RecordSheet
+      v-if="showGestureSheet"
+      ref="gestureSheet"
+      :latent="true"
+      @closed="onGestureClosed"
+    />
 
     <BirthdayExperience
       v-if="birthdayOpen"

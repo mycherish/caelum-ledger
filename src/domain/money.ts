@@ -10,22 +10,28 @@ export function isValidAmountFen(fen: number | null): fen is number {
   return fen !== null && Number.isSafeInteger(fen) && fen > 0
 }
 
+
 /**
- * 自定义数字键盘的纯函数输入处理，避免把金额编辑规则散落在组件里。
- * key 支持 '0'-'9'、'.'、'del'（退格）、'clear'（清空）。
+ * 原生金额输入（type=text + inputmode=decimal）的纯函数归一化。
+ * 兼容手机数字键盘可能送出的全角数字与本地小数分隔符；最终输出始终是
+ * 最多 9 位整数、最多 2 位小数的点号小数串，再交给 parseYuan 转整数分。
+ * 只清理输入，不改变金额计算规则；不合法输入返回空串。
  */
-export function applyAmountKey(current: string, key: string): string {
-  if (key === 'del') return current.slice(0, -1)
-  if (key === 'clear') return ''
-  if (key === '.') return current.includes('.') ? current : current === '' ? '0.' : `${current}.`
-  if (!/^\d$/.test(key)) return current
-  if (current.includes('.')) {
-    const fraction = current.split('.')[1] ?? ''
-    return fraction.length >= 2 ? current : current + key
-  }
-  if (current === '0') return key === '0' ? current : key
-  if (current.length >= 9) return current
-  return current + key
+export function normalizeAmountInput(raw: string): string {
+  const cleaned = raw
+    .replace(/[０-９]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replace(/[，。．、]/g, ',')
+    .replace(/\s+/g, '')
+    .replace(/[^\d.,]/g, '')
+  const lastSeparator = Math.max(cleaned.lastIndexOf('.'), cleaned.lastIndexOf(','))
+  const hasDecimal = lastSeparator >= 0
+  const integerSource = hasDecimal ? cleaned.slice(0, lastSeparator) : cleaned
+  const fractionSource = hasDecimal ? cleaned.slice(lastSeparator + 1) : ''
+  const digits = integerSource.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  const integer = digits.slice(0, 9)
+  if (!hasDecimal) return integer
+  const fraction = fractionSource.replace(/\D/g, '').slice(0, 2)
+  return `${integer || '0'}.${fraction}`
 }
 
 export function formatFenInput(fen: number): string {

@@ -1,96 +1,125 @@
 /* ============================================================================
-   components.css — 玻璃材质承载类（Phase 1.4.2）
+   components.css — Soft Sculpted 3.0 共享表面、玻璃、按钮与反馈
    ----------------------------------------------------------------------------
-   全站只有这两个 class 允许写 backdrop-filter（05 §1.1）：
-     .cl-glass-float → 品牌胶囊、月份胶囊（模糊 26px）
-     .cl-glass-nav   → 悬浮 TabBar（模糊 20px）
-   其它任何组件都不许再写 backdrop-filter / filter / mix-blend-mode。
-   降级与「降低透明度」由 tokens.css 负责（@supports + html.cl-solid-material），
-   这里不重复写 @supports，避免两份规则漂移。
+   Liquid Glass 只允许出现在 .cl-glass-* 承载类，且这些类只用于：
+   底部导航（.cl-glass-nav）、分类选择面板（.cl-glass-panel）、
+   Toast（.cl-glass-toast）及后续被明确允许的弹层/FAB。
+   普通交易卡、Hero、借贷摘要与页面表面一律为瓷白/午夜蓝的柔拟物材质，
+   不写 backdrop-filter。
    ============================================================================ */
 
-.cl-glass-float,
-.cl-glass-nav {
+/* ── Liquid Glass（白名单） ─────────────────────────────────────────────── */
+.cl-glass-nav,
+.cl-glass-panel,
+.cl-glass-toast {
   background: var(--cl-glass-bg);
   border: 1px solid var(--cl-glass-border);
   box-shadow: var(--cl-glass-shadow), inset 0 1px 0 var(--cl-glass-sheen);
-  -webkit-backdrop-filter: blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
-  backdrop-filter: blur(var(--cl-blur-float)) saturate(var(--cl-saturate));
-}
-
-.cl-glass-nav {
   -webkit-backdrop-filter: blur(var(--cl-blur-nav)) saturate(var(--cl-saturate));
   backdrop-filter: blur(var(--cl-blur-nav)) saturate(var(--cl-saturate));
 }
 
-/* ── 近不透明卡片（日分组、列表容器）─────────────────────────────────────
-   正文卡片一律不模糊：用 rgba 表面 + 1px 描边 + 轻投影建立层次（05 §5.4）。 */
-.cl-card {
-  overflow: hidden;
-  border: var(--cl-hairline) solid var(--cl-line-strong);
-  border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface-translucent);
-  box-shadow: var(--cl-shadow-2);
+.cl-glass-panel {
+  -webkit-backdrop-filter: blur(var(--cl-blur-panel)) saturate(var(--cl-saturate));
+  backdrop-filter: blur(var(--cl-blur-panel)) saturate(var(--cl-saturate));
 }
 
-/* ── 按钮（本阶段只有空态用到；完整 PrimaryButton 规范在 05 §12，1.4.4 抽组件） */
+.cl-glass-toast {
+  -webkit-backdrop-filter: blur(var(--cl-blur-toast)) saturate(var(--cl-saturate));
+  backdrop-filter: blur(var(--cl-blur-toast)) saturate(var(--cl-saturate));
+}
+
+/* ── 瓷白柔拟物卡片 ─────────────────────────────────────────────────────── */
+.cl-card {
+  overflow: hidden;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-card);
+}
+
+/* ── 按钮：上沿高光 + 柔和下影，按压时轻量下沉 ──────────────────────────── */
 .cl-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--cl-space-2);
   min-height: var(--cl-button-height);
   padding-inline: var(--cl-space-6);
+  border: 1px solid transparent;
   border-radius: var(--cl-radius-md);
+  background: var(--cl-fill-1);
+  color: var(--cl-text-1);
   font-size: var(--cl-fs-subhead);
   line-height: var(--cl-lh-subhead);
   font-weight: var(--cl-weight-semibold);
+  letter-spacing: -0.01em;
+  box-shadow: var(--cl-shadow-control);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), transform var(--cl-dur-press) var(--cl-ease-press);
+  user-select: none;
+  transition:
+    background-color var(--cl-dur-press) var(--cl-ease-press),
+    color var(--cl-dur-press) var(--cl-ease-press),
+    box-shadow var(--cl-dur-press) var(--cl-ease-press),
+    transform var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-button--primary {
-  background: var(--cl-accent-fill);
+  border-color: var(--cl-accent-fill-pressed);
+  background: var(--cl-accent-gradient);
   color: var(--cl-on-accent);
+  box-shadow: var(--cl-button-shadow);
 }
 
-.cl-button--primary:active {
+.cl-button--primary:active:not(:disabled) {
   background: var(--cl-accent-fill-pressed);
-  transform: scale(var(--cl-press-scale));
+  box-shadow: var(--cl-button-shadow-pressed);
+  transform: translateY(1px) scale(var(--cl-press-scale));
 }
 
 .cl-button--ghost {
   min-height: var(--cl-hit-min);
   padding-inline: var(--cl-space-3);
+  border-color: var(--cl-line);
+  background: var(--cl-surface);
   color: var(--cl-accent);
+  box-shadow: none;
 }
 
-.cl-button--ghost:active {
+.cl-button--ghost:active:not(:disabled) {
   background: var(--cl-accent-soft);
+  box-shadow: var(--cl-shadow-pressed);
+  transform: translateY(1px) scale(var(--cl-press-scale));
 }
 
 .cl-button--danger {
+  border-color: transparent;
   background: var(--cl-danger);
-  color: var(--cl-text-on-material);
+  color: var(--cl-on-danger);
+  box-shadow: var(--cl-shadow-control);
 }
 
-.cl-button--danger:active {
-  opacity: 0.88;
+.cl-button--danger:active:not(:disabled) {
+  box-shadow: var(--cl-shadow-pressed);
+  transform: translateY(1px) scale(var(--cl-press-scale));
 }
 
 .cl-button:disabled {
-  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
-/* 1.4.4c：主按钮禁用态用「灰面 + 可读灰字」，不再把品牌绿整体压到半透明
-   （旧实现下浅色/深色都只剩一块发白的绿，保存按钮几乎读不出文字）。 */
+/* 主按钮禁用态：可读灰字 + 凹陷灰面，不把整个按钮压成半透明。 */
 .cl-button--primary:disabled {
+  border-color: var(--cl-line);
   background: var(--cl-fill-1);
   color: var(--cl-text-4);
+  box-shadow: var(--cl-shadow-inset-well);
   opacity: 1;
 }
 
-/* ── 空状态（Feedback 家族：不单独建 .vue，按 05 §13.2 用 class） ────────── */
+/* ── 空状态：像一枚安静的瓷质浮雕，不抢主操作 ─────────────────────────── */
 .cl-empty {
   display: flex;
   flex-direction: column;
@@ -102,18 +131,21 @@
 .cl-empty-icon {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   margin-bottom: var(--cl-space-4);
-  border-radius: var(--cl-radius-pill);
-  background: var(--cl-accent-soft);
-  color: var(--cl-accent);
+  border: 1px solid var(--cl-ice-600);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-accent-gradient);
+  color: var(--cl-on-accent);
+  box-shadow: var(--cl-button-shadow);
 }
 
 .cl-empty-title {
   font-size: var(--cl-fs-headline);
   line-height: var(--cl-lh-headline);
   font-weight: var(--cl-weight-semibold);
+  letter-spacing: -0.01em;
   color: var(--cl-text-1);
 }
 
@@ -132,10 +164,12 @@
   margin-top: var(--cl-space-5);
 }
 
-/* ── 加载骨架（同尺寸占位，防 CLS） ───────────────────────────────────── */
+/* ── 加载骨架：与真实 Hero 共用高度与圆角，防 CLS；静态，不做位移 ───────── */
 .cl-skeleton {
-  border-radius: var(--cl-radius-xs);
+  display: block;
+  border-radius: var(--cl-radius-sm);
   background: var(--cl-fill-1);
+  box-shadow: var(--cl-shadow-inset-well);
 }
 
 .cl-skeleton--hero {
@@ -149,13 +183,14 @@
   border-radius: var(--cl-radius-xs);
 }
 
-/* ── 行内错误（读取失败时用，不冒充 0 数据） ──────────────────────────── */
+/* ── 行内错误（读取失败时不冒充 0 数据） ───────────────────────────────── */
 .cl-inline-error {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--cl-space-3);
   padding: var(--cl-space-3) var(--cl-space-4);
+  border: 1px solid var(--cl-danger);
   border-radius: var(--cl-radius-md);
   background: var(--cl-danger-soft);
   color: var(--cl-danger);
@@ -163,9 +198,6 @@
   line-height: var(--cl-lh-footnote);
 }
 
-/* ── 表单 / 删除确认共用的行内错误文字 ──────────────────────────────────
-   1.4 收尾：原规则写在 RecordFormFields.vue 的 scoped 块里，RecordSheet
-   的删除确认态无法命中；提升为全局共享类，两处错误提示使用同一危险色与字阶。 */
 .cl-form-error {
   margin: 0;
   color: var(--cl-danger);
@@ -173,8 +205,7 @@
   line-height: var(--cl-lh-footnote);
 }
 
-/* ── 开关：设置页「借贷管理」与分类「启用分类」共用同一套视觉规范 ─────────
-   保留原生 checkbox + role=switch；触控热区 44px，轨道、滑块、颜色与状态动画共用。 */
+/* ── 开关：凹槽轨道 + 瓷质滑块，保留原生 checkbox / role=switch ─────────── */
 .cl-toggle {
   --track-width: var(--cl-space-9);
   --thumb-size: var(--cl-space-6);
@@ -201,19 +232,26 @@
 .cl-toggle::before {
   inset-inline: 0;
   height: var(--track-height);
+  border: 1px solid var(--cl-line-strong);
   background-color: var(--cl-line-strong);
-  transition: background-color var(--cl-dur-state) var(--cl-ease-standard);
+  box-shadow: var(--cl-shadow-inset-well);
+  transition:
+    background-color var(--cl-dur-state) var(--cl-ease-standard),
+    border-color var(--cl-dur-state) var(--cl-ease-standard);
 }
 .cl-toggle::after {
   left: calc((var(--track-height) - var(--thumb-size)) / 2);
   width: var(--thumb-size);
   height: var(--thumb-size);
-  background: white;
-  box-shadow: var(--cl-shadow-1);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-control);
   transition: transform var(--cl-dur-state) var(--cl-ease-standard);
 }
 .cl-toggle:checked::before {
+  border-color: var(--cl-accent-fill-pressed);
   background-color: var(--cl-accent-fill);
+  box-shadow: var(--cl-shadow-pressed);
 }
 .cl-toggle:checked::after {
   transform: translate(calc(var(--track-width) - var(--track-height)), -50%);

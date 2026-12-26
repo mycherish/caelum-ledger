@@ -43,16 +43,17 @@ describe('账本组件只使用 token', () => {
 })
 
 describe('材质纪律', () => {
-  it('主卡是深绿实色材质，禁止 backdrop-filter / filter', () => {
+  it('主卡是午夜蓝柔拟物实色材质，禁止 backdrop-filter / filter', () => {
     const hero = COMPONENTS.find((component) => component.name === 'HeroCard')!
-    expect(hero.style).toContain('var(--cl-material-green)')
-    expect(hero.style).toContain('var(--cl-material-green-border)')
+    expect(hero.style).toContain('var(--cl-hero-surface)')
+    expect(hero.style).toContain('var(--cl-hero-border)')
     expect(hero.style.includes('backdrop-filter')).toBe(false)
     expect(/\bfilter\s*:/.test(hero.style)).toBe(false)
   })
 
-  it('列表卡片是近不透明表面，同样没有模糊', () => {
-    expect(COMPONENTS_CSS).toMatch(/\.cl-card\s*\{[^}]*--cl-surface-translucent/)
+  it('列表卡片是瓷白不透明表面 + 柔拟物阴影，同样没有模糊', () => {
+    expect(COMPONENTS_CSS).toMatch(/\.cl-card\s*\{[^}]*background:\s*var\(--cl-surface\)/)
+    expect(COMPONENTS_CSS).toMatch(/\.cl-card\s*\{[^}]*box-shadow:\s*var\(--cl-shadow-card\)/)
     const cardRule = (COMPONENTS_CSS.match(/\.cl-card\s*\{[^}]*\}/) || [''])[0]
     expect(cardRule.includes('backdrop-filter')).toBe(false)
   })
@@ -124,12 +125,14 @@ describe('旧样式清理', () => {
 
   it('记账已迁到 Modal + cl-* 组件，不再依赖旧记账结构类', () => {
     const formFields = read('src/components/RecordFormFields.vue')
-    const numberPad = read('src/components/NumberPad.vue')
     const recordView = read('src/views/RecordView.vue')
     expect(recordView).toContain('RecordSheet')
     expect(formFields).toContain('cl-cat-grid')
-    expect(numberPad).toContain('cl-keypad')
-    for (const source of [formFields, numberPad, recordView]) {
+    expect(formFields).toContain('class="cl-amount-input cl-money"')
+    expect(formFields).toContain('inputmode="decimal"')
+    expect(formFields).toContain('normalizeAmountInput')
+    expect(formFields).not.toContain('cl-keypad')
+    for (const source of [formFields, recordView]) {
       for (const legacy of ['category-grid', 'number-pad', 'record-page', 'primary-button']) {
         expect(source, legacy).not.toContain(legacy)
       }

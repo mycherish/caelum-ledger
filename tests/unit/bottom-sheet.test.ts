@@ -198,6 +198,22 @@ describe('BottomSheet', () => {
     wrapper.unmount()
   })
 
+  it('openFromGesture 同步 showModal 与滚动锁，不排 nextTick 抢 panel 焦点', () => {
+    const wrapper = setup({ open: false })
+    const dialog = wrapper.get('dialog')
+    expect(dialog.attributes('open')).toBeUndefined()
+    expect(locked()).toBe(false)
+    const vm = wrapper.vm as unknown as { openFromGesture?: () => boolean }
+    expect(vm.openFromGesture).toBeTypeOf('function')
+    expect(vm.openFromGesture!()).toBe(true)
+    // 这些断言不 await：openFromGesture 返回前 dialog 已进入 top layer。
+    expect(dialog.attributes('open')).toBeDefined()
+    expect(locked()).toBe(true)
+    expect(document.activeElement).not.toBe(wrapper.get('.cl-sheet-panel').element)
+    expect(vm.openFromGesture!()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('渲染 footer 插槽内容；卸载时不会把滚动锁留在 html 上', async () => {
     const wrapper = setup({ open: true })
     await nextTick()

@@ -18,7 +18,9 @@ html body { min-height: 0; }
   height: 100vh; /* 老 WebView 兜底，紧跟一行 dvh 覆盖 */
   height: 100dvh;
   overflow: hidden;
-  background: var(--cl-bg);
+  background-color: var(--cl-bg);
+  background-image: var(--cl-bg-atmosphere);
+  background-attachment: fixed;
   color: var(--cl-text-1);
 }
 

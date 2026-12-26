@@ -6,14 +6,14 @@ import HeroCard from '../../src/components/HeroCard.vue'
 import TransactionRow from '../../src/components/TransactionRow.vue'
 
 describe('HeroCard', () => {
-  it('同时展示本月支出、收入、结余三个数', () => {
+  it('以本月结余为主数字，同时展示收入与支出', () => {
     const wrapper = mount(HeroCard, { props: { expense: 333350, income: 1280000, balance: 946650 } })
 
-    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月支出')
-    expect(wrapper.get('.cl-hero-amount').text().replace(/\s+/g, '')).toBe('¥3,333.50')
+    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月结余')
+    expect(wrapper.get('.cl-hero-amount').text().replace(/\s+/g, '')).toBe('¥9,466.50')
+    expect(wrapper.text()).toContain('¥3,333.50')
     expect(wrapper.text()).toContain('¥12,800.00')
-    expect(wrapper.text()).toContain('¥9,466.50')
-    expect(wrapper.get('.cl-hero-amount').attributes('aria-label')).toBe('本月支出 3,333.50 元')
+    expect(wrapper.get('.cl-hero-amount').attributes('aria-label')).toBe('本月结余 9,466.50 元')
   })
 
   it('空账本也显示三个 ¥0.00，不隐藏卡片也不显示破折号', () => {
@@ -30,6 +30,21 @@ describe('HeroCard', () => {
 
     expect(text).toContain('−¥4,000.00')
     expect(wrapper.html()).not.toContain('cl-danger')
+    expect(wrapper.get('.cl-hero').attributes('data-tone')).toBe('negative')
+  })
+
+  it('长结余使用紧凑字阶类，不把完整金额交给裁剪', () => {
+    const wrapper = mount(HeroCard, { props: { expense: 0, income: 99999999999, balance: 99999999999 } })
+
+    expect(wrapper.get('.cl-hero-amount').text().replace(/\s+/g, '')).toBe('¥999,999,999.99')
+    expect(wrapper.get('.cl-hero-amount').classes()).toContain('cl-hero-amount--xlong')
+  })
+
+  it('退款保留净额口径，同时完整说明原支出与退款金额', () => {
+    const wrapper = mount(HeroCard, { props: { expense: 333350, income: 500000, balance: 166650, refunded: 50000 } })
+
+    expect(wrapper.get('.cl-hero-refund').text()).toBe('原支出 ¥3,833.50 · 退款 ¥500.00')
+    expect(wrapper.get('.cl-hero-amount').text().replace(/\s+/g, '')).toBe('¥1,666.50')
   })
 })
 

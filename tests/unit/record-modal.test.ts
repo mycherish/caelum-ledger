@@ -13,8 +13,6 @@ const sheetStyle = styleOf(sheet)
 const fields = read('src/components/RecordFormFields.vue')
 const fieldsStyle = styleOf(fields)
 const record = read('src/components/RecordSheet.vue')
-const numberPad = read('src/components/NumberPad.vue')
-const numberPadStyle = styleOf(numberPad)
 const componentsCss = read('src/styles/components.css')
 
 describe('记账 Modal 容器契约（1.4.4a）', () => {
@@ -113,8 +111,9 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(inputCount).toBe(4);
     expect(fieldsStyle).toMatch(/\.cl-field-pair\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:/)
     expect(fields.match(/class="cl-field-row"/g)?.length).toBe(4);
-    expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*background:\s*var\(--cl-fill-1\)/);
-    expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*border-radius:\s*var\(--cl-radius-md\)/);
+    // Phase 2：表单卡改为瓷白柔拟物表面 + 更大圆角，仍保留四个输入与同卡结构。
+    expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*background:\s*var\(--cl-surface\)/);
+    expect(fieldsStyle).toMatch(/\.cl-field-card\s*\{[^}]*border-radius:\s*var\(--cl-radius-lg\)/);
     expect(fieldsStyle).toMatch(/\.cl-field-row\s*\{[^}]*display:\s*flex/);
     expect(fieldsStyle).toMatch(/\.cl-field-row\s*\{[^}]*min-height:\s*50px/);
     expect(fieldsStyle).toMatch(/\.cl-field-name\s*\{[^}]*min-inline-size:\s*var\(--cl-space-7\)/);
@@ -150,26 +149,26 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(fieldsStyle).toMatch(/\.cl-field-clear\s*\{[^}]*min-inline-size:\s*var\(--cl-hit-min\)/);
   });
 
-  it('1.4.4c 视觉重构：金额 Hero、分类图标胶囊、键盘浅色键帽、桌面操作区收窄', () => {
-    expect(fieldsStyle).toMatch(/\.cl-amount-hero\s*\{[^}]*background:\s*var\(--cl-accent-soft\)/);
+  it('Phase 2 视觉升级：午夜蓝金额 Hero、柔拟物分类与桌面操作区收窄', () => {
+    expect(fieldsStyle).toMatch(/\.cl-amount-hero\s*\{[^}]*var\(--cl-hero-surface\)/);
     expect(fieldsStyle).toMatch(/\.cl-amount-value\s*\{[^}]*font-size:\s*var\(--cl-fs-money-hero\)/);
     expect(fields).toContain('cl-amount-value--compact');
     expect(fieldsStyle).toMatch(/\.cl-cat-tile--chosen\s*\{[^}]*background:\s*var\(--cl-tab-active-bg\)/);
     expect(fieldsStyle).toMatch(/\.cl-cat-icon\s*\{[^}]*border-radius:\s*var\(--cl-radius-pill\)/);
-    expect(numberPadStyle).toMatch(/\.cl-keypad-key\s*\{[^}]*background:\s*var\(--cl-surface\)/);
-    expect(numberPadStyle).toMatch(/\.cl-keypad-key\s*\{[^}]*border:\s*1px solid var\(--cl-line\)/);
     expect(sheetStyle).toMatch(/@media \(min-width: 640px\)[\s\S]*\.cl-sheet-foot > \*\s*\{[^}]*max-width:\s*440px/);
   });
 
-  it('表单与键区都在 BottomSheet 内：body 放表单、footer 放键区与保存条', () => {
+  it('表单与保存条都在 BottomSheet 内：body 放表单、footer 只放保存条（无自定义键区）', () => {
     const bodyIndex = record.indexOf('<RecordFormFields');
     const footerIndex = record.indexOf('<template #footer>');
-    const keypadIndex = record.indexOf('<NumberPad');
     const saveIndex = record.indexOf('.cl-save-button');
     expect(bodyIndex).toBeGreaterThan(record.indexOf('<BottomSheet'));
     expect(footerIndex).toBeGreaterThan(bodyIndex);
-    expect(keypadIndex).toBeGreaterThan(footerIndex);
-    expect(saveIndex).toBeGreaterThan(keypadIndex);
+    expect(saveIndex).toBeGreaterThan(footerIndex);
+    expect(record).not.toContain('<NumberPad');
+    expect(record).not.toContain('cl-keypad');
+    expect(fields).toContain('normalizeAmountInput');
+    expect(fields).toContain('inputmode="decimal"');
     expect(record).toContain('role="alert"');
   });
 

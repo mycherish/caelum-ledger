@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import RecordSheet from '../../src/components/RecordSheet.vue'
 import { localDate, localTime } from '../../src/domain/date'
 import type { Category, Transaction } from '../../src/domain/types'
+import { hasDirtyDrafts, requestApplicationUpdate } from '../../src/services/ledger-sync'
 
 const repo = vi.hoisted(() => ({
   categories: vi.fn(),
@@ -95,10 +96,19 @@ async function settle() {
 
 type Wrapper = Awaited<ReturnType<typeof mountSheet>>['wrapper'];
 
-function keypad(wrapper: Wrapper, text: string) {
-  const key = wrapper.findAll('.cl-keypad-key').find((item) => item.text() === text);
-  if (!key) throw new Error('keypad key not found: ' + text);
-  return key;
+function amountInput(wrapper: Wrapper) {
+  return wrapper.get<HTMLInputElement>('input.cl-amount-input');
+}
+
+/* Phase 2.1.3：手势入口由 App 的常驻预挂载 RecordSheet 暴露；测试同样在调用后立即断言（不先 await）。 */
+function callOpenFromGesture(wrapper: Wrapper, options: { editingId?: string; refundId?: string } = {}) {
+  const vm = wrapper.vm as unknown as { openFromGesture?: (value?: { editingId?: string; refundId?: string }) => boolean };
+  if (typeof vm.openFromGesture !== 'function') throw new Error('RecordSheet.openFromGesture 尚未实现');
+  return vm.openFromGesture(options);
+}
+
+async function setAmount(wrapper: Wrapper, value: string) {
+  await amountInput(wrapper).setValue(value);
 }
 
 function buttonByText(wrapper: Wrapper, text: string) {
@@ -129,6 +139,7 @@ describe('RecordSheet', () => {
   afterEach(() => {
     for (const wrapper of wrappers) wrapper.unmount();
     wrappers = [];
+    vi.useRealTimers();
     delete (window as unknown as { visualViewport?: unknown }).visualViewport;
   });
 
@@ -187,7 +198,7 @@ describe('RecordSheet', () => {
   const expense = { ...ROW, date: '2023-12-01', project: '通勤' }
   const refund = { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '差价', createdAt: 1, updatedAt: 1 }
 
-  it('仅已保存的原支出可发起退款，自动填入余额，首个数字替换默认值', async () => {
+  it('仅已保存的原支出可发起退款，自动填入余额，原生输入保留上限与全额退款', async () => {
     repo.get.mockResolvedValue(expense)
     refundRepo.forTransaction.mockResolvedValue([refund])
     const { wrapper } = await mountSheet({ editingId: ROW.id })
@@ -196,19 +207,19 @@ describe('RecordSheet', () => {
     await wrapper.get('.cl-sheet-delete').trigger('click')
     expect(wrapper.text()).toContain('请先在退款明细')
     await buttonByText(wrapper, '记录退款').trigger('click')
-    expect(wrapper.get('.cl-amount-value').text()).toContain('10')
+    expect(amountInput(wrapper).element.value).toBe('10')
     expect(wrapper.find('.cl-segment').exists()).toBe(false)
     expect(wrapper.find('.cl-category-block').exists()).toBe(false)
     expect(wrapper.find('.cl-sheet-delete').exists()).toBe(false)
     expect(wrapper.get('input[type=date]').attributes('min')).toBe(expense.date)
     expect(wrapper.find('.cl-field-pair').exists()).toBe(false)
     expect(wrapper.find('input[aria-label="项目"]').exists()).toBe(false)
-    await keypad(wrapper, '2').trigger('click')
-    await keypad(wrapper, '0').trigger('click')
+    await setAmount(wrapper, '20')
     expect(wrapper.text()).toContain('最多可退 ¥10.00')
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
     await buttonByText(wrapper, '全部退款').trigger('click')
-    await keypad(wrapper, '5').trigger('click')
+    expect(amountInput(wrapper).element.value).toBe('10')
+    await setAmount(wrapper, '5')
     await wrapper.get('input[aria-label="备注"]').setValue('退差价')
     await wrapper.get('.cl-save-button').trigger('click')
     await settle()
@@ -251,14 +262,14 @@ describe('RecordSheet', () => {
     await buttonByText(wrapper, '记录退款').trigger('click')
     expect(body.scrollTop).toBe(0)
     expect(document.activeElement).toBe(wrapper.get('.cl-sheet-panel').element)
-    await keypad(wrapper, '3').trigger('click')
+    await setAmount(wrapper, '3')
     await wrapper.get('.cl-save-button').trigger('click')
     await wrapper.get('.cl-save-button').trigger('click')
     expect(refundRepo.save).toHaveBeenCalledTimes(1)
     fail(new Error('累计退款不能超过原账单金额'))
     await settle()
     expect(wrapper.get('.cl-form-banner').text()).toContain('累计退款不能超过')
-    expect(wrapper.get('.cl-amount-value').text()).toContain('3')
+    expect(amountInput(wrapper).element.value).toBe('3')
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined()
   })
 
@@ -290,7 +301,7 @@ describe('RecordSheet', () => {
     const { wrapper } = await mountSheet({ editingId: 'tx-1' });
 
     expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单');
-    expect(wrapper.get('.cl-amount-value').text()).toContain('12.34');
+    expect(amountInput(wrapper).element.value).toBe('12.34');
     expect(wrapper.get('.cl-cat-tile--chosen').text()).toContain('交通');
     expect((wrapper.get('input[type="date"]').element as HTMLInputElement).value).toBe('2026-12-01');
     expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe('地铁 · 通勤')
@@ -314,7 +325,7 @@ describe('RecordSheet', () => {
 
   it('修改日期与备注后保存，写入的是修改后的值', async () => {
     const { wrapper } = await mountSheet();
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('input[type="date"]').setValue('2026-12-02');
     expect(wrapper.get('.cl-field-value').text()).toBe('2026年12月2日');
     await wrapper.get('input[aria-label="备注"]').setValue('午饭 · 面馆')
@@ -366,7 +377,7 @@ describe('RecordSheet', () => {
     expect(visibleTime().attributes('aria-hidden')).toBe('true');
     expect(timeInput.classes()).toContain('cl-field-input--time');
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('button[aria-label="清除时间"]').trigger('click');
     expect((timeInput.element as HTMLInputElement).value).toBe('');
     expect(visibleTime().text()).toBe('选择时间');
@@ -381,7 +392,7 @@ describe('RecordSheet', () => {
   it('保存成功后关闭 Sheet 并回到账本（带 saved=1）', async () => {
     const { wrapper, router } = await mountSheet();
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('.cl-save-button').trigger('click');
     await settle();
 
@@ -395,7 +406,7 @@ describe('RecordSheet', () => {
     repo.save.mockRejectedValue(new Error('写入失败'));
     const { wrapper, router } = await mountSheet();
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('.cl-save-button').trigger('click');
     await settle();
 
@@ -410,7 +421,7 @@ describe('RecordSheet', () => {
     repo.save.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve; }));
     const { wrapper, router } = await mountSheet();
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('.cl-save-button').trigger('click');
     await nextTick();
     expect(wrapper.get('.cl-save-button').text()).toBe('保存中…');
@@ -517,7 +528,7 @@ describe('RecordSheet', () => {
   it('有未保存修改时取消：先出放弃确认条，继续编辑不关，放弃才关闭且不保存', async () => {
     const { wrapper, router } = await mountSheet();
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('.cl-sheet-cancel').trigger('click');
     await nextTick();
     expect(wrapper.get('.cl-discard-bar').text()).toContain('放弃这笔记录？');
@@ -537,18 +548,18 @@ describe('RecordSheet', () => {
     expect(router.currentRoute.value.fullPath).toBe('/');
   });
 
-  it('编辑态账单不存在：错误卡 + 无键区/保存，可返回账本', async () => {
+  it('编辑态账单不存在：错误卡 + 无保存按钮，可返回账本', async () => {
     const { wrapper, router } = await mountSheet({ editingId: 'missing' });
 
     expect(wrapper.get('.cl-sheet-error').text()).toContain('账单不存在或已被删除');
-    expect(wrapper.find('.cl-keypad').exists()).toBe(false);
+    expect(wrapper.find('.cl-amount-input').exists()).toBe(false);
     expect(wrapper.find('.cl-save-button').exists()).toBe(false);
     await buttonByText(wrapper, '返回账本').trigger('click');
     await settle();
     expect(router.currentRoute.value.fullPath).toBe('/');
   });
 
-  it('软键盘弹起：键区隐藏、保存按钮仍在、Sheet 带上键盘 inset', async () => {
+  it('原生键盘弹起：无自定义键区、保存按钮仍在、Sheet 带上键盘 inset', async () => {
     Object.defineProperty(window, 'visualViewport', {
       configurable: true,
       value: { height: 400, offsetTop: 0, addEventListener: () => undefined, removeEventListener: () => undefined },
@@ -557,7 +568,7 @@ describe('RecordSheet', () => {
 
     expect(wrapper.get('dialog').classes()).toContain('cl-sheet--keyboard');
     expect((wrapper.get('dialog').element as HTMLElement).style.getPropertyValue('--cl-sheet-kb')).not.toBe('');
-    expect(wrapper.get('.cl-keypad').isVisible()).toBe(false);
+    expect(wrapper.find('.cl-keypad').exists()).toBe(false);
     expect(wrapper.get('.cl-save-button').isVisible()).toBe(true);
   });
 
@@ -709,7 +720,7 @@ describe('RecordSheet', () => {
     expect(wrapper.text()).toContain('没有匹配的历史项目，可直接输入新项目');
     expect((input.element as HTMLInputElement).value).toBe('  我的新项目  ');
 
-    await keypad(wrapper, '1').trigger('click');
+    await setAmount(wrapper, '1');
     await wrapper.get('.cl-save-button').trigger('click');
     await settle();
     expect(repo.save).toHaveBeenCalledTimes(1);
@@ -873,4 +884,450 @@ describe('RecordSheet', () => {
     expect(again.wrapper.findAll('.cl-cat-tile')).toHaveLength(7);
     expect(again.wrapper.get('.cl-cat-toggle-meta').text()).toBe('已显示全部 7 个');
   });
+
+  it('原生金额输入：type=text + inputmode=decimal，支持本地小数分隔符、退格、精度与整数分保存', async () => {
+    const { wrapper } = await mountSheet()
+    const input = amountInput(wrapper)
+    expect(input.attributes('type')).toBe('text')
+    expect(input.attributes('inputmode')).toBe('decimal')
+    expect(input.attributes('autocomplete')).toBe('off')
+    expect(input.attributes('enterkeyhint')).toBe('done')
+
+    await input.setValue('12,5')
+    expect(input.element.value).toBe('12.5')
+    await input.setValue('12.345')
+    expect(input.element.value).toBe('12.34')
+    await input.setValue('12.3')
+    await input.setValue('12.')
+    expect(input.element.value).toBe('12.')
+    await input.setValue('1234567890')
+    expect(input.element.value).toBe('123456789')
+    await input.setValue('12,34')
+    expect(input.element.value).toBe('12.34')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined()
+    await wrapper.get('.cl-save-button').trigger('click')
+    await settle()
+    expect(repo.save.mock.calls[0][0]).toMatchObject({ amount: 1234, type: 'expense' })
+  })
+
+  it('原生金额输入 0 与非法文本：错误/禁用/归一化，不进入小数精度错误', async () => {
+    const { wrapper } = await mountSheet()
+    const input = amountInput(wrapper)
+    await input.setValue('0')
+    expect(input.element.value).toBe('0')
+    expect(wrapper.text()).toContain('金额必须大于 0')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
+    await input.setValue('abc')
+    expect(input.element.value).toBe('')
+    expect(wrapper.text()).not.toContain('金额必须大于 0')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined()
+    await input.setValue('1.239')
+    expect(input.element.value).toBe('1.23')
+    expect(wrapper.text()).not.toContain('金额格式不正确')
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined()
+  })
+
+  it('项目与备注是原生文字输入，中文 composition 事件不被拦截且候选上屏更新绑定', async () => {
+    const { wrapper } = await mountSheet()
+    const project = wrapper.get<HTMLInputElement>('input[aria-label="项目"]').element
+    const note = wrapper.get<HTMLInputElement>('input[aria-label="备注"]').element
+    project.focus(); await nextTick()
+    const start = new CompositionEvent('compositionstart', { bubbles: true, cancelable: true, data: '' })
+    const update = new CompositionEvent('compositionupdate', { bubbles: true, cancelable: true, data: 'wujian' })
+    const enter = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', isComposing: true })
+    project.dispatchEvent(start)
+    project.dispatchEvent(update)
+    project.dispatchEvent(enter)
+    expect(start.defaultPrevented).toBe(false)
+    expect(update.defaultPrevented).toBe(false)
+    expect(enter.defaultPrevented).toBe(false)
+    project.value = 'wujian'
+    project.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(project.value).toBe('wujian')
+    project.value = '午间小馆'
+    project.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '午间小馆' }))
+    project.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(project.value).toBe('午间小馆')
+    expect(project.maxLength).toBe(60)
+    note.focus(); await nextTick()
+    expect(document.activeElement).toBe(note)
+    note.value = '周末 · 咖啡'
+    note.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(note.value).toBe('周末 · 咖啡')
+    expect(note.maxLength).toBe(100)
+    expect(wrapper.find('.cl-keypad').exists()).toBe(false)
+  })
+
+  it('金额/项目/备注原生焦点依次切换；点击非输入区域收起键盘，点输入区域保持焦点', async () => {
+    const { wrapper } = await mountSheet()
+    const amount = amountInput(wrapper).element
+    const project = wrapper.get<HTMLInputElement>('input[aria-label="项目"]').element
+    const note = wrapper.get<HTMLInputElement>('input[aria-label="备注"]').element
+    amount.focus(); await nextTick(); expect(document.activeElement).toBe(amount)
+    project.focus(); await nextTick(); expect(document.activeElement).toBe(project)
+    note.focus(); await nextTick(); expect(document.activeElement).toBe(note)
+    const down = () => new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, button: 0 })
+    wrapper.get('.cl-amount-hero').element.dispatchEvent(down()); await nextTick()
+    expect((document.activeElement as HTMLElement).matches('input')).toBe(false)
+    amount.focus(); await nextTick()
+    amount.dispatchEvent(down()); await nextTick()
+    expect(document.activeElement).toBe(amount)
+    wrapper.get('.cl-cat-tile').element.dispatchEvent(down()); await nextTick()
+    expect((document.activeElement as HTMLElement).matches('input')).toBe(false)
+  })
+
+  it('键盘已打开时金额→项目→备注切换，新活动输入会再次滚入视野', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight - 300, offsetTop: 0 })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+    const { wrapper } = await mountSheet()
+    expect(wrapper.get('dialog').classes()).toContain('cl-sheet--keyboard')
+    const fields = [
+      amountInput(wrapper).element,
+      wrapper.get<HTMLInputElement>('input[aria-label="项目"]').element,
+      wrapper.get<HTMLInputElement>('input[aria-label="备注"]').element,
+    ]
+    // Phase 2.1.1 起打开后金额已自动聚焦；先回到非输入态，再逐项验证切换会重新滚动。
+    fields[0].blur()
+    await nextTick()
+    const spies = fields.map((field) => {
+      const fn = vi.fn()
+      Object.defineProperty(field, 'scrollIntoView', { configurable: true, value: fn })
+      return fn
+    })
+    for (let index = 0; index < fields.length; index += 1) {
+      fields[index].focus()
+      await flushPromises()
+      await nextTick()
+      expect(spies[index]).toHaveBeenCalledTimes(1)
+      expect(spies[index].mock.calls[0]?.[0]).toMatchObject({ block: 'center' })
+    }
+  })
+
+  it('打开记账弹窗后金额输入自动获得焦点，activeElement 一致且无需再次点击即可直接输入', async () => {
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus')
+    try {
+      const { wrapper } = await mountSheet()
+      await settle()
+      const input = amountInput(wrapper).element as HTMLInputElement
+      await nextTick()
+      expect(document.activeElement).toBe(input)
+      expect(document.activeElement).not.toBe(wrapper.get('.cl-sheet-panel').element)
+      expect(input.type).toBe('text')
+      expect(input.getAttribute('inputmode')).toBe('decimal')
+      expect(input.getAttribute('enterkeyhint')).toBe('done')
+      expect(input.getAttribute('aria-label')).toBe('金额')
+      expect(input.disabled).toBe(false)
+      const amountFocusCalls = () => focus.mock.contexts.filter((context) => context === input).length
+      expect(amountFocusCalls()).toBe(1)
+      // 焦点已经在真实金额输入上：直接模拟键盘输入，不额外 focus / click。
+      input.value = '12,5'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      expect(input.value).toBe('12.5')
+      expect(document.activeElement).toBe(input)
+      // 不靠定时器反复抢焦点：稍后仍是同一焦点，且聚焦调用次数没有增加。
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      await flushPromises()
+      await nextTick()
+      expect(amountFocusCalls()).toBe(1)
+      expect(document.activeElement).toBe(input)
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
+  it('金额输入挂载前不抢焦点；异步数据完成后才单次聚焦真实金额输入', async () => {
+    let releaseCategories!: (value: Category[]) => void
+    repo.categories.mockReturnValueOnce(new Promise<Category[]>((resolve) => { releaseCategories = resolve }))
+    const { wrapper } = await mountSheet()
+    await nextTick()
+    expect(wrapper.find('.cl-sheet-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.cl-amount-input').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.cl-sheet-panel').element)
+    releaseCategories(CATEGORIES.map((item) => ({ ...item })))
+    await settle()
+    const input = amountInput(wrapper).element as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect(document.activeElement).toBe(amountInput(wrapper).element)
+  })
+
+  it('编辑账单打开后自动聚焦金额输入，回填值保持焦点可直接改写', async () => {
+    repo.get.mockResolvedValue({ ...ROW })
+    const { wrapper } = await mountSheet({ editingId: ROW.id })
+    await settle()
+    const input = amountInput(wrapper).element as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('12.34')
+    expect(input.getAttribute('aria-label')).toBe('金额')
+    expect(input.getAttribute('inputmode')).toBe('decimal')
+    input.value = '40,5'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(input.value).toBe('40.5')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('直接打开编辑退款时同样自动聚焦退款金额输入', async () => {
+    const expense = { ...ROW, date: '2023-12-01', project: '通勤' }
+    repo.get.mockResolvedValue(expense)
+    refundRepo.forTransaction.mockResolvedValue([
+      { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '差价', createdAt: 1, updatedAt: 1 },
+    ])
+    const { wrapper } = await mountSheet({ editingId: ROW.id, refundId: 'r' })
+    await settle()
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款')
+    const input = amountInput(wrapper).element as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('2.34')
+    expect(input.getAttribute('aria-label')).toBe('退款金额')
+  })
+
+  it('手势打开：隐藏态金额 input 已挂载；openFromGesture 在同一调用栈先 showModal/focus，不等待异步数据', async () => {
+    let releaseCategories!: (value: Category[]) => void;
+    let releaseList!: (value: Transaction[]) => void;
+    repo.categories.mockReturnValueOnce(new Promise<Category[]>((resolve) => { releaseCategories = resolve; }));
+    repo.list.mockReturnValueOnce(new Promise<Transaction[]>((resolve) => { releaseList = resolve; }));
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus');
+    try {
+      const { wrapper } = await mountSheet({ latent: true });
+      const dialog = wrapper.get('dialog').element;
+      const input = amountInput(wrapper).element as HTMLInputElement;
+      expect(dialog.hasAttribute('open')).toBe(false);
+      expect(document.activeElement).not.toBe(input);
+      expect(wrapper.find('.cl-sheet-skeleton').exists()).toBe(false);
+
+      const opened = callOpenFromGesture(wrapper);
+      // 关键：下面这些断言发生在第一次 await 之前，证明不是异步 load() 完成后再 focus。
+      expect(opened).toBe(true);
+      expect(dialog.hasAttribute('open')).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(input.disabled).toBe(false);
+      expect(focus.mock.contexts.filter((context) => context === input)).toHaveLength(1);
+      expect(wrapper.find('.cl-sheet-skeleton').exists()).toBe(false);
+      expect(wrapper.findAll('.cl-cat-tile')).toHaveLength(0);
+
+      // 数据还没回来就可直接键入；异步回来后只更新分类/推荐，不重建 input、不丢焦点或已输入金额。
+      input.value = '12,5';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(input.value).toBe('12.5');
+      releaseCategories(CATEGORIES.map((item) => ({ ...item })));
+      releaseList([]);
+      await settle();
+      expect(amountInput(wrapper).element).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('12.5');
+      expect(wrapper.findAll('.cl-cat-tile').length).toBeGreaterThan(0);
+      expect(focus.mock.contexts.filter((context) => context === input)).toHaveLength(1);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('编辑手势：数据回来前已有可见金额输入并同步聚焦；回填 12.34 后仍是同一 input 且只 focus 一次', async () => {
+    repo.get.mockResolvedValue({ ...ROW });
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus');
+    try {
+      const { wrapper } = await mountSheet({ latent: true });
+      const input = amountInput(wrapper).element as HTMLInputElement;
+      const opened = callOpenFromGesture(wrapper, { editingId: ROW.id });
+      expect(opened).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(focus.mock.contexts.filter((context) => context === input)).toHaveLength(1);
+
+      await settle();
+      expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单');
+      expect(amountInput(wrapper).element).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('12.34');
+      expect(focus.mock.contexts.filter((context) => context === input)).toHaveLength(1);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('退款编辑手势：退款草稿异步生成也不换掉金额 input，焦点与 2.34 回填保持', async () => {
+    repo.get.mockResolvedValue({ ...ROW, date: '2023-12-01', project: '通勤' });
+    refundRepo.forTransaction.mockResolvedValue([
+      { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '差价', createdAt: 1, updatedAt: 1 },
+    ]);
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus');
+    try {
+      const { wrapper } = await mountSheet({ latent: true });
+      const input = amountInput(wrapper).element as HTMLInputElement;
+      expect(callOpenFromGesture(wrapper, { editingId: ROW.id, refundId: 'r' })).toBe(true);
+      expect(document.activeElement).toBe(input);
+      await settle();
+      expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款');
+      expect(amountInput(wrapper).element).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('2.34');
+      expect(input.getAttribute('aria-label')).toBe('退款金额');
+      expect(focus.mock.contexts.filter((context) => context === input)).toHaveLength(1);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('金额块是用户手势兜底热区：点 ¥ 或数字周围空白会直接聚焦金额输入，不触发 blur', async () => {
+    const { wrapper } = await mountSheet()
+    await settle()
+    const amount = amountInput(wrapper).element as HTMLInputElement
+    const note = wrapper.get<HTMLInputElement>('input[aria-label="备注"]').element
+    const targets = [wrapper.get('.cl-amount-value small').element, wrapper.get('.cl-amount-value').element]
+    for (const target of targets) {
+      note.focus()
+      await nextTick()
+      expect(document.activeElement).toBe(note)
+      const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, button: 0 })
+      target.dispatchEvent(down)
+      await nextTick()
+      expect(down.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(amount)
+    }
+  })
+
+  it('latent 手势板保存或放弃关闭后不再被判为脏草稿，不阻断应用更新；重开新草稿才恢复保护', async () => {
+    const { wrapper } = await mountSheet({ latent: true });
+    expect(hasDirtyDrafts()).toBe(false);
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await settle();
+    await setAmount(wrapper, '1');
+    expect(hasDirtyDrafts()).toBe(true);
+
+    await wrapper.get('.cl-save-button').trigger('click');
+    await settle();
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    expect(hasDirtyDrafts()).toBe(false);
+    expect(await requestApplicationUpdate(1)).toBe(true);
+
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await settle();
+    await setAmount(wrapper, '2');
+    expect(hasDirtyDrafts()).toBe(true);
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await nextTick();
+    expect(wrapper.find('.cl-discard-bar').exists()).toBe(true);
+    await buttonByText(wrapper, '放弃').trigger('click');
+    await settle();
+    expect(hasDirtyDrafts()).toBe(false);
+    expect(await requestApplicationUpdate(1)).toBe(true);
+  });
+
+  it('新手势在分类与历史加载前输入的金额保留并维持脏标记，取消会弹出放弃确认', async () => {
+    let releaseCategories!: (value: Category[]) => void;
+    let releaseList!: (value: Transaction[]) => void;
+    repo.categories.mockReturnValueOnce(new Promise<Category[]>((resolve) => { releaseCategories = resolve; }));
+    repo.list.mockReturnValueOnce(new Promise<Transaction[]>((resolve) => { releaseList = resolve; }));
+    const { wrapper, router } = await mountSheet({ latent: true });
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    const input = amountInput(wrapper).element as HTMLInputElement;
+    input.value = '12';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(input.value).toBe('12');
+
+    releaseCategories(CATEGORIES.map((item) => ({ ...item })));
+    releaseList([]);
+    await settle();
+    expect(amountInput(wrapper).element).toBe(input);
+    expect(input.value).toBe('12');
+    expect(wrapper.get('.cl-cat-tile--chosen').text()).toContain('餐饮');
+    expect(hasDirtyDrafts()).toBe(true);
+
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await nextTick();
+    expect(wrapper.find('.cl-discard-bar').exists()).toBe(true);
+    expect(wrapper.get('.cl-discard-bar').text()).toContain('放弃这笔记录？');
+    expect(wrapper.get('dialog').attributes('open')).toBeDefined();
+    expect(input.value).toBe('12');
+    await buttonByText(wrapper, '放弃').trigger('click');
+    await settle();
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.fullPath).toBe('/');
+  });
+
+  it('编辑手势在数据回来前输入的金额与项目不被回填覆盖，仍按原账单基线判脏', async () => {
+    let releaseCategories!: (value: Category[]) => void;
+    let releaseList!: (value: Transaction[]) => void;
+    repo.categories.mockReturnValueOnce(new Promise<Category[]>((resolve) => { releaseCategories = resolve; }));
+    repo.list.mockReturnValueOnce(new Promise<Transaction[]>((resolve) => { releaseList = resolve; }));
+    repo.get.mockResolvedValue({ ...ROW, project: '原项目', note: '原备注' });
+    const { wrapper } = await mountSheet({ latent: true });
+    expect(callOpenFromGesture(wrapper, { editingId: ROW.id })).toBe(true);
+    const input = amountInput(wrapper).element as HTMLInputElement;
+    input.value = '99';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await wrapper.get('input[aria-label="项目"]').setValue('早改项目');
+    await nextTick();
+    expect(input.value).toBe('99');
+
+    releaseCategories(CATEGORIES.map((item) => ({ ...item })));
+    releaseList([]);
+    await settle();
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑账单');
+    expect(amountInput(wrapper).element).toBe(input);
+    expect(input.value).toBe('99');
+    expect((wrapper.get('input[aria-label="项目"]').element as HTMLInputElement).value).toBe('早改项目');
+    expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe('原备注');
+    expect(hasDirtyDrafts()).toBe(true);
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await nextTick();
+    expect(wrapper.find('.cl-discard-bar').exists()).toBe(true);
+    expect(input.value).toBe('99');
+  });
+
+  it('退款编辑手势在数据回来前输入的金额保留，回填后退款草稿仍相对退款原值判脏', async () => {
+    let releaseCategories!: (value: Category[]) => void;
+    let releaseList!: (value: Transaction[]) => void;
+    repo.categories.mockReturnValueOnce(new Promise<Category[]>((resolve) => { releaseCategories = resolve; }));
+    repo.list.mockReturnValueOnce(new Promise<Transaction[]>((resolve) => { releaseList = resolve; }));
+    repo.get.mockResolvedValue({ ...ROW, date: '2023-12-01', project: '通勤', note: '原账单备注' });
+    refundRepo.forTransaction.mockResolvedValue([
+      { id: 'r', transactionId: ROW.id, amount: 234, date: '2024-01-01', note: '退款原备注', createdAt: 1, updatedAt: 1 },
+    ]);
+    const { wrapper } = await mountSheet({ latent: true });
+    expect(callOpenFromGesture(wrapper, { editingId: ROW.id, refundId: 'r' })).toBe(true);
+    const input = amountInput(wrapper).element as HTMLInputElement;
+    input.value = '99';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+
+    releaseCategories(CATEGORIES.map((item) => ({ ...item })));
+    releaseList([]);
+    await settle();
+    expect(wrapper.get('.cl-sheet-title').text()).toBe('编辑退款');
+    expect(amountInput(wrapper).element).toBe(input);
+    expect(input.value).toBe('99');
+    expect(input.getAttribute('aria-label')).toBe('退款金额');
+    expect((wrapper.get('input[aria-label="备注"]').element as HTMLInputElement).value).toBe('退款原备注');
+    expect(hasDirtyDrafts()).toBe(true);
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await nextTick();
+    expect(wrapper.find('.cl-discard-bar').exists()).toBe(true);
+    expect(input.value).toBe('99');
+  });
+
+  it('手势板复用旧分类缓存后会刷新为仍启用的默认分类，避免保存已删除分类', async () => {
+    const { wrapper } = await mountSheet({ latent: true });
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await settle();
+    expect(wrapper.get('.cl-cat-tile--chosen').text()).toContain('餐饮');
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await settle();
+
+    repo.categories.mockResolvedValue([{ ...CATEGORIES[1] }, { ...CATEGORIES[2] }]);
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await settle();
+    expect(wrapper.get('.cl-cat-tile--chosen').text()).toContain('交通');
+    await setAmount(wrapper, '1');
+    expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeUndefined();
+    await wrapper.get('.cl-save-button').trigger('click');
+    await settle();
+    expect(repo.save.mock.calls.at(-1)?.[0]).toMatchObject({ categoryId: 'expense-1' });
+  });
+
 });

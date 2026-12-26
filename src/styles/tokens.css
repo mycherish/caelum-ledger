@@ -1,57 +1,80 @@
 /* ============================================================================
-   Caelum Ledger — Design Tokens v1.0  (Phase 1.3, Direction B「悬浮材质」)
+   Caelum Ledger — Design Tokens v3.0「Soft Sculpted 3.0」
    ----------------------------------------------------------------------------
-   这份文件是唯一事实来源。后续实现时直接放入 src/styles/tokens.css，
-   由 base.css + 各组件引用；不要在组件里写死颜色/尺寸。
-   命名：--cl-<类别>-<序号>。所有语义 token 都必须在深色块里重新赋值。
-   浏览器基线：iOS 18 Safari / iOS 26 / iOS 27 Safari（无私有 API）。
+   唯一事实来源。午夜蓝 Hero、雾银灰背景、瓷白表面；冰川青负责强调，
+   香槟金与柔珊瑚只做温暖的高光与状态辅助。旧 `--cl-green-*` 色阶已移除，
+   组件兼容迁移到语义别名，业务与数据层不感知视觉变化。
    ============================================================================ */
 
 /* ─────────────────────────────  1. 原始色板  ───────────────────────────── */
 :root {
-  /* 纸面（米白，品牌底色） */
-  --cl-paper-0: #FBFAF7;
-  --cl-paper-1: #F6F6F3;
-  --cl-paper-2: #F1F0EA;
-  --cl-paper-3: #E8E7DF;
+  color-scheme: light;
 
-  /* 墨色（中性文字，已按 WCAG AA 校准） */
-  --cl-ink-1: #1C1F1A;   /* 15.4:1 */
-  --cl-ink-2: #3A3E36;   /* 10.1:1 */
-  --cl-ink-3: #5A5F55;   /*  6.1:1 */
-  --cl-ink-4: #6E7367;   /*  4.5:1 —— 最小可用信息文字 */
-  --cl-ink-disabled: #989D91; /* 仅装饰/禁用，不承载信息 */
+  --cl-midnight-950: #0B1320;
+  --cl-midnight-900: #111D30;
+  --cl-midnight-800: #192A42;
+  --cl-midnight-700: #26364F;
+  --cl-midnight-600: #354B69;
+  --cl-midnight-500: #536985;
 
-  /* 品牌绿（深绿 → 浅苔绿） */
-  --cl-green-50: #F2F5EF;
-  --cl-green-100: #E4EADE;
-  --cl-green-200: #CBD8C2;
-  --cl-green-300: #A9BD9E;
-  --cl-green-500: #718A72;
-  --cl-green-600: #5F7862;
-  --cl-green-700: #526B54;   /* 品牌主色 */
-  --cl-green-800: #3E5342;
-  --cl-green-900: #2E3D31;
+  --cl-mist-0: #FBFCFE;
+  --cl-mist-50: #F5F7FA;
+  --cl-mist-100: #E9EDF2;
+  --cl-mist-200: #DDE4EC;
+  --cl-mist-300: #CDD7E3;
+  --cl-mist-400: #B4C1D2;
 
-  /* 语义色 —— #9A4F43 同时满足：在 --cl-bg 上 5.43:1、在 --cl-surface 上 5.88:1、
-     在 --cl-danger-soft 上 5.03:1（旧的 #A45C4F 在 danger-soft 上只有 4.26:1） */
-  --cl-danger: #9A4F43;
-  --cl-danger-soft: #F7EBE7;
-  --cl-warn: #7A6134;
-  --cl-warn-soft: #F6EFE0;
+  --cl-ice-50: #EEF8F6;
+  --cl-ice-100: #DDF2EE;
+  --cl-ice-200: #B7DFD8;
+  --cl-ice-300: #8FCFC5;
+  --cl-ice-500: #75BDB0;
+  --cl-ice-600: #3C958C;
+  --cl-ice-700: #226C65;
+  --cl-ice-800: #185750;
+  --cl-ice-900: #103F3A;
+
+  --cl-champagne-100: #FBF0E1;
+  --cl-champagne-300: #F4D6AE;
+  --cl-champagne-500: #E9B77E;
+  --cl-champagne-700: #B7793B;
+
+  --cl-coral-100: #FBE8E9;
+  --cl-coral-300: #F3B6B7;
+  --cl-coral-500: #E58F91;
+  --cl-coral-700: #B34C5B;
+
+  --cl-porcelain: #FFFFFF;
+
+  /* 文字中性色：浅色背景上的对比度均已校准到 WCAG AA 以上。 */
+  --cl-ink-1: #17243A;
+  --cl-ink-2: #33445F;
+  --cl-ink-3: #4D5F78;
+  --cl-ink-4: #5B6C84;
+  --cl-ink-disabled: #98A5B8;
+
+  /* 状态色：比珊瑚/香槟原始色更深，保证小字号文字也达到 AA。 */
+  --cl-danger: #A94655;
+  --cl-danger-soft: #FBEAEC;
+  --cl-warn: #85551E;
+  --cl-warn-soft: #FBF0E1;
 }
 
 /* ─────────────────────────  2. 语义层（浅色）  ─────────────────────────── */
 :root {
-  /* 背景与表面 */
-  --cl-bg: var(--cl-paper-1);
-  --cl-bg-elevated: var(--cl-paper-0);
-  --cl-surface: #FFFFFF;
-  --cl-surface-translucent: rgba(255, 255, 255, .88);
-  --cl-fill-1: var(--cl-paper-2);
-  --cl-fill-2: var(--cl-paper-3);
-  --cl-line: #E6E5DC;
-  --cl-line-strong: #D6D6C9;
+  --cl-bg: var(--cl-mist-100);
+  --cl-bg-elevated: #F8FAFD;
+  --cl-bg-atmosphere:
+    radial-gradient(110% 62% at 86% -8%, rgba(117, 189, 176, .20) 0%, rgba(117, 189, 176, 0) 58%),
+    radial-gradient(90% 58% at 4% 104%, rgba(233, 183, 126, .15) 0%, rgba(233, 183, 126, 0) 60%),
+    linear-gradient(180deg, #F4F6FA 0%, var(--cl-mist-100) 44%, #E7ECF3 100%);
+  --cl-surface: var(--cl-porcelain);
+  --cl-surface-2: #F6F9FC;
+  --cl-surface-translucent: rgba(255, 255, 255, .94);
+  --cl-fill-1: #EEF2F7;
+  --cl-fill-2: #E4EAF2;
+  --cl-line: #DCE4EE;
+  --cl-line-strong: #C6D2E0;
 
   /* 文字 */
   --cl-text-1: var(--cl-ink-1);
@@ -59,117 +82,181 @@
   --cl-text-3: var(--cl-ink-3);
   --cl-text-4: var(--cl-ink-4);
   --cl-text-disabled: var(--cl-ink-disabled);
-  --cl-text-on-material: #F7F8F4;                    /* 5.97:1 on material */
-  --cl-text-on-material-2: rgba(247, 248, 244, .82); /* 4.66:1 on material —— AA 下限 */
+  --cl-text-on-material: #F7FAFF;
+  --cl-text-on-material-2: #C6D2E2;
 
-  /* 强调 */
-  --cl-accent: var(--cl-green-700);
-  --cl-accent-fill: var(--cl-green-700);
-  --cl-accent-fill-pressed: var(--cl-green-800);
-  --cl-on-accent: var(--cl-paper-1);
-  --cl-accent-soft: var(--cl-green-50);
-  --cl-accent-soft-border: var(--cl-green-200);
-  /* TabBar 选中态：低饱和浅绿底 + 描边，让选中不只靠颜色区分（1.4.3a） */
-  --cl-tab-active-bg: var(--cl-green-100);
-  --cl-tab-active-border: var(--cl-green-200);
-
-  /* 收支语义（金额用色，不用红绿交通灯） */
+  /* 强调：冰川青只在高亮处使用，文字和实心按钮取更深阶保证对比度。 */
+  --cl-accent: var(--cl-ice-700);
+  --cl-accent-fill: var(--cl-ice-700);
+  --cl-accent-fill-pressed: var(--cl-ice-800);
+  --cl-accent-gradient: linear-gradient(145deg, #2C7F76 0%, var(--cl-ice-700) 52%, var(--cl-ice-800) 100%);
+  --cl-on-accent: var(--cl-porcelain);
+  --cl-on-danger: var(--cl-porcelain);
+  --cl-button-shadow: 0 12px 22px -14px rgba(21, 87, 80, .62), 0 3px 8px -4px rgba(21, 87, 80, .28), inset 0 1px 0 rgba(255, 255, 255, .30), inset 0 -1px 0 rgba(8, 40, 38, .28);
+  --cl-button-shadow-pressed: inset 0 2px 7px rgba(8, 35, 33, .34), inset 0 1px 2px rgba(8, 35, 33, .22);
+  --cl-accent-soft: var(--cl-ice-50);
+  --cl-accent-soft-border: var(--cl-ice-200);
+  --cl-tab-active-bg: var(--cl-ice-100);
+  --cl-tab-active-border: var(--cl-ice-200);
   --cl-amount-expense: var(--cl-text-1);
   --cl-amount-income: var(--cl-accent);
 
-  /* 材质：深绿主卡（半透明实色，不加模糊） */
-  --cl-material-green: rgba(62, 84, 65, .90);
-  --cl-material-green-border: rgba(255, 255, 255, .16);
-  --cl-material-green-sheen: rgba(255, 255, 255, .18);
+  /* Surface / Sculpt：普通卡片的瓷白表面、高光、发丝边与柔和外影。 */
+  --cl-surface-highlight: rgba(255, 255, 255, .95);
+  --cl-surface-outline: rgba(255, 255, 255, .88);
+  --cl-shadow-1: 0 1px 2px rgba(24, 42, 70, .05);
+  --cl-shadow-2: 0 10px 26px -16px rgba(24, 42, 70, .28), 0 2px 6px rgba(24, 42, 70, .05);
+  --cl-shadow-3: 0 24px 48px -22px rgba(18, 35, 60, .42), 0 8px 18px -12px rgba(18, 35, 60, .18);
+  --cl-shadow-card: 0 1px 1px rgba(24, 42, 70, .04), 0 12px 28px -20px rgba(24, 42, 70, .38), inset 0 1px 0 var(--cl-surface-highlight);
+  --cl-shadow-control: 0 1px 1px rgba(24, 42, 70, .05), 0 8px 18px -12px rgba(24, 42, 70, .24), inset 0 1px 0 rgba(255, 255, 255, .94), inset 0 -1px 1px rgba(24, 42, 70, .04);
+  --cl-shadow-hero: 0 30px 52px -26px rgba(14, 29, 52, .62), 0 14px 24px -20px rgba(14, 29, 52, .44), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(5, 12, 22, .28);
+  --cl-shadow-sheet: 0 -20px 60px -24px rgba(14, 20, 15, .40);
+  --cl-shadow-modal: 0 28px 70px -24px rgba(15, 28, 49, .48), 0 8px 18px -12px rgba(15, 28, 49, .20);
+  --cl-shadow-fab: 0 14px 26px -10px rgba(20, 37, 61, .52), 0 4px 9px -4px rgba(20, 37, 61, .24), inset 0 1px 0 rgba(255, 255, 255, .26);
+  --cl-shadow-inset-well: inset 0 2px 5px rgba(23, 36, 58, .08), inset 0 -1px 0 rgba(255, 255, 255, .8);
+  --cl-shadow-pressed: inset 0 2px 6px rgba(17, 31, 53, .18), inset 0 1px 2px rgba(17, 31, 53, .12);
 
-  /* 材质：悬浮玻璃（仅这些元素允许 backdrop-filter） */
-  --cl-glass-bg: rgba(255, 255, 255, .58);
-  --cl-glass-border: rgba(255, 255, 255, .72);
-  --cl-glass-sheen: rgba(255, 255, 255, .72);
-  --cl-glass-shadow: 0 18px 44px -18px rgba(18, 28, 20, .55);
+  /* Hero：午夜蓝渐变 + 多层局部光。背景是实色/渐变，不使用 backdrop-filter。 */
+  --cl-hero-surface: linear-gradient(142deg, #304562 0%, #26364F 44%, #17253B 100%);
+  --cl-hero-border: rgba(255, 255, 255, .15);
+  --cl-hero-sheen: rgba(255, 255, 255, .24);
+  --cl-hero-glow-ice: rgba(117, 189, 176, .42);
+  --cl-hero-glow-gold: rgba(233, 183, 126, .26);
+  --cl-hero-orb-highlight: rgba(255, 255, 255, .46);
+  --cl-hero-orb-core: rgba(117, 189, 176, .28);
+  --cl-hero-orb-shadow: rgba(8, 18, 34, .22);
+  --cl-hero-ring: rgba(255, 255, 255, .12);
+  --cl-hero-chip-bg: rgba(255, 255, 255, .075);
+  --cl-hero-chip-border: rgba(255, 255, 255, .11);
+  --cl-hero-chip-highlight: rgba(255, 255, 255, .16);
+  --cl-hero-income: #B8EBE4;
+  --cl-hero-expense: #F7D5AA;
+  --cl-hero-negative: #FFD0C8;
+  --cl-hero-status-bg: rgba(117, 189, 176, .18);
+  --cl-hero-status-border: rgba(184, 235, 228, .22);
+  --cl-hero-status-negative-bg: rgba(229, 143, 145, .18);
+  --cl-hero-status-negative-border: rgba(255, 208, 200, .24);
+
+  /* 兼容旧名字：值仍是新午夜蓝材质，新代码优先用 --cl-hero-*。 */
+  --cl-material-green: var(--cl-midnight-700);
+  --cl-material-green-border: var(--cl-hero-border);
+  --cl-material-green-sheen: var(--cl-hero-sheen);
+
+  /* 悬浮 FAB：冰川青到午夜蓝的柔拟物实体，带内高光。 */
+  --cl-fab-surface: linear-gradient(145deg, #399188 0%, #226C65 48%, #172D46 100%);
+  --cl-fab-ink: #F8FFFE;
+  --cl-fab-ring: rgba(255, 255, 255, .22);
+
+  /* Liquid Glass：只用于底部导航、分类面板、Toast 及允许的浮层/FAB。 */
+  --cl-glass-bg: rgba(249, 251, 255, .66);
+  --cl-glass-border: rgba(255, 255, 255, .78);
+  --cl-glass-sheen: rgba(255, 255, 255, .88);
+  --cl-glass-shadow: 0 22px 46px -20px rgba(17, 31, 53, .44), 0 4px 12px rgba(17, 31, 53, .08);
   --cl-blur-float: 26px;
-  --cl-blur-nav: 20px;
-  --cl-saturate: 180%;
+  --cl-blur-nav: 24px;
+  --cl-blur-panel: 30px;
+  --cl-blur-toast: 22px;
+  --cl-saturate: 160%;
 
   /* 遮罩（只压暗，不模糊） */
-  --cl-scrim: rgba(16, 22, 17, .32);
-
-  /* 阴影 */
-  --cl-shadow-1: 0 1px 2px rgba(20, 24, 18, .035);
-  --cl-shadow-2: 0 4px 14px -8px rgba(20, 24, 18, .16);
-  --cl-shadow-3: 0 18px 44px -16px rgba(20, 24, 18, .32);
-  --cl-shadow-sheet: 0 -20px 60px -24px rgba(14, 20, 15, .55);
-  --cl-shadow-modal: 0 24px 64px -24px rgba(14, 20, 15, .55);
+  --cl-scrim: rgba(10, 19, 33, .36);
 }
 
 /* ─────────────────────────  3. 语义层（深色）  ─────────────────────────── */
 @media (prefers-color-scheme: dark) {
   :root {
-    --cl-bg: #151714;
-    --cl-bg-elevated: #191C18;
-    --cl-surface: #1E211D;
-    --cl-surface-translucent: rgba(30, 33, 29, .90);
-    --cl-fill-1: #262A24;
-    --cl-fill-2: #2C312B;
-    --cl-line: rgba(255, 255, 255, .085);
-    --cl-line-strong: rgba(255, 255, 255, .16);
+    color-scheme: dark;
 
-    --cl-text-1: #ECEEE8;   /* 15.4:1 */
-    --cl-text-2: #C9CDC3;   /* 11.2:1 */
-    --cl-text-3: #A6AC9F;   /*  7.1:1 */
-    --cl-text-4: #8F9587;   /*  5.9:1 */
-    --cl-text-disabled: #6E7468;
-    --cl-text-on-material: #F7F8F4;
-    --cl-text-on-material-2: rgba(247, 248, 244, .72);
+    --cl-bg: #0B1320;
+    --cl-bg-elevated: #101B2C;
+    --cl-bg-atmosphere:
+      radial-gradient(110% 62% at 86% -8%, rgba(62, 149, 140, .20) 0%, rgba(62, 149, 140, 0) 58%),
+      radial-gradient(90% 58% at 4% 104%, rgba(183, 121, 59, .13) 0%, rgba(183, 121, 59, 0) 60%),
+      linear-gradient(180deg, #0E1827 0%, var(--cl-bg) 48%, #090F1A 100%);
+    --cl-surface: #152237;
+    --cl-surface-2: #1A2A41;
+    --cl-surface-translucent: rgba(21, 34, 55, .92);
+    --cl-fill-1: #1E2D45;
+    --cl-fill-2: #263750;
+    --cl-line: rgba(214, 227, 246, .12);
+    --cl-line-strong: rgba(214, 227, 246, .20);
 
-    --cl-accent: var(--cl-green-700);          /* #A9C0A1，9.2:1 */
-    --cl-accent-fill: #567055;          /* #F4F8F1 on it = 5.08:1 */
-    --cl-accent-fill-pressed: #61805F;
-    --cl-on-accent: #F4F8F1;
-    --cl-accent-soft: #1F2A21;
-    --cl-accent-soft-border: #2F4032;
-    --cl-tab-active-bg: var(--cl-green-200);
-    --cl-tab-active-border: var(--cl-green-300);
+    --cl-text-1: #F2F6FC;
+    --cl-text-2: #C8D4E6;
+    --cl-text-3: #AABAD0;
+    --cl-text-4: #8D9EB7;
+    --cl-text-disabled: #5F7089;
+    --cl-text-on-material: #F7FAFF;
+    --cl-text-on-material-2: #C6D2E2;
 
+    --cl-accent: #8AD9CD;
+    --cl-accent-fill: #2A7B74;
+    --cl-accent-fill-pressed: #35928A;
+    --cl-accent-gradient: linear-gradient(145deg, #3B9990 0%, #2A7B74 52%, #1D5A55 100%);
+    --cl-on-accent: #F7FFFE;
+    --cl-on-danger: #1B1016;
+    --cl-button-shadow: 0 14px 24px -14px rgba(0, 0, 0, .72), 0 3px 8px -4px rgba(0, 0, 0, .40), inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .30);
+    --cl-button-shadow-pressed: inset 0 2px 8px rgba(0, 0, 0, .48), inset 0 1px 2px rgba(0, 0, 0, .30);
+    --cl-accent-soft: #163333;
+    --cl-accent-soft-border: #28504F;
+    --cl-tab-active-bg: var(--cl-ice-800);
+    --cl-tab-active-border: var(--cl-ice-700);
     --cl-amount-expense: var(--cl-text-1);
     --cl-amount-income: var(--cl-accent);
 
-    --cl-material-green: rgba(74, 98, 78, .62);
-    --cl-material-green-border: rgba(255, 255, 255, .13);
-    --cl-material-green-sheen: rgba(255, 255, 255, .14);
+    --cl-danger: #F0A0A8;
+    --cl-danger-soft: #3A2028;
+    --cl-warn: #F0C48E;
+    --cl-warn-soft: #3A2E1F;
 
-    --cl-glass-bg: rgba(34, 38, 33, .58);
-    --cl-glass-border: rgba(255, 255, 255, .11);
-    --cl-glass-sheen: rgba(255, 255, 255, .14);
-    --cl-glass-shadow: 0 18px 44px -18px rgba(0, 0, 0, .8);
+    --cl-surface-highlight: rgba(255, 255, 255, .08);
+    --cl-surface-outline: rgba(255, 255, 255, .06);
+    --cl-shadow-1: 0 1px 2px rgba(0, 0, 0, .35);
+    --cl-shadow-2: 0 12px 28px -18px rgba(0, 0, 0, .72), 0 2px 6px rgba(0, 0, 0, .25);
+    --cl-shadow-3: 0 26px 52px -22px rgba(0, 0, 0, .85), 0 8px 18px -12px rgba(0, 0, 0, .55);
+    --cl-shadow-card: 0 1px 1px rgba(0, 0, 0, .24), 0 14px 30px -22px rgba(0, 0, 0, .82), inset 0 1px 0 var(--cl-surface-highlight);
+    --cl-shadow-control: 0 1px 1px rgba(0, 0, 0, .28), 0 8px 18px -12px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -1px 1px rgba(0, 0, 0, .25);
+    --cl-shadow-hero: 0 30px 56px -26px rgba(0, 0, 0, .82), 0 14px 24px -20px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .35);
+    --cl-shadow-sheet: 0 -20px 60px -24px rgba(0, 0, 0, .82);
+    --cl-shadow-modal: 0 28px 72px -24px rgba(0, 0, 0, .82), 0 8px 18px -12px rgba(0, 0, 0, .55);
+    --cl-shadow-fab: 0 16px 28px -10px rgba(0, 0, 0, .65), 0 4px 9px -4px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .24);
+    --cl-shadow-inset-well: inset 0 2px 6px rgba(0, 0, 0, .30), inset 0 -1px 0 rgba(255, 255, 255, .06);
+    --cl-shadow-pressed: inset 0 2px 7px rgba(0, 0, 0, .45), inset 0 1px 2px rgba(0, 0, 0, .30);
 
-    --cl-scrim: rgba(0, 0, 0, .45);
+    --cl-hero-surface: linear-gradient(142deg, #2D425E 0%, #22334C 44%, #132036 100%);
+    --cl-hero-border: rgba(255, 255, 255, .13);
+    --cl-hero-sheen: rgba(255, 255, 255, .20);
+    --cl-hero-glow-ice: rgba(98, 190, 176, .32);
+    --cl-hero-glow-gold: rgba(233, 183, 126, .20);
+    --cl-hero-orb-highlight: rgba(255, 255, 255, .36);
+    --cl-hero-orb-core: rgba(117, 189, 176, .24);
+    --cl-hero-orb-shadow: rgba(0, 0, 0, .30);
+    --cl-hero-ring: rgba(255, 255, 255, .09);
+    --cl-hero-chip-bg: rgba(255, 255, 255, .065);
+    --cl-hero-chip-border: rgba(255, 255, 255, .10);
+    --cl-hero-chip-highlight: rgba(255, 255, 255, .14);
+    --cl-hero-income: #B8EBE4;
+    --cl-hero-expense: #F7D5AA;
+    --cl-hero-negative: #FFD0C8;
+    --cl-hero-status-bg: rgba(117, 189, 176, .15);
+    --cl-hero-status-border: rgba(184, 235, 228, .20);
+    --cl-hero-status-negative-bg: rgba(229, 143, 145, .16);
+    --cl-hero-status-negative-border: rgba(255, 208, 200, .22);
 
-    --cl-shadow-1: 0 1px 2px rgba(0, 0, 0, .30);
-    --cl-shadow-2: 0 4px 14px -8px rgba(0, 0, 0, .42);
-    --cl-shadow-3: 0 18px 44px -16px rgba(0, 0, 0, .70);
-    --cl-shadow-sheet: 0 -20px 60px -24px rgba(0, 0, 0, .8);
-    --cl-shadow-modal: 0 24px 64px -24px rgba(0, 0, 0, .8);
-  }
-}
+    --cl-material-green: var(--cl-midnight-700);
+    --cl-material-green-border: var(--cl-hero-border);
+    --cl-material-green-sheen: var(--cl-hero-sheen);
 
-/* 深色块里的绿色阶需要单独提亮（文字用浅苔绿，实心块用较深绿） */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cl-green-50: #1B241C;
-    --cl-green-100: #233025;
-    --cl-green-200: #2F4032;
-    --cl-green-300: #455A47;
-    --cl-green-500: #93AB8C;
-    --cl-green-600: #A5BB9D;
-    --cl-green-700: #A9C0A1;
-    --cl-green-800: #C4D4BD;
-    --cl-green-900: #DCE7D7;
+    --cl-fab-surface: linear-gradient(145deg, #3B9890 0%, #2A7F77 50%, #1B3653 100%);
+    --cl-fab-ink: #F8FFFE;
+    --cl-fab-ring: rgba(255, 255, 255, .20);
 
-    --cl-danger: #D99182;
-    --cl-danger-soft: #392B28;
-    --cl-warn: #D8B778;
-    --cl-warn-soft: #332C1E;
+    --cl-glass-bg: rgba(17, 29, 47, .72);
+    --cl-glass-border: rgba(255, 255, 255, .14);
+    --cl-glass-sheen: rgba(255, 255, 255, .18);
+    --cl-glass-shadow: 0 24px 48px -20px rgba(0, 0, 0, .80), 0 4px 12px rgba(0, 0, 0, .30);
+
+    --cl-scrim: rgba(2, 8, 16, .62);
   }
 }
 
@@ -177,7 +264,9 @@
 :root {
   --cl-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
                   "Helvetica Neue", Arial, sans-serif;
-  --cl-font-num: inherit; /* 金额沿用系统字体，只开等宽数字 */
+  --cl-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+                    "Helvetica Neue", Arial, sans-serif;
+  --cl-font-num: inherit;
   --cl-weight-regular: 400;
   --cl-weight-medium: 500;
   --cl-weight-semibold: 600;
@@ -196,13 +285,15 @@
   --cl-fs-caption-2: 11px;    --cl-lh-caption-2: 14px;    --cl-ls-caption-2: 0.3px;
 
   /* 金额专用 */
-  --cl-fs-money-xl: 44px;     --cl-lh-money-xl: 1.08;     --cl-ls-money-xl: -2px;
+  --cl-fs-money-xl: 46px;     --cl-lh-money-xl: 1.08;     --cl-ls-money-xl: -2px;
   --cl-fs-money-l: 32px;      --cl-lh-money-l: 1.12;      --cl-ls-money-l: -1.4px;
   --cl-fs-money-m: 17px;      --cl-lh-money-m: 22px;      --cl-ls-money-m: -0.2px;
   --cl-fs-money-s: 15px;      --cl-lh-money-s: 20px;      --cl-ls-money-s: -0.1px;
-  /* 记账 Modal 金额 Hero（1.4.4c）：52px 主数字 + 长金额降级字阶 */
   --cl-fs-money-hero: 52px;   --cl-lh-money-hero: 1;      --cl-ls-money-hero: -2.4px;
   --cl-fs-money-hero-compact: 38px; --cl-ls-money-hero-compact: -1.2px;
+  --cl-fs-balance: clamp(42px, 13vw, 58px);
+  --cl-fs-balance-long: clamp(31px, 9.4vw, 46px);
+  --cl-fs-balance-xlong: clamp(23px, 7.4vw, 36px);
 
   --cl-num-variant: tabular-nums;
   --cl-num-feature: "tnum" 1;
@@ -220,41 +311,41 @@
   --cl-space-8: 40px;
   --cl-space-9: 48px;
 
-  --cl-radius-xs: 8px;
-  --cl-radius-sm: 12px;
-  --cl-radius-md: 16px;
-  --cl-radius-lg: 22px;
-  --cl-radius-xl: 26px;
-  --cl-radius-sheet: 30px;
+  --cl-radius-xs: 9px;
+  --cl-radius-sm: 13px;
+  --cl-radius-md: 17px;
+  --cl-radius-lg: 23px;
+  --cl-radius-xl: 28px;
+  --cl-radius-sheet: 32px;
   --cl-radius-pill: 999px;
 
-  --cl-hairline: 0.5px;
+  --cl-hairline: 1px;
   --cl-hit-min: 44px;
-  --cl-nav-height: 44px;
-  --cl-tabbar-height: 64px;
+  --cl-nav-height: 46px;
+  --cl-tabbar-height: 66px;
   --cl-tabbar-inset: 14px;
-  --cl-fab-size: 54px;
-  /* 1.4.4a 起记账弹层改为 Modal：以下三个 token 已不再被引用，保留到 1.4.7 统一清理 */
-  --cl-sheet-top: 99px;        /* deprecated */
-  --cl-grabber-w: 36px;        /* deprecated */
-  --cl-grabber-h: 5px;         /* deprecated */
+  --cl-fab-size: 56px;
+  --cl-sheet-top: 99px;
+  --cl-grabber-w: 36px;
+  --cl-grabber-h: 5px;
 
-  /* 组件级 token（05-components §14.1 提出的缺口，v1.1 已补齐） */
-  --cl-key-height: 48px;
-  --cl-key-height-compact: 44px;
+  /* 组件级 token */
   --cl-button-height: 52px;
   --cl-radius-row-icon: 13px;
   --cl-toast-duration: 2000ms;
-  --cl-toast-inset: 120px;
+  --cl-toast-inset: 122px;
   --cl-content-top: 115px;
   --cl-content-bottom: 124px;
-  --cl-hero-min-height: 180px;
+  /* Hero 与骨架共用高度：在收尾微调后平滑贴合内容（320≈225 → 719≈246.5），压缩约 6%–9%。 */
+  --cl-hero-min-height: clamp(225.4px, calc(14vw + 180px), 230.5px);
+  --cl-control-height: 48px;
+  --cl-input-height: 44px;
 
   /* 页面栅格 */
-  --cl-page-max: 680px;
-  --cl-page-gutter: 16px;          /* ≤389pt */
+  --cl-page-max: 720px;
+  --cl-page-gutter: 16px;
   --cl-row-height: 60px;
-  --cl-row-icon: 36px;
+  --cl-row-icon: 37px;
 
   /* 安全区（带兜底） */
   --cl-safe-top: env(safe-area-inset-top, 0px);
@@ -262,15 +353,14 @@
   --cl-safe-left: env(safe-area-inset-left, 0px);
   --cl-safe-right: env(safe-area-inset-right, 0px);
 
-  /* 悬浮顶栏与首屏内容预留（Phase 1.4.3a 真机优化）
-     顶栏上沿 = max(安全区, 4px)：Safari 浏览器模式 safe-area 为 0 时仍留 4px 呼吸，
-     PWA standalone 直接贴安全区下沿（灵动岛下方不再叠加第二层留白）。
-     首屏内容上预留 = 顶栏上沿 + 顶栏高 + 12px，两处共用同一 token，避免安全区被重复叠加。 */
+  /* 悬浮顶栏与首屏内容预留 */
   --cl-topbar-inset: max(var(--cl-safe-top), var(--cl-space-1));
   --cl-topbar-gap: var(--cl-space-3);
 }
 
-/* 390pt 起页面边距升到 20pt（iPhone 12 及以上） */
+@media (min-width: 360px) {
+  :root { --cl-hero-min-height: clamp(235px, calc(13.6vw + 186px), 246.5px); }
+}
 @media (min-width: 390px) {
   :root { --cl-page-gutter: 20px; --cl-row-height: 62px; }
 }
@@ -280,8 +370,8 @@
 
 /* ─────────────────────────────  6. 动效  ──────────────────────────────── */
 :root {
-  --cl-dur-press: 120ms;
-  --cl-dur-state: 200ms;
+  --cl-dur-press: 130ms;
+  --cl-dur-state: 220ms;
   --cl-dur-view: 320ms;
   --cl-dur-sheet: 420ms;
   --cl-ease-press: cubic-bezier(.2, 0, 0, 1);
@@ -307,50 +397,30 @@
 }
 
 /* ───────────────────  7. 玻璃降级（无 backdrop-filter）  ───────────────── */
-/* iOS 18+ 均支持 backdrop-filter；以下为极老 WebView / 关闭模糊时的兜底。
-   注意：iOS 不支持 prefers-reduced-transparency，降级必须靠这条能力检测
-   + 应用内「降低透明度」开关（写 documentElement 上的 .cl-solid-material）。 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
-    --cl-glass-bg: rgba(255, 255, 255, .96);
+    --cl-glass-bg: rgba(249, 251, 255, .97);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --cl-glass-bg: rgba(30, 33, 29, .96); }
+    :root { --cl-glass-bg: rgba(16, 28, 45, .97); }
   }
 }
 
-/* 应用内「降低透明度」开关：所有材质转为实色 */
+/* 应用内「降低透明度」开关：材质转为瓷白/午夜蓝实色。 */
 html.cl-solid-material {
-  --cl-glass-bg: #FFFFFF;
-  --cl-material-green: #4A5F4C;
+  --cl-glass-bg: #F8FAFD;
+  --cl-hero-surface: linear-gradient(142deg, #304562 0%, #26364F 44%, #17253B 100%);
+  --cl-material-green: #26364F;
 }
 @media (prefers-color-scheme: dark) {
   html.cl-solid-material {
-    --cl-glass-bg: #1E211D;
-    --cl-material-green: #2A372C;
+    --cl-glass-bg: #101B2C;
+    --cl-hero-surface: linear-gradient(142deg, #2D425E 0%, #22334C 44%, #132036 100%);
+    --cl-material-green: #22334C;
   }
 }
 
-/* ─────────────────────────  8. 基础重置（供参考）  ─────────────────────── */
-/*
-  *, *::before, *::after { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--cl-bg);
-    color: var(--cl-text-1);
-    font-family: var(--cl-font-sans);
-    -webkit-font-smoothing: antialiased;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-  .cl-money {
-    font-variant-numeric: var(--cl-num-variant);
-    font-feature-settings: var(--cl-num-feature);
-  }
-*/
-
-/* ───────────────────  9. 生日彩蛋（2026-12-17，固定暖色）  ─────────────────── */
-/* 独立于账本主题的暖色纸面：不随 prefers-color-scheme 变化，只在生日彩蛋内使用。 */
+/* ───────────────────  8. 生日彩蛋（固定暖色，独立于账本主题）  ───────────── */
 :root {
   --cl-bday-paper: #F6EFE1;
   --cl-bday-paper-deep: #EFE3CE;

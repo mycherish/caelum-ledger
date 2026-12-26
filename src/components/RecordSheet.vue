@@ -2,14 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomSheet from './BottomSheet.vue'
-import NumberPad from './NumberPad.vue'
 import RecordFormFields from './RecordFormFields.vue'
 import RefundPanel from './RefundPanel.vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { useVisualViewport } from '../composables/useVisualViewport'
 import { isValidLocalTime, localDate, localTime, monthKey } from '../domain/date'
 import { createId } from '../domain/id'
-import { applyAmountKey, formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domain/money'
+import { formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domain/money'
 import { ledgerRepository } from '../repositories/ledger'
 import { refundRepository } from '../repositories/refund'
 import { refundSummary } from '../domain/refund'
@@ -28,17 +27,29 @@ import { registerDraftGuard, subscribeLedgerSync, type LedgerSyncEvent } from '.
  * - 有未保存修改时，所有关闭路径先出 footer 内 44 高「放弃这笔记录？」inline bar。
  * - teleport 仅测试/嵌入场景置 false；生产必须走 BottomSheet 默认的 Teleport 到 body。
  */
-const props = withDefaults(defineProps<{ editingId?: string; refundId?: string; teleport?: boolean }>(), { teleport: true })
+const props = withDefaults(defineProps<{ editingId?: string; refundId?: string; teleport?: boolean; latent?: boolean }>(), { teleport: true, latent: false })
+const emit = defineEmits<{ closed: [] }>()
 const router = useRouter()
 const headerMonth = useHeaderMonth()
 const keyboard = useVisualViewport()
 const sheet = ref<InstanceType<typeof BottomSheet> | null>(null)
+const formFields = ref<InstanceType<typeof RecordFormFields> | null>(null)
+let hasAutoFocusedAmount = false
+/* 手势板异步回填“编辑退款”时，refundDraft 首次生成不是为了把焦点抢回 panel。 */
+let skipNextRefundFocus = false
+/* latent=true 时由 App 常驻持有（closed 期间金额表单已在 DOM），由真实 click 调用 openFromGesture。
+ * gestureEditingId=null 表示走普通 /record 路由板；空串表示新手势打开（不要回落到 props）。 */
+const gestureSession = ref(false)
+const gestureEditingId = ref<string | null>(null)
+const gestureRefundId = ref<string | null>(null)
+const activeEditingId = computed(() => gestureEditingId.value ?? props.editingId ?? '')
+const activeRefundId = computed(() => gestureRefundId.value ?? props.refundId ?? '')
 
 type SheetMode = 'edit' | 'delete-confirm'
 
-const open = ref(true)
+const open = ref(!props.latent)
 const mode = ref<SheetMode>('edit')
-const loading = ref(true)
+const loading = ref(!props.latent)
 const loadError = ref('')
 const saving = ref(false)
 const deleting = ref(false)
@@ -53,7 +64,7 @@ const type = ref<TransactionType>('expense')
 const amount = ref('')
 const categoryId = ref('')
 const date = ref(localDate())
-const time = ref('')
+const time = ref(localTime())
 const project = ref('')
 const note = ref('')
 const createdAt = ref(0)
@@ -65,7 +76,6 @@ const refundDraft = ref<{ item?: Refund } | null>(null)
 const summary = computed(() => original.value && refundSummary(original.value, refunds.value))
 const refundLimit = computed(() => (summary.value?.remaining ?? 0) + (refundDraft.value?.item?.amount ?? 0))
 const firstRefundDate = computed(() => refunds.value.at(-1)?.date)
-let replaceAmount = false
 let returnToOriginal = false
 /* 打开时按真实账单计算一次；弹窗打开期间只读这份快照，关闭后下次打开再计算。 */
 const rankedCategories = ref<Record<TransactionType, Category[]>>({ expense: [], income: [] })
@@ -73,7 +83,9 @@ const rankedCategories = ref<Record<TransactionType, Category[]>>({ expense: [],
 const deleteButtonRef = ref<HTMLButtonElement | null>(null)
 const cancelDeleteRef = ref<HTMLButtonElement | null>(null)
 
-const isEditing = computed(() => Boolean(props.editingId))
+const isEditing = computed(() => Boolean(activeEditingId.value))
+/* latent 板从 closed 到手势打开的第一次渲染也必须用同一个 key；否则 Vue 会换掉已聚焦的金额 input。 */
+const formKey = computed(() => gestureSession.value || props.latent ? 'gesture' : refundDraft.value ? 'refund' : 'record')
 const busy = computed(() => saving.value || deleting.value)
 const keyboardInset = computed(() => (keyboard.keyboardOpen.value ? keyboard.keyboardHeight.value : 0));
 const keyboardOffsetTop = computed(() => (keyboard.keyboardOpen.value ? keyboard.offsetTop.value : 0));
@@ -136,6 +148,9 @@ const deleteSummary = computed(() => ({
 /* ---- 未保存修改判定：与加载完成时的快照逐字段比较 ---- */
 interface DraftSnapshot { type: TransactionType; amount: string; categoryId: string; date: string; time: string; project: string; note: string }
 const initialDraft = ref<DraftSnapshot | null>(null)
+/* 手势打开的首次异步回填只合并数据，不把用户抢先输入的内容当成初始快照或覆盖掉。 */
+let gestureHydrated = false
+let gesturePreload: DraftSnapshot | null = null
 const currentDraft = computed<DraftSnapshot>(() => ({
   type: type.value,
   amount: amount.value,
@@ -178,7 +193,7 @@ async function checkCurrentRecord() {
     if (!isDirty.value) void load()
     return
   }
-  const current = await ledgerRepository.get(props.editingId as string)
+  const current = await ledgerRepository.get(activeEditingId.value)
   if (!current) {
     externalChange.value = true
     return
@@ -199,27 +214,90 @@ function firstCategoryId(nextType: TransactionType): string {
   return categories.value.find((item) => item.type === nextType && item.isActive)?.id ?? ''
 }
 
+function isActiveCategory(id: string, nextType: TransactionType): boolean {
+  return categories.value.some((item) => item.id === id && item.type === nextType && item.isActive)
+}
+
+function draftFromRow(row: Transaction): DraftSnapshot {
+  return {
+    type: row.type,
+    amount: formatFenInput(row.amount),
+    categoryId: row.categoryId,
+    date: row.date,
+    time: row.time ?? '',
+    project: row.project ?? '',
+    note: row.note,
+  }
+}
+
+function draftFromRefund(row: Transaction, item: Refund): DraftSnapshot {
+  return {
+    ...draftFromRow(row),
+    amount: formatFenInput(item.amount),
+    date: item.date,
+    time: item.time ?? '',
+    note: item.note,
+  }
+}
+
+/** 编辑/退款编辑首次手势回填：未改动的字段取原账单（比较打开前的空表单），用户抢先改过的字段保留。 */
+function hydrateEditingGesture(row: Transaction, refundItem?: Refund) {
+  const target = refundItem ? draftFromRefund(row, refundItem) : draftFromRow(row)
+  const incoming = gesturePreload ?? { ...currentDraft.value }
+  const current = { ...currentDraft.value }
+  let nextType = target.type
+  if (current.type !== incoming.type) {
+    // 与原账单同类型，或原账单可改类型且没有关联退款时，保留用户在加载期间的切换。
+    if (current.type === target.type || (!refundItem && refunds.value.length === 0)) nextType = current.type
+  }
+  let nextCategory = target.categoryId
+  if (current.categoryId !== incoming.categoryId && isActiveCategory(current.categoryId, nextType)) {
+    nextCategory = current.categoryId
+  } else if (nextType !== target.type && !isActiveCategory(nextCategory, nextType)) {
+    nextCategory = firstCategoryId(nextType)
+  }
+  refundDraft.value = refundItem ? { item: refundItem } : null
+  if (refundItem) skipNextRefundFocus = true
+  formError.value = ''
+  createdAt.value = row.createdAt
+  importKey.value = row.importKey ?? ''
+  type.value = nextType
+  amount.value = current.amount !== incoming.amount ? current.amount : target.amount
+  categoryId.value = nextCategory
+  date.value = current.date !== incoming.date ? current.date : target.date
+  time.value = current.time !== incoming.time ? current.time : target.time
+  project.value = current.project !== incoming.project ? current.project : target.project
+  note.value = current.note !== incoming.note ? current.note : target.note
+  initialDraft.value = { ...target }
+  gestureHydrated = true
+}
+
 function friendlyError(message: string, action: '保存' | '删除'): string {
   if (/quota/i.test(message)) return '存储空间不足，请清理浏览器数据后重试'
   if (/readonly|read-only/i.test(message)) return '数据库只读，请关闭其它标签页后重试'
   return message ? `${action}失败：${message}` : `${action}失败，请稍后重试`
 }
 
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
+  let hydratedGestureThisLoad = false
   loading.value = true
   loadError.value = ''
   try {
-    if (props.refundId && !isEditing.value) {
+    if (activeRefundId.value && !isEditing.value) {
       loadError.value = '退款缺少关联的原账单'
       return
     }
     const [categoryRows, historyRows] = await Promise.all([ledgerRepository.categories(), ledgerRepository.list()])
+    if (seq !== loadSeq) return
     // 自定义分类的 UUID 可能排在内置 ID 前面，首选分类仍按分类顺序确定。
     categories.value = [...categoryRows].sort((a, b) => a.sortOrder - b.sortOrder)
     allTransactions.value = historyRows
     rankedCategories.value = buildCategoryRankings(historyRows, categoryRows, localDate())
     if (isEditing.value) {
-      const row = await ledgerRepository.get(props.editingId as string)
+      const row = await ledgerRepository.get(activeEditingId.value)
+      if (seq !== loadSeq) return
       if (!row) {
         loadError.value = '账单不存在或已被删除'
         return
@@ -227,15 +305,32 @@ async function load() {
       original.value = row
       if (row.type === 'expense') {
         const history = await refundRepository.forTransaction(row.id)
+        if (seq !== loadSeq) return
         refunds.value = history.sort((a, b) => b.date.localeCompare(a.date)
           || (b.time ?? '').localeCompare(a.time ?? '') || b.createdAt - a.createdAt)
       }
-      fillOriginal()
-      if (props.refundId) {
-        const item = refunds.value.find(record => record.id === props.refundId)
-        if (!item) { loadError.value = '退款记录不存在或已被删除'; return }
-        startRefund(item)
+      const refundItem = activeRefundId.value ? refunds.value.find(record => record.id === activeRefundId.value) : undefined
+      if (activeRefundId.value && !refundItem) { loadError.value = '退款记录不存在或已被删除'; return }
+      if (gestureSession.value && !gestureHydrated) {
+        hydrateEditingGesture(row, refundItem)
+        hydratedGestureThisLoad = true
+      } else {
+        fillOriginal()
+        if (refundItem) {
+          if (gestureSession.value) skipNextRefundFocus = true
+          startRefund(refundItem)
+        }
       }
+    } else if (gestureSession.value) {
+      // openFromGesture 已在同步调用栈里初始化并 focus；异步数据只补分类，不覆盖用户刚开始输入的内容。
+      if (!gestureHydrated) {
+        const preload = gesturePreload ?? { ...currentDraft.value }
+        const baselineCategory = isActiveCategory(preload.categoryId, preload.type) ? preload.categoryId : firstCategoryId(preload.type)
+        initialDraft.value = { ...preload, categoryId: baselineCategory }
+        gestureHydrated = true
+        hydratedGestureThisLoad = true
+      }
+      if (!isActiveCategory(categoryId.value, type.value)) categoryId.value = firstCategoryId(type.value)
     } else {
       categoryId.value = firstCategoryId(type.value)
       date.value = localDate()
@@ -244,20 +339,85 @@ async function load() {
       note.value = ''
       importKey.value = ''
     }
-    snapshotDraft()
+    if (!hydratedGestureThisLoad) snapshotDraft()
   } catch (error) {
+    if (seq !== loadSeq) return
     console.error(error)
     loadError.value = '账本暂时读不出来，请稍后重试'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      if (!hasAutoFocusedAmount && open.value && !loadError.value && mode.value === 'edit') {
+        /* 只有普通 /record 路由板（没有首页 click 手势）才走数据完成后的 focus 兜底。
+         * 手势板已在 click 同步调用栈里设置 hasAutoFocusedAmount；这里不重复抢焦点，也不把它当作 iOS 键盘唤起证据。 */
+        void nextTick(() => {
+          if (hasAutoFocusedAmount || !open.value || loading.value || loadError.value || mode.value !== 'edit') return
+          if (formFields.value?.focusAmount({ preventScroll: true })) hasAutoFocusedAmount = true
+        })
+      }
+    }
   }
+}
+
+function resetForGesture(options: { editingId?: string; refundId?: string }) {
+  gestureSession.value = true
+  gestureEditingId.value = options.editingId ?? ''
+  gestureRefundId.value = options.refundId ?? ''
+  mode.value = 'edit'
+  pendingClose.value = false
+  pendingNav.value = null
+  returnToOriginal = false
+  saving.value = false
+  deleting.value = false
+  formError.value = ''
+  deleteError.value = ''
+  externalChange.value = false
+  loadError.value = ''
+  original.value = undefined
+  refunds.value = []
+  refundDraft.value = null
+  createdAt.value = 0
+  importKey.value = ''
+  type.value = 'expense'
+  amount.value = ''
+  categoryId.value = firstCategoryId('expense')
+  date.value = localDate()
+  time.value = localTime()
+  project.value = ''
+  note.value = ''
+  gestureHydrated = false
+  gesturePreload = { ...currentDraft.value }
+  initialDraft.value = { ...gesturePreload }
+  hasAutoFocusedAmount = false
+  skipNextRefundFocus = false
+}
+
+/**
+ * Phase 2.1.3：App 的常驻 RecordSheet 的手势打开入口。
+ * 必须在点击 FAB / 记一笔 / 账单行的事件同步调用栈里直接调用，禁止 await、nextTick、setTimeout：
+ *   1) 此刻金额 input 早已在 DOM（latent 关闭阶段也渲染），不需要等 loading；
+ *   2) dialog.showModal() 同步进入 top layer；
+ *   3) input.focus() 同步执行，保留 iOS 的 user gesture 上下文；
+ *   4) 之后才发起异步 load()，只增量填充分类/回填，不替换 input、不再次 focus。
+ */
+function openFromGesture(options: { editingId?: string; refundId?: string } = {}): boolean {
+  if (open.value || busy.value) return false
+  resetForGesture(options)
+  open.value = true
+  const shown = sheet.value?.openFromGesture() ?? false
+  if (!shown) {
+    open.value = false
+    return false
+  }
+  if (formFields.value?.focusAmount({ preventScroll: true })) hasAutoFocusedAmount = true
+  void load()
+  return true
 }
 
 function fillOriginal() {
   const row = original.value
   if (!row) return
   refundDraft.value = null
-  replaceAmount = false
   formError.value = ''
   createdAt.value = row.createdAt
   type.value = row.type
@@ -273,7 +433,6 @@ function fillOriginal() {
 
 function fillRemaining() {
   amount.value = formatFenInput(refundLimit.value)
-  replaceAmount = true
 }
 
 function startRefund(item?: Refund) {
@@ -294,12 +453,6 @@ function showOriginal() {
     returnToOriginal = true
     pendingClose.value = true
   } else fillOriginal()
-}
-
-function pressKey(key: string) {
-  if (busy.value) return
-  amount.value = applyAmountKey(replaceAmount && key !== 'del' ? '' : amount.value, key)
-  replaceAmount = false
 }
 
 function onTypeChange(next: TransactionType) {
@@ -333,7 +486,7 @@ async function save() {
   }
   await saveRecord(
     {
-      editingId: props.editingId ?? '',
+      editingId: activeEditingId.value,
       type: type.value,
       amount: amountFen.value as number,
       categoryId: categoryId.value,
@@ -377,10 +530,10 @@ function cancelDeleteMode() {
 }
 
 async function confirmDelete() {
-  if (!open.value || deleting.value || !props.editingId) return
+  if (!open.value || deleting.value || !activeEditingId.value) return
   const refund = refundDraft.value?.item
   if (refundDraft.value && !refund) return
-  const ok = await deleteRecord(refund?.id ?? props.editingId, {
+  const ok = await deleteRecord(refund?.id ?? activeEditingId.value, {
     remove: (id, expected) => refund
       ? refundRepository.remove(id, expected as Refund | undefined)
       : ledgerRepository.remove(id, expected as Transaction | undefined),
@@ -433,8 +586,18 @@ function onClosed() {
   const target = pendingNav.value ?? { path: '/' }
   pendingNav.value = null;
   // 已被浏览器返回等外部导航带走时不再 push，避免多压一条历史记录
-  if (!router.currentRoute.value.meta.overlay) return
-  void router.push(target)
+  if (router.currentRoute.value.meta.overlay) void router.push(target)
+  emit('closed')
+}
+
+/** 浏览器返回/外部路由已离开 /record：常驻 Modal 只需关闭自身，不再回推路由。 */
+function dismissAfterRouteLeave() {
+  pendingNav.value = null
+  if (open.value) closeSheet()
+}
+
+function isOpen(): boolean {
+  return open.value
 }
 
 /** RecordView 的离场守卫调用：返回 false 表示已拦下（并弹出放弃确认）。 */
@@ -450,9 +613,15 @@ function canLeaveRoute(): boolean {
   return false
 }
 
-defineExpose({ canLeaveRoute })
+defineExpose({ canLeaveRoute, openFromGesture, dismissAfterRouteLeave, isOpen })
 
-watch(refundDraft, () => sheet.value?.focusStart(), { flush: 'post' })
+watch(refundDraft, () => {
+  if (skipNextRefundFocus) {
+    skipNextRefundFocus = false
+    return
+  }
+  sheet.value?.focusStart()
+}, { flush: 'post' })
 watch(formError, message => {
   if (message) sheet.value?.focusStart()
 }, { flush: 'post' })
@@ -475,23 +644,38 @@ watch(keyboardInset, (inset) => {
 
 let stopSync: (() => void) | undefined
 let stopDraftGuard: (() => void) | undefined
+/* 点击表单之外的非输入区域（标题、遮罩、页脚空白）也收起系统键盘；保存按钮内保持焦点稳定，避免键盘收起导致按钮在点击前移位。 */
+function dismissKeyboardOnOutsideTap(event: PointerEvent) {
+  if (!event.isPrimary || !open.value) return
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement) || !active.matches('input, textarea, select, [contenteditable="true"]')) return
+  if (!active.closest('.cl-sheet--record')) return
+  const target = event.target
+  if (!(target instanceof Element)) return
+  if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-sheet-foot button')) return
+  active.blur()
+}
+
 onMounted(() => {
   stopSync = subscribeLedgerSync((event) => {
     if (event.kind === 'mutation' || event.kind === 'restore') markExternalChange(event)
   })
   stopDraftGuard = registerDraftGuard({
-    isDirty: () => isDirty.value,
+    isDirty: () => open.value && isDirty.value,
     onExternalChange: markExternalChange,
   })
   document.addEventListener('visibilitychange', checkCurrentRecord)
   window.addEventListener('pageshow', checkCurrentRecord)
-  void load()
+  document.addEventListener('pointerdown', dismissKeyboardOnOutsideTap)
+  // latent 常驻板先保持空白表单在 closed dialog 中；手势打开时再同步 focus，随后才异步 load。
+  if (!props.latent) void load()
 })
 onUnmounted(() => {
   stopSync?.()
   stopDraftGuard?.()
   document.removeEventListener('visibilitychange', checkCurrentRecord)
   window.removeEventListener('pageshow', checkCurrentRecord)
+  document.removeEventListener('pointerdown', dismissKeyboardOnOutsideTap)
 })
 </script>
 
@@ -501,6 +685,7 @@ onUnmounted(() => {
     :open="open"
     :title="sheetTitle"
     variant="form"
+    appearance="record"
     :busy="busy"
     :keyboard-inset="keyboardInset"
     :keyboard-offset-top="keyboardOffsetTop"
@@ -543,7 +728,7 @@ onUnmounted(() => {
     <template v-else>
       <p v-if="formError" class="cl-inline-error cl-form-banner" role="alert">{{ formError }}</p>
 
-      <div v-if="loading" class="cl-sheet-skeleton" aria-busy="true" aria-label="账单载入中">
+      <div v-if="loading && !gestureSession" class="cl-sheet-skeleton" aria-busy="true" aria-label="账单载入中">
         <span class="cl-skeleton cl-skeleton--hero" />
         <span class="cl-skeleton cl-skeleton--row" />
         <span class="cl-skeleton cl-skeleton--row" />
@@ -555,7 +740,8 @@ onUnmounted(() => {
 
       <RecordFormFields
         v-else
-        :key="refundDraft ? 'refund' : 'record'"
+        :key="formKey"
+        ref="formFields"
         :refund-min-date="refundDraft ? original?.date : undefined"
         :lock-expense="refunds.length > 0"
         :type="type"
@@ -573,6 +759,7 @@ onUnmounted(() => {
         :project-suggestions="projectSuggestions"
         :note="note"
         :disabled="busy"
+        @update:amount="amount = $event"
         @update:type="onTypeChange"
         @update:category-id="categoryId = $event"
         @update:date="date = $event"
@@ -619,7 +806,6 @@ onUnmounted(() => {
       </template>
 
       <template v-else>
-        <NumberPad v-show="!keyboard.keyboardOpen.value" :disabled="busy" @key="pressKey" />
         <button type="button" class="cl-button cl-button--primary cl-save-button" :disabled="!canSave || busy" @click="save">
           {{ saveLabel }}
         </button>
@@ -782,9 +968,38 @@ onUnmounted(() => {
 
 .cl-save-button {
   width: 100%;
+  min-height: calc(var(--cl-button-height) + 2px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--cl-radius-lg);
   /* 主操作按钮用 17pt 字阶，和 iOS 大面积 CTA 的排版一致 */
   font-size: var(--cl-fs-headline);
   line-height: var(--cl-lh-headline);
+  letter-spacing: 0.01em;
+  box-shadow: var(--cl-button-shadow);
+}
+
+/* 宽幅 CTA 顶部一层柔光，让冰川青渐变更像一块圆润实体；不改按钮文字与状态逻辑 */
+.cl-save-button::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px 1px auto;
+  block-size: 46%;
+  border-radius: var(--cl-radius-lg) var(--cl-radius-lg) var(--cl-radius-pill) var(--cl-radius-pill);
+  background: linear-gradient(180deg, var(--cl-hero-sheen) 0%, transparent 100%);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.cl-save-button:disabled::after {
+  display: none;
+}
+
+.cl-save-button:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 3px;
 }
 
 /* 桌面端：确认态摘要也不铺满 640px */

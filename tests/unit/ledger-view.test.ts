@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, ref } from 'vue'
 import LedgerView from '../../src/views/LedgerView.vue'
+import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../../src/composables/useRecordGesture'
 import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
 import type { Transaction } from '../../src/domain/types'
 
@@ -50,8 +51,10 @@ describe('LedgerView 搜索与分类筛选集成', () => {
   it('到账月只有退款时仍可搜索原备注，展示净退回并链接至对应退款', async () => {
     repo.entries.mockResolvedValue([{ ...ROWS[0], type: 'refund', id: 'r', transactionId: 'a', note: '补差', originalNote: '拿铁' }])
     const wrapper = await mountLedger()
-    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月净退回')
+    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月结余')
     expect(wrapper.get('.cl-hero-chips').text()).toContain('收入¥0.00')
+    expect(wrapper.get('.cl-hero-chips').text()).toContain('净退回')
+    expect(wrapper.get('.cl-hero-chips').text()).toContain('+¥1.00')
     expect(wrapper.get('.cl-day-total').text()).toBe('净退回 +¥1.00')
     await wrapper.get('.ledger-search input').setValue('拿铁')
     expect(wrapper.get('.cl-row-amount').text()).toBe('+¥1.00')
@@ -200,6 +203,37 @@ describe('LedgerView 搜索与分类筛选集成', () => {
     expect(wrapper.find('.ledger-category-menu').exists()).toBe(false)
     expect(trigger.text()).toContain(options[1].text())
     expect(rowIds(wrapper)).toEqual(['编辑：Coffee'])
+  })
+
+  it('点击账单行的真实 click 同步交给 App 注入的手势 opener；opener 接管后不再异步路由', async () => {
+    const open = vi.fn(() => true)
+    const gesture: RecordGestureContext = { active: ref(false), sheet: ref(null), open }
+    const wrapper = await mountLedger({ [RECORD_GESTURE_CONTEXT]: gesture })
+    const click = wrapper.get('.cl-row-main').trigger('click')
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith({ editingId: 'a' })
+    await click
+    expect(wrapper.vm.$route.path).toBe('/')
+    expect(wrapper.vm.$route.query).toEqual({})
+  })
+
+  it('空账本「记一笔」CTA 同样同步走手势 opener；没有 opener 的独立挂载仍退回路由', async () => {
+    repo.entries.mockResolvedValue([])
+    repo.entryCount.mockResolvedValue(0)
+    const open = vi.fn(() => true)
+    const gesture: RecordGestureContext = { active: ref(false), sheet: ref(null), open }
+    const wrapper = await mountLedger({ [RECORD_GESTURE_CONTEXT]: gesture })
+    const cta = wrapper.findAll('button').find((button) => button.text().trim() === '记一笔')!
+    const click = cta.trigger('click')
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith({})
+    await click
+    expect(wrapper.vm.$route.path).toBe('/')
+
+    const fallback = await mountLedger()
+    await fallback.findAll('button').find((button) => button.text().trim() === '记一笔')!.trigger('click')
+    await flushPromises()
+    expect(fallback.vm.$route.path).toBe('/record')
   })
 
   it('生日过后账本页显示归档「生日贺卡」入口，点击仍打开同一生日体验', async () => {

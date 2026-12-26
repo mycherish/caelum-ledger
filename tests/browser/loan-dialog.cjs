@@ -46,7 +46,7 @@ async function check(browser, width, height, colorScheme) {
     await page.goto(base + 'settings')
     await page.getByRole('switch', { name: '借贷管理' }).check()
     await page.getByRole('link', { name: '账本', exact: true }).click()
-    await page.getByRole('link', { name: /借贷管理/ }).click()
+    await page.getByRole('link', { name: /借贷概览/ }).click()
     const lend = page.getByRole('button', { name: '借出一笔' }).first()
     await lend.click()
     const dialog = page.getByRole('dialog')

@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { localDate } from '../domain/date'
+import { normalizeAmountInput } from '../domain/money'
 import CategoryIcon from './CategoryIcon.vue'
 import type { ProjectSuggestionGroups } from '../domain/project-suggestions'
 import type { Category, TransactionType } from '../domain/types'
 
 /**
- * 记账表单展示层：收支分段 / 金额显示 / 分类网格 / 日期、时间、项目与备注。
+ * 记账表单展示层：收支分段 / 原生金额输入 / 分类网格 / 日期、时间、项目与备注。
  * 只负责展示与抛事件，不碰仓储、路由与金额计算；金额字符串由 RecordSheet 维护。
  */
 const props = defineProps<{
   type: TransactionType
   refundMinDate?: string
   lockExpense?: boolean
-  /** 金额输入串（元），由 applyAmountKey 维护 */
+  /** 金额输入串（元），由原生 inputmode=decimal 输入经 normalizeAmountInput 归一化后回传 */
   amount: string
   amountError: string
   /** 当前收支类型下可用的分类（已过滤 isActive） */
@@ -34,6 +35,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'update:amount': [amount: string]
   'update:type': [type: TransactionType]
   'update:categoryId': [id: string]
   'update:date': [date: string]
@@ -47,6 +49,7 @@ const maxDate = localDate()
 const CATEGORY_PREVIEW_COUNT = 4
 const categoriesExpanded = ref(false)
 const categoryToggle = ref<HTMLButtonElement | null>(null)
+const amountInput = ref<HTMLInputElement | null>(null)
 /** 当前分类优先；其余保持 RecordSheet 打开时算好的频率排名。 */
 const orderedCategories = computed(() => {
   const selected = props.categories.find((category) => category.id === props.categoryId)
@@ -138,6 +141,64 @@ function onTimeInput(event: Event) {
   emit('update:time', (event.target as HTMLInputElement).value)
 }
 
+/* 原生金额输入：只做文本归一化并回传，金额转整数分与校验仍由 RecordSheet/domain 负责。 */
+function onAmountInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  const normalized = normalizeAmountInput(input.value)
+  if (input.value !== normalized) {
+    const caret = input.selectionStart ?? input.value.length
+    const shift = normalized.length - input.value.length
+    input.value = normalized
+    const nextCaret = Math.max(0, Math.min(normalized.length, caret + shift))
+    input.setSelectionRange?.(nextCaret, nextCaret)
+  }
+  emit('update:amount', normalized)
+}
+
+/** 供 RecordSheet 在首次数据加载、真实金额输入挂载后单次调用；返回是否已成为活动输入。 */
+function focusAmount(options?: FocusOptions): boolean {
+  const input = amountInput.value
+  if (!input || input.disabled) return false
+  input.focus(options)
+  return document.activeElement === input
+}
+
+defineExpose({ focusAmount })
+
+/* 用户手势兜底：点 ¥、数字周围空白也直接聚焦金额。iOS 若不允许异步 focus 自动弹键盘，这次点击本身就是系统允许的用户手势。 */
+function onAmountSurfacePointerDown(event: PointerEvent) {
+  if (!event.isPrimary || props.disabled) return
+  const target = event.target
+  if (!(target instanceof Element)) return
+  if (target.closest('input, textarea, select, button, a, label, [contenteditable="true"]')) return
+  event.preventDefault()
+  event.stopPropagation()
+  focusAmount({ preventScroll: true })
+}
+
+/* 键盘已经打开时切换输入框，新的活动输入立即滚入可视区；第一次打开由 RecordSheet 的 inset watcher 负责。 */
+function onFormFocusIn(event: FocusEvent) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches('input, textarea, select, [contenteditable="true"]')) return
+  void nextTick(() => {
+    if (document.activeElement !== target) return
+    if (!target.closest('.cl-sheet--keyboard') || !target.closest('.cl-sheet-body')) return
+    target.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+  })
+}
+
+/* 点击非输入区域（Hero、分类、推荐、空白）主动 blur，让原生系统键盘收起；输入框/标签保持原生聚焦。 */
+function onFormPointerDown(event: PointerEvent) {
+  if (!event.isPrimary) return
+  const target = event.target
+  if (!(target instanceof Element)) return
+  if (target.closest('input, textarea, select, label, [contenteditable="true"]')) return
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]') && active.closest('.cl-record-form')) {
+    active.blur()
+  }
+}
+
 function onProjectInput(event: Event) {
   emit('update:project', (event.target as HTMLInputElement).value)
   projectFocused.value = true
@@ -172,24 +233,44 @@ onBeforeUnmount(stopHolding)
 </script>
 
 <template>
-  <div class="cl-record-form">
+  <div class="cl-record-form" @focusin="onFormFocusIn" @pointerdown="onFormPointerDown">
     <div class="cl-amount-hero">
       <div v-if="!refundMinDate" class="cl-segment" role="group" aria-label="收支类型">
         <button type="button" :aria-pressed="type === 'expense'" :disabled="disabled" @click="selectType('expense')">支出</button>
         <button type="button" :aria-pressed="type === 'income'" :disabled="disabled || lockExpense" @click="selectType('income')">收入</button>
       </div>
 
-      <div class="cl-amount-block">
-        <span id="cl-amount-label" class="cl-amount-label">{{ refundMinDate ? '退款金额' : '金额' }}</span>
+      <div class="cl-amount-block" @pointerdown="onAmountSurfacePointerDown">
+        <label for="cl-amount-input" id="cl-amount-label" class="cl-amount-label">{{ refundMinDate ? '退款金额' : '金额' }}</label>
         <div
           class="cl-amount-value cl-money"
           :class="{ 'cl-amount-value--empty': !amount, 'cl-amount-value--compact': amount.length >= 10 }"
-          aria-labelledby="cl-amount-label"
-          role="status"
         >
-          <small aria-hidden="true">¥</small><span>{{ amount || '0' }}</span>
+          <small aria-hidden="true">¥</small>
+          <span class="cl-amount-input-wrap">
+            <span class="cl-amount-sizer" aria-hidden="true">{{ amount || '0' }}</span>
+            <input
+              ref="amountInput"
+              id="cl-amount-input"
+              class="cl-amount-input cl-money"
+              type="text"
+              inputmode="decimal"
+              enterkeyhint="done"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="0"
+              :value="amount"
+              :disabled="disabled"
+              :aria-label="refundMinDate ? '退款金额' : '金额'"
+              :aria-invalid="amountError ? 'true' : undefined"
+              :aria-describedby="amountError ? 'cl-amount-error' : undefined"
+              @input="onAmountInput"
+            />
+          </span>
         </div>
-        <p v-if="amountError" class="cl-form-error" role="alert">{{ amountError }}</p>
+        <p v-if="amountError" id="cl-amount-error" class="cl-form-error" role="alert">{{ amountError }}</p>
       </div>
     </div>
 
@@ -214,6 +295,7 @@ onBeforeUnmount(stopHolding)
           @click="selectCategory(category.id)"
         >
           <CategoryIcon class="cl-cat-icon" :icon="category.icon" />
+          <svg v-if="categoryId === category.id" class="cl-cat-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.2 2.8 2.8 6.2-6.2" /></svg>
           <small>{{ category.name }}</small>
         </button>
       </div>
@@ -397,54 +479,103 @@ onBeforeUnmount(stopHolding)
   gap: var(--cl-space-3);
 }
 
-/* ── 金额 Hero：整张 Modal 的视觉中心 ────────────────────────────────────
-   低饱和品牌绿浅底 + 描边，把「收支类型 + 金额」收成一块独立纸面；
-   不模糊、不加阴影，只靠层次与字阶建立主次。 */
+/* ── 金额 Hero：午夜蓝柔光材质，与首页 Phase 1 主卡同一套语言 ──────────────
+   普通渐变 + 局部光球/细环，不使用 backdrop-filter；金额始终是最高层级。 */
 .cl-amount-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   gap: var(--cl-space-3);
   padding: var(--cl-space-3) var(--cl-space-3) var(--cl-space-3);
-  border: 1px solid var(--cl-accent-soft-border);
+  border: 1px solid var(--cl-hero-border);
   border-radius: var(--cl-radius-lg);
-  background: var(--cl-accent-soft);
+  background:
+    radial-gradient(80% 92% at 104% 0%, var(--cl-hero-glow-gold) 0%, transparent 55%),
+    radial-gradient(92% 122% at 0% -12%, var(--cl-hero-glow-ice) 0%, transparent 60%),
+    var(--cl-hero-surface);
+  box-shadow: var(--cl-shadow-hero);
+  color: var(--cl-text-on-material);
 }
 
-/* 收支切换：白色轨道 + 低饱和绿选中块，和 Hero 底色分层 */
+.cl-amount-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -66px;
+  right: -44px;
+  width: 166px;
+  height: 166px;
+  border-radius: var(--cl-radius-pill);
+  background: radial-gradient(circle at 32% 28%, var(--cl-hero-orb-highlight) 0%, var(--cl-hero-orb-core) 36%, transparent 70%);
+  box-shadow: inset -14px -18px 34px var(--cl-hero-orb-shadow);
+  pointer-events: none;
+}
+
+.cl-amount-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 16px;
+  right: 28px;
+  width: 70px;
+  height: 70px;
+  border: 1px solid var(--cl-hero-ring);
+  border-radius: var(--cl-radius-pill);
+  pointer-events: none;
+}
+
+/* 收支切换：Hero 内的半透明轨道 + 瓷白/冰青选中胶囊（选中形状差异，不只换色） */
 .cl-segment {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--cl-accent-soft-border);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--cl-hero-chip-border);
   border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
+  background: var(--cl-hero-chip-bg);
+  box-shadow: inset 0 1px 0 var(--cl-hero-chip-highlight);
 }
 
 .cl-segment button {
   min-height: var(--cl-hit-min);
+  border: 1px solid transparent;
   border-radius: var(--cl-radius-sm);
-  color: var(--cl-text-3);
+  color: var(--cl-text-on-material-2);
   font-size: var(--cl-fs-subhead);
   line-height: var(--cl-lh-subhead);
   font-weight: var(--cl-weight-medium);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-segment button[aria-pressed='true'] {
-  background: var(--cl-accent-fill);
-  color: var(--cl-on-accent);
+  border-color: var(--cl-tab-active-border);
+  background: var(--cl-tab-active-bg);
+  color: var(--cl-accent);
   font-weight: var(--cl-weight-semibold);
+  box-shadow: var(--cl-shadow-control);
+}
+
+.cl-segment button:not([aria-pressed='true']):not(:disabled):active {
+  background: var(--cl-hero-chip-bg);
+  color: var(--cl-text-on-material);
+}
+
+.cl-segment button:focus-visible {
+  outline: 2px solid var(--cl-hero-income);
+  outline-offset: 2px;
 }
 
 .cl-segment button:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
 .cl-amount-block {
   display: grid;
   justify-items: center;
+  min-inline-size: 0;
   gap: var(--cl-space-1);
   text-align: center;
 }
@@ -453,16 +584,21 @@ onBeforeUnmount(stopHolding)
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
   letter-spacing: 0.08em;
-  color: var(--cl-text-3);
+  color: var(--cl-text-on-material-2);
+  font-weight: var(--cl-weight-medium);
 }
 
 .cl-amount-value {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: baseline;
   justify-content: center;
   gap: var(--cl-space-1);
+  min-inline-size: 0;
   max-inline-size: 100%;
-  color: var(--cl-text-1);
+  color: var(--cl-text-on-material);
+  font-family: var(--cl-font-display);
   font-size: var(--cl-fs-money-hero);
   line-height: var(--cl-lh-money-hero);
   letter-spacing: var(--cl-ls-money-hero);
@@ -476,28 +612,93 @@ onBeforeUnmount(stopHolding)
   font-size: var(--cl-fs-title-2);
   line-height: 1;
   font-weight: var(--cl-weight-medium);
-  color: var(--cl-text-3);
+  color: var(--cl-text-on-material-2);
 }
 
-.cl-amount-value span {
-  min-inline-size: 0;
+.cl-amount-input-wrap {
+  position: relative;
+  display: inline-block;
+  flex: 0 1 auto;
+  min-inline-size: var(--cl-hit-min);
+  max-inline-size: 100%;
+}
+
+/* 隐藏的等宽文本只负责撑出输入宽度：金额居中，长金额随容器收缩而不是推出 Hero。 */
+.cl-amount-sizer {
+  display: block;
+  max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  visibility: hidden;
+}
+
+/* 可见的原生输入透明叠在 sizer 上，继承 Hero 字阶、字距与等宽数字；不再拦截键盘事件。 */
+.cl-amount-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: inherit;
+  font-feature-settings: inherit;
+  text-align: center;
+  caret-color: var(--cl-hero-income);
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-amount-input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+/* Phase 2.1.3：彻底删除金额光晕/字影装饰副本。真机 iOS 会把透明字芯的阴影绘成围绕 0 的矩形亮斑；
+   金额区不再使用任何阴影、描边、底色或裁切装饰，聚焦只切字形颜色并保留原生光标。 */
+.cl-amount-value:focus-within {
+  color: var(--cl-hero-income);
+}
+
+.cl-amount-value:focus-within small {
+  color: inherit;
 }
 
 /* 空金额比真实金额退后一层：默认 0 不再像已经输入过 */
 .cl-amount-value--empty {
-  color: var(--cl-text-4);
+  color: var(--cl-text-on-material-2);
+  opacity: 0.62;
+}
+
+/* 空态被聚焦时只略提亮并保持退后一层，不把 0 变成实输入金额。 */
+.cl-amount-value--empty:focus-within {
+  color: var(--cl-text-on-material-2);
+  opacity: 0.82;
 }
 
 .cl-amount-value--empty small {
-  color: var(--cl-text-4);
+  color: inherit;
 }
 
-/* 9 位整数 + 小数的最长金额会超过 Hero 内宽，降一档字阶避免截断 */
+/* 错误文字落在午夜蓝 Hero 内：用材质上的柔珊瑚色，不能继续用浅底 danger */
+.cl-amount-hero [role='alert'] {
+  color: var(--cl-hero-negative);
+}
+
+/* 9 位整数 + 小数的最长金额会超过 Hero 内宽：先降一档字阶，窄屏再随视口收敛，完整显示不截断 */
 .cl-amount-value--compact {
-  font-size: var(--cl-fs-money-hero-compact);
+  font-size: clamp(30px, 9.7vw, var(--cl-fs-money-hero-compact));
   letter-spacing: var(--cl-ls-money-hero-compact);
 }
 
@@ -514,7 +715,8 @@ onBeforeUnmount(stopHolding)
 .cl-field-label {
   font-size: var(--cl-fs-footnote);
   line-height: var(--cl-lh-footnote);
-  color: var(--cl-text-3);
+  color: var(--cl-text-2);
+  font-weight: var(--cl-weight-semibold);
 }
 
 .cl-cat-grid {
@@ -524,24 +726,29 @@ onBeforeUnmount(stopHolding)
 }
 
 .cl-cat-toggle {
-  justify-self: start;
+  justify-self: stretch;
   display: inline-flex;
   align-items: center;
   gap: var(--cl-space-2);
+  inline-size: 100%;
   min-width: var(--cl-hit-min);
   min-height: var(--cl-hit-min);
-  margin-inline-start: calc(var(--cl-space-2) * -1);
-  padding-inline: var(--cl-space-2);
-  border-radius: var(--cl-radius-sm);
+  padding-inline: var(--cl-space-3);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-fill-1);
+  box-shadow: var(--cl-shadow-1);
   color: var(--cl-accent);
   font-size: var(--cl-fs-footnote);
   line-height: var(--cl-lh-footnote);
   font-weight: var(--cl-weight-medium);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-cat-toggle-meta {
+  margin-inline-start: auto;
   color: var(--cl-text-3);
   font-size: var(--cl-fs-caption);
   font-weight: var(--cl-weight-regular);
@@ -556,8 +763,13 @@ onBeforeUnmount(stopHolding)
   transform: rotate(180deg);
 }
 
-.cl-cat-toggle:active {
-  background: var(--cl-fill-1);
+.cl-cat-toggle--expanded {
+  border-color: var(--cl-accent-soft-border);
+  background: var(--cl-accent-soft);
+}
+
+.cl-cat-toggle:not(:disabled):active {
+  background: var(--cl-fill-2);
 }
 
 .cl-cat-toggle:disabled {
@@ -572,13 +784,14 @@ onBeforeUnmount(stopHolding)
   gap: 6px;
   min-height: calc(var(--cl-hit-min) + var(--cl-space-4));
   padding: var(--cl-space-1);
-  border: 1px solid transparent;
+  border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
-  background: transparent;
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-control);
   color: var(--cl-text-2);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press), transform var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-cat-icon {
@@ -587,11 +800,12 @@ onBeforeUnmount(stopHolding)
   inline-size: 28px;
   block-size: 28px;
   border-radius: var(--cl-radius-pill);
-  background: var(--cl-accent-soft);
-  color: var(--cl-accent);
+  background: var(--cl-fill-1);
+  box-shadow: inset 0 1px 0 var(--cl-surface-highlight);
+  color: var(--cl-text-3);
   font-size: var(--cl-fs-footnote);
   line-height: 1;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-cat-tile small {
@@ -599,6 +813,7 @@ onBeforeUnmount(stopHolding)
   max-width: 100%;
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
+  font-weight: var(--cl-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -607,28 +822,33 @@ onBeforeUnmount(stopHolding)
   border-color: var(--cl-accent);
   background: var(--cl-tab-active-bg);
   color: var(--cl-accent);
+  box-shadow: var(--cl-shadow-control), 0 0 0 2px var(--cl-tab-active-border);
 }
 
 .cl-cat-tile--chosen .cl-cat-icon {
-  background: var(--cl-accent-fill);
+  background: var(--cl-accent-gradient);
   color: var(--cl-on-accent);
+  box-shadow: var(--cl-shadow-control);
 }
 
 .cl-cat-tile--chosen small {
   font-weight: var(--cl-weight-semibold);
 }
 
-.cl-cat-tile:active {
+.cl-cat-tile:active:not(:disabled) {
   background: var(--cl-fill-1);
+  box-shadow: var(--cl-shadow-pressed);
+  transform: translateY(1px) scale(var(--cl-press-scale));
 }
 
-.cl-cat-tile--chosen:active {
+.cl-cat-tile--chosen:active:not(:disabled) {
   background: var(--cl-tab-active-border);
 }
 
 .cl-cat-tile--disabled {
   opacity: 0.55;
   border-color: var(--cl-line);
+  box-shadow: none;
 }
 
 .cl-cat-tile--disabled em {
@@ -637,11 +857,27 @@ onBeforeUnmount(stopHolding)
   color: var(--cl-danger);
 }
 
-/* 项目、日期与时间、备注共用一张表单卡。 */
+/* 选中态不只换色：右上角冰川青小勾给出一眼可辨的状态反馈（读屏由 aria-pressed 表达） */
+.cl-cat-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  inline-size: 15px;
+  block-size: 15px;
+  padding: 2px;
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-accent-fill);
+  color: var(--cl-on-accent);
+  box-shadow: var(--cl-shadow-1);
+}
+
+/* 项目、日期与时间、备注共用一张瓷白柔拟物表单卡。 */
 .cl-field-card {
   overflow: hidden;
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-fill-1);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-card);
 }
 
 .cl-field-row {
@@ -650,7 +886,7 @@ onBeforeUnmount(stopHolding)
   gap: var(--cl-space-3);
   min-height: 50px;
   padding: 0 var(--cl-space-4);
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press);
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-field-card > * + .cl-field-row,
@@ -660,7 +896,8 @@ onBeforeUnmount(stopHolding)
 }
 
 .cl-field-row:focus-within {
-  background: var(--cl-surface);
+  background: var(--cl-accent-soft);
+  box-shadow: inset 3px 0 0 var(--cl-accent);
 }
 
 .cl-field-row:focus-within .cl-field-name {
@@ -670,9 +907,10 @@ onBeforeUnmount(stopHolding)
 .cl-field-name {
   flex: none;
   min-inline-size: var(--cl-space-7);
-  color: var(--cl-text-2);
+  color: var(--cl-text-3);
   font-size: var(--cl-fs-subhead);
   line-height: var(--cl-lh-subhead);
+  font-weight: var(--cl-weight-medium);
 }
 
 /* 透明原生输入覆盖可见值，保留系统日期和时间选择器。 */
@@ -748,8 +986,8 @@ onBeforeUnmount(stopHolding)
 .cl-project-suggestions {
   display: grid;
   gap: var(--cl-space-2);
-  padding: var(--cl-space-2) var(--cl-space-3);
-  border-radius: var(--cl-radius-md);
+  padding: var(--cl-space-2) var(--cl-space-4);
+  border-block-start: var(--cl-hairline) solid var(--cl-line);
   background: var(--cl-fill-1);
 }
 
@@ -782,9 +1020,10 @@ onBeforeUnmount(stopHolding)
   min-height: var(--cl-hit-min);
   padding: 0 var(--cl-space-3);
   overflow-wrap: anywhere;
-  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border: var(--cl-hairline) solid var(--cl-line);
   border-radius: var(--cl-radius-pill);
   background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-1);
   color: var(--cl-text-2);
   font-size: var(--cl-fs-footnote);
   line-height: 1.1;
@@ -792,7 +1031,7 @@ onBeforeUnmount(stopHolding)
 
 .cl-project-tag small {
   flex: none;
-  color: var(--cl-text-4);
+  color: var(--cl-text-3);
   font-size: var(--cl-fs-caption-2);
 }
 
@@ -902,6 +1141,27 @@ onBeforeUnmount(stopHolding)
   block-size: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+/* 短屏（如 320×568）：压紧 Hero 的上下留白与段落间距但不缩触控高度，首屏仍读得到分类 */
+@media (max-height: 640px) {
+  .cl-record-form {
+    gap: var(--cl-space-2);
+  }
+
+  .cl-amount-hero {
+    gap: var(--cl-space-2);
+    padding: var(--cl-space-2) var(--cl-space-3);
+  }
+
+  .cl-segment {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .cl-amount-block {
+    gap: 0;
+  }
 }
 
 </style>

@@ -15,6 +15,7 @@ import { groupTransactionsByDay } from './ledger-summary'
 import { filterLedgerTransactions } from './ledger-filter'
 import { subscribeLedgerSync } from '../services/ledger-sync'
 import LoanSummaryCard from '../components/LoanSummaryCard.vue'
+import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../composables/useRecordGesture'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +23,8 @@ const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
 const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
 const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
 const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
+/* App 的手势板捕获真实 click 同步 showModal+focus；独立挂载/测试无此 provider 时退回路由。 */
+const recordGesture = inject<RecordGestureContext | null>(RECORD_GESTURE_CONTEXT, null)
 
 /* 月份与悬浮顶栏的月份胶囊共享（壳通过 provide 注入） */
 const headerMonth = useHeaderMonth()
@@ -220,8 +223,14 @@ async function load() {
 
 watch(month, () => { closeCategoryMenu(); query.value = ''; categoryFilter.value = ''; void load() })
 
-function openEdit(id: string, refundId?: string) { void router.push({ path: '/record', query: { id, refundId } }) }
-function goRecord() { void router.push('/record') }
+function openEdit(id: string, refundId?: string) {
+  if (recordGesture?.open(refundId ? { editingId: id, refundId } : { editingId: id })) return
+  void router.push({ path: '/record', query: { id, refundId } })
+}
+function goRecord() {
+  if (recordGesture?.open({})) return
+  void router.push('/record')
+}
 function backToCurrentMonth() { headerMonth?.reset() }
 function retry() {
   loading.value = true
@@ -303,7 +312,7 @@ onUnmounted(() => {
     <LoanSummaryCard />
 
     <div v-if="rows.length" class="ledger-section">
-      <h2 class="ledger-section-title">收支明细</h2>
+      <h2 class="ledger-section-title">本月流水</h2>
       <span class="ledger-section-count">{{ isFiltering ? `${filteredRows.length} / ${rows.length}` : rows.length }} 笔</span>
     </div>
 
@@ -314,6 +323,7 @@ onUnmounted(() => {
     <div v-if="rows.length" class="ledger-filters">
       <label class="ledger-search">
         <span class="cl-visually-hidden">搜索项目或备注</span>
+        <svg class="ledger-search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
         <input v-model="query" type="search" placeholder="搜索项目或备注" aria-label="搜索项目或备注" />
       </label>
       <div
@@ -343,7 +353,7 @@ onUnmounted(() => {
         <div
           v-if="categoryMenuOpen"
           id="ledger-category-menu"
-          class="ledger-category-menu"
+          class="ledger-category-menu cl-glass-panel"
           :class="{ 'ledger-category-menu--up': categoryMenuUp }"
           :style="{ '--ledger-category-menu-max': categoryMenuMaxHeight + 'px' }"
           role="listbox"
@@ -424,7 +434,7 @@ onUnmounted(() => {
       />
     </DayGroup>
 
-    <div v-if="!rows.length" class="cl-empty">
+    <div v-if="!rows.length" class="cl-empty ledger-empty">
       <div class="cl-empty-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -444,7 +454,7 @@ onUnmounted(() => {
         <button class="cl-button cl-button--primary" type="button" @click="goRecord">记一笔</button>
       </div>
     </div>
-    <div v-else-if="!filteredRows.length" ref="filteredEmpty" class="cl-empty">
+    <div v-else-if="!filteredRows.length" ref="filteredEmpty" class="cl-empty ledger-empty ledger-empty--filtered">
       <p class="cl-empty-title">没有匹配的账单</p>
       <p class="cl-empty-copy">换个关键词，或清除当前筛选。</p>
       <div class="cl-empty-actions">
@@ -453,7 +463,10 @@ onUnmounted(() => {
     </div>
   </template>
 
-  <p v-if="saved" class="ledger-toast" role="status">已保存</p>
+  <p v-if="saved" class="ledger-toast cl-glass-toast" role="status">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+    已保存
+  </p>
 
   <!-- 记账 Modal 作为子路由渲染在这里（dialog 自带 top-layer，不占布局） -->
   <RouterView />
@@ -474,30 +487,54 @@ onUnmounted(() => {
   min-width: 0;
 }
 
+.ledger-head .cl-eyebrow {
+  color: var(--cl-accent);
+  letter-spacing: 0.14em;
+}
+
+.ledger-head .cl-large-title {
+  font-family: var(--cl-font-display);
+  letter-spacing: -0.04em;
+}
+
 .ledger-section {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--cl-space-2);
-  margin-top: var(--cl-space-4);
+  margin-top: var(--cl-space-5);
 }
 
 .ledger-section-title {
-  font-size: var(--cl-fs-subhead);
-  line-height: var(--cl-lh-subhead);
+  font-size: var(--cl-fs-headline);
+  line-height: var(--cl-lh-headline);
   font-weight: var(--cl-weight-semibold);
+  letter-spacing: -0.02em;
   color: var(--cl-text-1);
 }
 
 .ledger-section-count {
-  font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding-inline: var(--cl-space-3);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-fill-1);
   color: var(--cl-text-3);
+  font-size: var(--cl-fs-caption);
+  line-height: var(--cl-lh-caption);
+  font-weight: var(--cl-weight-semibold);
   font-variant-numeric: var(--cl-num-variant);
+  box-shadow: var(--cl-shadow-inset-well);
 }
 
 .ledger-other-month-hint {
-  margin-top: var(--cl-space-1);
+  margin-top: var(--cl-space-2);
+  padding: var(--cl-space-2) var(--cl-space-3);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface-2);
   color: var(--cl-text-3);
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
@@ -512,24 +549,47 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: var(--cl-space-2);
-  margin-top: var(--cl-space-2);
+  margin-top: var(--cl-space-3);
 }
 
 /* 搜索框让出剩余宽度，分类筛选随屏宽在 118–148px 间收放；320px 仍保持同一行。 */
-.ledger-search { flex: 1 1 auto; min-inline-size: 0; }
+.ledger-search { position: relative; flex: 1 1 auto; min-inline-size: 0; }
 .ledger-category-filter { position: relative; flex: 0 0 clamp(118px, 34%, 148px); min-inline-size: 0; }
+
+.ledger-search-icon {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 11px;
+  color: var(--cl-text-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .ledger-search input, .ledger-category-trigger {
   box-sizing: border-box;
   inline-size: 100%;
   min-width: 0;
-  min-height: var(--cl-hit-min);
+  min-height: var(--cl-input-height);
   padding: 0 var(--cl-space-3);
-  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
+  background: linear-gradient(180deg, var(--cl-surface) 0%, var(--cl-surface-2) 100%);
   color: var(--cl-text-1);
   /* 17px 兼作 iOS Safari 聚焦时不自动放大页面的最小输入字号。 */
   font-size: var(--cl-fs-body);
+  line-height: var(--cl-lh-body);
+  box-shadow: var(--cl-shadow-control);
+  transition:
+    border-color var(--cl-dur-press) var(--cl-ease-press),
+    box-shadow var(--cl-dur-press) var(--cl-ease-press),
+    transform var(--cl-dur-press) var(--cl-ease-press);
+}
+
+.ledger-search input {
+  padding-inline-start: 34px;
+  padding-inline-end: var(--cl-space-2);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .ledger-category-trigger {
@@ -544,14 +604,24 @@ onUnmounted(() => {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
+
+.ledger-category-trigger:active, .ledger-search input:active {
+  box-shadow: var(--cl-shadow-pressed);
+  transform: translateY(1px);
+}
+
 .ledger-category-value { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ledger-category-chevron { flex: none; color: var(--cl-text-3); transition: transform var(--cl-dur-state) var(--cl-ease-press); }
-.ledger-category-trigger[aria-expanded='true'] { border-color: var(--cl-accent-soft-border); }
+.ledger-category-chevron { flex: none; color: var(--cl-text-3); transition: transform var(--cl-dur-state) var(--cl-ease-standard); }
+.ledger-category-trigger[aria-expanded='true'] {
+  border-color: var(--cl-accent-soft-border);
+  box-shadow: var(--cl-shadow-pressed);
+}
 .ledger-category-trigger[aria-expanded='true'] .ledger-category-chevron { transform: rotate(180deg); }
 
-.ledger-search input::placeholder { color: var(--cl-text-4); }
+.ledger-search input::placeholder { color: var(--cl-text-3); opacity: 1; }
 .ledger-search input:focus-visible, .ledger-category-trigger:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 1px; }
 
+/* 分类选择面板：Liquid Glass 白名单；只在面板本体使用模糊。 */
 .ledger-category-menu {
   position: absolute;
   z-index: var(--cl-z-nav);
@@ -559,18 +629,18 @@ onUnmounted(() => {
   inset-inline-end: 0;
   display: grid;
   gap: var(--cl-space-1);
-  inline-size: min(240px, calc(100vw - 2 * var(--cl-page-gutter)));
+  inline-size: min(252px, calc(100vw - 2 * var(--cl-page-gutter)));
   max-block-size: var(--ledger-category-menu-max, 360px);
   padding: var(--cl-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scroll-padding-block: var(--cl-space-2);
-  border: var(--cl-hairline) solid var(--cl-line-strong);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-bg-elevated);
+  border: var(--cl-hairline) solid var(--cl-glass-border);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-glass-bg);
   color: var(--cl-text-1);
-  box-shadow: var(--cl-shadow-3);
+  box-shadow: var(--cl-glass-shadow), inset 0 1px 0 var(--cl-glass-sheen);
 }
 .ledger-category-menu--up { inset-block-start: auto; inset-block-end: calc(100% + var(--cl-space-2)); }
 .ledger-category-group {
@@ -585,6 +655,7 @@ onUnmounted(() => {
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
   font-weight: var(--cl-weight-semibold);
+  letter-spacing: 0.04em;
 }
 .ledger-category-option {
   display: flex;
@@ -601,6 +672,9 @@ onUnmounted(() => {
   text-align: start;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+  transition:
+    background-color var(--cl-dur-press) var(--cl-ease-press),
+    color var(--cl-dur-press) var(--cl-ease-press);
 }
 .filter-icon { inline-size: var(--cl-space-6); block-size: var(--cl-space-6); font-size: var(--cl-fs-footnote); }
 .ledger-category-option-label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
@@ -621,26 +695,59 @@ onUnmounted(() => {
 }
 
 .ledger-skeleton-list {
-  margin-top: var(--cl-space-6);
+  margin-top: var(--cl-space-5);
   padding-block: var(--cl-space-2);
   overflow: hidden;
-  border: var(--cl-hairline) solid var(--cl-line-strong);
+  border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface-translucent);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-card);
 }
+
+/* 空账本：一块安静的瓷白浮雕，保留唯一主操作。 */
+.ledger-empty {
+  margin-top: var(--cl-space-4);
+  padding: var(--cl-space-7) var(--cl-space-4);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-xl);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-card);
+}
+.ledger-empty .cl-empty-actions .cl-button--primary { min-width: 132px; }
+.ledger-empty .cl-empty-actions .cl-button--ghost { background: var(--cl-surface); }
+.ledger-empty--filtered { padding-block: var(--cl-space-7); }
 
 .ledger-toast {
   position: fixed;
   z-index: var(--cl-z-toast);
-  bottom: var(--cl-toast-inset);
+  bottom: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) * 2 + var(--cl-safe-bottom) + var(--cl-space-2));
   left: 50%;
-  transform: translateX(-50%);
-  padding: var(--cl-space-2) var(--cl-space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  max-width: calc(100vw - 2 * var(--cl-page-gutter));
+  padding: 10px var(--cl-space-4);
   border-radius: var(--cl-radius-pill);
-  background: var(--cl-text-1);
-  color: var(--cl-bg);
+  color: var(--cl-text-1);
   font-size: var(--cl-fs-footnote);
   line-height: var(--cl-lh-footnote);
-  box-shadow: var(--cl-shadow-2);
+  font-weight: var(--cl-weight-semibold);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: ledger-toast-in var(--cl-dur-state) var(--cl-ease-standard) both;
+}
+.ledger-toast svg { flex: none; color: var(--cl-accent); }
+
+@keyframes ledger-toast-in {
+  from { opacity: 0; transform: translate(-50%, 6px) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@media (max-width: 359px) {
+  .ledger-filters { gap: 6px; }
+  .ledger-category-filter { flex-basis: 112px; }
+  .ledger-search input { padding-inline-start: 31px; padding-inline-end: 6px; }
+  .ledger-search-icon { inset-inline-start: 9px; }
+  .ledger-category-trigger { gap: 2px; padding-inline: var(--cl-space-2); }
 }
 </style>

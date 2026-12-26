@@ -28,6 +28,8 @@ const props = withDefaults(
     closeOnBackdrop?: boolean
     /** Esc 是否关闭 */
     closeOnEsc?: boolean
+    /** 容器外观：record 仅给记一笔的 body 加午夜蓝系冰青氛围，不改变 dialog 语义/焦点/布局 */
+    appearance?: 'default' | 'record'
     /** 提交/删除中：所有用户发起的关闭路径失效（父组件仍可主动把 open 置 false） */
     busy?: boolean
     /** 打开后的初始焦点：form 用 panel（读屏读出标题），confirm 用取消按钮 */
@@ -42,7 +44,7 @@ const props = withDefaults(
      */
     teleport?: boolean
   }>(),
-  { variant: 'form', closeOnBackdrop: undefined, closeOnEsc: true, busy: false, initialFocus: 'panel', keyboardInset: 0, keyboardOffsetTop: 0, teleport: true },
+  { variant: 'form', closeOnBackdrop: undefined, closeOnEsc: true, busy: false, initialFocus: 'panel', keyboardInset: 0, keyboardOffsetTop: 0, teleport: true, appearance: 'default' },
 )
 
 const emit = defineEmits<{
@@ -70,7 +72,11 @@ const hasKeyboardInset = computed(() => props.keyboardInset > 0)
 const sheetClasses = computed(() => [
   'cl-sheet',
   `cl-sheet--${props.variant}`,
-  { 'cl-sheet--closing': closing.value, 'cl-sheet--keyboard': hasKeyboardInset.value },
+  {
+    'cl-sheet--closing': closing.value,
+    'cl-sheet--keyboard': hasKeyboardInset.value,
+    'cl-sheet--record': props.appearance === 'record',
+  },
 ])
 const sheetStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = {}
@@ -110,11 +116,12 @@ function focusStart() {
   panelRef.value?.focus({ preventScroll: true })
 }
 
-defineExpose({ focusStart })
+defineExpose({ focusStart, openFromGesture })
 
-function openSheet() {
+/** 进入 top layer 并锁滚动；只做同步 DOM 工作，不在这里排任何 focus 回调。 */
+function presentDialog(): HTMLDialogElement | null {
   const dialog = dialogRef.value
-  if (!dialog || dialog.open) return
+  if (!dialog || dialog.open) return null
   const active = document.activeElement
   restoreFocus = active instanceof HTMLElement ? active : null
   finished = false
@@ -130,7 +137,19 @@ function openSheet() {
     dialog.setAttribute('open', '')
   }
   setScrollLock(true)
-  focusInitial()
+  return dialog
+}
+
+function openSheet() {
+  if (presentDialog()) focusInitial()
+}
+
+/**
+ * 手势入口：调用方紧接着在同一个 click 调用栈里 focus 真正的金额 input。
+ * 不在这里先排 nextTick 聚焦 panel/cancel，避免 Modal 的默认初始焦点抢走手势上下文。
+ */
+function openFromGesture(): boolean {
+  return presentDialog() !== null
 }
 
 /** 关闭：先播退场动画，结束后再真正 close（立即关闭场景时由调用方置 0 时长）。 */
@@ -279,6 +298,13 @@ onBeforeUnmount(() => {
 .cl-sheet--keyboard {
   top: calc(var(--cl-safe-top) + var(--cl-space-2) + var(--cl-sheet-vv-top, 0px));
   bottom: calc(var(--cl-safe-bottom) + var(--cl-space-2) + var(--cl-sheet-kb, 0px));
+}
+
+/* 记一笔专属：仅给滚动 body 铺一层顶部冰青氛围（仍是普通渐变，不用玻璃模糊） */
+.cl-sheet--record .cl-sheet-body {
+  background:
+    radial-gradient(100% 46% at 92% 0%, var(--cl-accent-soft) 0%, transparent 72%),
+    var(--cl-bg-elevated);
 }
 
 .cl-sheet[open] {

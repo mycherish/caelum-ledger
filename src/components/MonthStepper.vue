@@ -36,13 +36,13 @@ function onLabelClick() {
 
 <template>
   <div
-    class="cl-month-pill cl-glass-float"
+    class="cl-month-pill"
     :class="{ 'cl-month-pill--off': !isCurrent }"
     role="group"
     aria-label="月份切换"
   >
     <button class="cl-month-arrow" type="button" aria-label="上个月" @click="shift(-1)">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
     </button>
 
     <button
@@ -58,7 +58,7 @@ function onLabelClick() {
     </button>
 
     <button class="cl-month-arrow" type="button" aria-label="下个月" @click="shift(1)">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
     </button>
   </div>
 </template>
@@ -69,13 +69,17 @@ function onLabelClick() {
   align-items: center;
   height: var(--cl-nav-height);
   padding-inline: 0;
+  border: 1px solid var(--cl-surface-outline);
   border-radius: var(--cl-radius-pill);
+  background: linear-gradient(180deg, var(--cl-surface) 0%, var(--cl-surface-2) 100%);
+  box-shadow: var(--cl-shadow-control);
   pointer-events: auto;
 }
 
-/* 非当前月：描边转为品牌绿，提示「正在看别的月份」 */
+/* 非当前月：换成冰川青柔光面，提示正在看别的月份。 */
 .cl-month-pill--off {
   border-color: var(--cl-accent-soft-border);
+  background: linear-gradient(180deg, var(--cl-accent-soft) 0%, var(--cl-surface) 100%);
 }
 
 .cl-month-arrow {
@@ -85,18 +89,21 @@ function onLabelClick() {
   height: var(--cl-hit-min);
   border-radius: var(--cl-radius-pill);
   color: var(--cl-text-2);
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
+  transition:
+    background-color var(--cl-dur-press) var(--cl-ease-press),
+    color var(--cl-dur-press) var(--cl-ease-press),
+    transform var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-month-arrow:active {
   background: var(--cl-fill-1);
   color: var(--cl-text-1);
+  transform: scale(var(--cl-press-scale));
 }
 
-/* 焦点环画在胶囊内，避免被圆角裁掉 */
 .cl-month-arrow:focus-visible,
 .cl-month-label:focus-visible {
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .cl-month-label {
@@ -105,7 +112,7 @@ function onLabelClick() {
   align-items: center;
   justify-content: center;
   height: var(--cl-hit-min);
-  padding-inline: var(--cl-space-1);
+  padding-inline: 2px;
   border-radius: var(--cl-radius-pill);
   color: var(--cl-text-1);
   font-size: var(--cl-fs-subhead);

@@ -92,7 +92,7 @@ const REQUIRED_TOKENS = [
   '--cl-font-sans', '--cl-fs-body', '--cl-fs-large-title', '--cl-num-variant',
   // 间距、圆角、尺寸
   '--cl-space-4', '--cl-radius-lg', '--cl-radius-sheet', '--cl-hit-min', '--cl-nav-height',
-  '--cl-tabbar-height', '--cl-key-height', '--cl-button-height', '--cl-hero-min-height',
+  '--cl-tabbar-height', '--cl-button-height', '--cl-hero-min-height',
   '--cl-page-gutter',
   // 安全区、动效、布局
   '--cl-safe-top', '--cl-safe-bottom', '--cl-dur-state', '--cl-ease-standard', '--cl-page-max',
@@ -125,12 +125,12 @@ describe('design tokens', () => {
     expect(notAdapted).toEqual([])
   })
 
-  it('尺寸满足设计下限：正文 17px、触控 44px、键帽与主按钮 ≥44px', () => {
+  it('尺寸满足设计下限：正文 17px、触控与主按钮 ≥44px；旧键帽 token 已移除', () => {
     expect(pxValue('--cl-fs-body')).toBeGreaterThanOrEqual(17)
     expect(pxValue('--cl-hit-min')).toBeGreaterThanOrEqual(44)
-    expect(pxValue('--cl-key-height')).toBeGreaterThanOrEqual(44)
     expect(pxValue('--cl-button-height')).toBeGreaterThanOrEqual(44)
     expect(pxValue('--cl-tabbar-height')).toBeGreaterThanOrEqual(44)
+    expect(source).not.toContain('--cl-key-height')
   })
 
   it('金额使用等宽数字', () => {
