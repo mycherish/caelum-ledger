@@ -156,6 +156,19 @@ describe('RecordSheet', () => {
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined();
   });
 
+  it('常驻手势板跨午夜重开时刷新日期上限，仍允许选择当天日期', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 26, 23, 59) });
+    const { wrapper } = await mountSheet({ latent: true });
+    const date = wrapper.get('input[type=date]');
+    expect(date.attributes('max')).toBe('2026-12-26');
+
+    vi.setSystemTime(new Date(2026, 11, 27, 0, 1));
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await nextTick();
+    expect(date.attributes('max')).toBe('2026-12-27');
+    expect(wrapper.get('.cl-field-value').text()).toContain('2026年12月27日');
+  });
+
   it('项目在并排的日期与时间之前，备注在最后，旧记录未设时间时不补当前时间', async () => {
     repo.get.mockResolvedValue({ ...ROW, date: '2024-12-31', project: '家庭' })
     const { wrapper } = await mountSheet({ editingId: ROW.id })

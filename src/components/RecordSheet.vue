@@ -385,6 +385,7 @@ function resetForGesture(options: { editingId?: string; refundId?: string }) {
   time.value = localTime()
   project.value = ''
   note.value = ''
+  formFields.value?.refreshDateBounds()
   gestureHydrated = false
   gesturePreload = { ...currentDraft.value }
   initialDraft.value = { ...gesturePreload }

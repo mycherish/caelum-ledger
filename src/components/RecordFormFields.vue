@@ -44,7 +44,8 @@ const emit = defineEmits<{
   'update:note': [note: string]
 }>()
 
-const maxDate = localDate()
+/* 常驻手势板可能跨午夜继续存在，日期上限必须能在每次打开或点选日期前刷新。 */
+const maxDate = ref(localDate())
 /* 默认一行 4 个；有停用分类占位时它占一格，避免撑出第二行。 */
 const CATEGORY_PREVIEW_COUNT = 4
 const categoriesExpanded = ref(false)
@@ -137,6 +138,10 @@ function onDateInput(event: Event) {
   emit('update:date', (event.target as HTMLInputElement).value)
 }
 
+function refreshDateBounds() {
+  maxDate.value = localDate()
+}
+
 function onTimeInput(event: Event) {
   emit('update:time', (event.target as HTMLInputElement).value)
 }
@@ -163,7 +168,7 @@ function focusAmount(options?: FocusOptions): boolean {
   return document.activeElement === input
 }
 
-defineExpose({ focusAmount })
+defineExpose({ focusAmount, refreshDateBounds })
 
 /* 用户手势兜底：点 ¥、数字周围空白也直接聚焦金额。iOS 若不允许异步 focus 自动弹键盘，这次点击本身就是系统允许的用户手势。 */
 function onAmountSurfacePointerDown(event: PointerEvent) {
@@ -417,6 +422,7 @@ onBeforeUnmount(stopHolding)
               :max="maxDate"
               :disabled="disabled"
               aria-label="日期"
+              @pointerdown="refreshDateBounds"
               @input="onDateInput"
             />
           </span>
