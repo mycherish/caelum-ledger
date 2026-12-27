@@ -156,11 +156,11 @@ describe('触控尺寸、安全区与壳结构', () => {
     expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*overflow-y:\s*auto/)
     // 聚焦/scrollIntoView 同样要绕过悬浮顶栏与 TabBar，不能只靠页面两端 padding。
     expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*scroll-padding-block-start:\s*calc\(var\(--cl-topbar-inset\) \+ var\(--cl-nav-height\) \+ var\(--cl-topbar-gap\)\)/)
-    expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*scroll-padding-block-end:\s*calc\(var\(--cl-tabbar-height\) \+ var\(--cl-tabbar-inset\) \+ var\(--cl-safe-bottom\) \+ var\(--cl-space-3\)\)/)
+    expect(layout).toMatch(/\.cl-scroll\s*\{[^}]*scroll-padding-block-end:\s*var\(--cl-content-bottom\)/)
     // 内容上下预留必须是公式（随安全区变化），不是硬编码的 115/124
     // 上预留与悬浮顶栏共用 --cl-topbar-inset，避免安全区被两处重复叠加
     expect(layout).toContain('calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap))')
-    expect(layout).toContain('calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3))')
+    expect(layout).toContain('var(--cl-content-bottom)')
     expect(layout).toContain('var(--cl-safe-left)')
     // 旧 base.css 的 body{min-height:100vh} 必须被壳覆盖
     expect(layout).toContain('html body { min-height: 0; }')

@@ -307,6 +307,27 @@ onBeforeUnmount(() => {
     var(--cl-bg-elevated);
 }
 
+/* 原生键盘打开后，可视高度明显变小。记账 Hero 只收紧装饰和金额字阶，
+   保留类型切换、金额输入与当前分类的可见层级，减少首次滚动成本。 */
+@media (max-width: 639px) {
+  .cl-sheet--keyboard.cl-sheet--record .cl-amount-hero {
+    gap: var(--cl-space-2);
+    padding: var(--cl-space-2) var(--cl-space-3);
+  }
+
+  .cl-sheet--keyboard.cl-sheet--record .cl-segment button {
+    min-height: var(--cl-control-height);
+  }
+
+  .cl-sheet--keyboard.cl-sheet--record .cl-amount-value {
+    font-size: clamp(40px, 12vw, 48px);
+  }
+
+  .cl-sheet--keyboard.cl-sheet--record .cl-amount-value--compact {
+    font-size: clamp(28px, 8.8vw, 34px);
+  }
+}
+
 .cl-sheet[open] {
   display: flex;
   flex-direction: column;

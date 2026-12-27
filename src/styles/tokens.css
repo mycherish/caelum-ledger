@@ -335,7 +335,8 @@
   --cl-toast-duration: 2000ms;
   --cl-toast-inset: 122px;
   --cl-content-top: 115px;
-  --cl-content-bottom: 124px;
+  /* 页面内容滚到底时，最后一行需要完整露出在悬浮 TabBar 上方。 */
+  --cl-content-bottom: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-8));
   /* Hero 与骨架共用高度：在收尾微调后平滑贴合内容（320≈225 → 719≈246.5），压缩约 6%–9%。 */
   --cl-hero-min-height: clamp(225.4px, calc(14vw + 180px), 230.5px);
   --cl-control-height: 48px;

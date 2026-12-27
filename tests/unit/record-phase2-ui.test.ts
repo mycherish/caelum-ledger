@@ -48,6 +48,7 @@ describe('Phase 2 记一笔 · 午夜蓝金额 Hero', () => {
     expect(rule(fieldsStyle, '.cl-amount-value small')).toContain('color: var(--cl-text-on-material-2)')
     expect(rule(fieldsStyle, '.cl-amount-label')).toContain('color: var(--cl-text-on-material-2)')
     expect(rule(fieldsStyle, '.cl-amount-value--empty')).toContain('color: var(--cl-text-on-material-2)')
+    expect(rule(fieldsStyle, '.cl-amount-value--empty')).toContain('opacity: 0.82')
     expect(rule(fieldsStyle, ".cl-amount-hero [role='alert']")).toContain('color: var(--cl-hero-negative)')
   })
 
@@ -183,6 +184,14 @@ describe('Phase 2 记一笔 · 键盘托盘、保存 CTA 与安全区', () => {
     expect(fields).not.toContain('autofocus')
     expect(record).not.toContain('autofocus')
     expect(record).not.toContain('setInterval')
+  })
+
+  it('键盘打开时收紧记账 Hero，减少可视高度被金额区占用', () => {
+    const compactHero = rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-amount-hero')
+    expect(compactHero).toContain('gap: var(--cl-space-2)')
+    expect(compactHero).toContain('padding: var(--cl-space-2) var(--cl-space-3)')
+    expect(rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-segment button')).toContain('min-height: var(--cl-control-height)')
+    expect(rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-amount-value')).toContain('font-size: clamp(40px, 12vw, 48px)')
   })
 
   it('长金额 compact 字阶随窄屏收敛，金额块允许在 Hero 内收缩不被裁切', () => {

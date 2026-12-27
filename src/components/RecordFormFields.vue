@@ -684,7 +684,7 @@ onBeforeUnmount(stopHolding)
 /* 空金额比真实金额退后一层：默认 0 不再像已经输入过 */
 .cl-amount-value--empty {
   color: var(--cl-text-on-material-2);
-  opacity: 0.62;
+  opacity: 0.82;
 }
 
 /* 空态被聚焦时只略提亮并保持退后一层，不把 0 变成实输入金额。 */

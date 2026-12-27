@@ -34,18 +34,16 @@ html body { min-height: 0; }
   scrollbar-gutter: stable;
   /* 聚焦输入框或 scrollIntoView 时也避开悬浮顶栏 / TabBar，不能只靠页面两端 padding。 */
   scroll-padding-block-start: calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap));
-  scroll-padding-block-end: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
+  scroll-padding-block-end: var(--cl-content-bottom);
 }
 
 .cl-page {
   width: 100%;
   max-width: var(--cl-page-max);
   margin-inline: auto;
-  /* 上下预留按公式算，而不是固定值：上沿与悬浮顶栏共用 --cl-topbar-inset，
-     避免安全区在「顶栏定位」和「内容 padding」两处被重复叠加（1.4.3a 真机优化）。
-     刘海机型 / 灵动岛机型得到「安全区 + 44 + 12」，桌面（safe-area 为 0）得到 4 + 44 + 12。 */
-  padding-block: calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap))
-    calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
+  /* 上下预留均由令牌计算：上沿与悬浮顶栏共用 --cl-topbar-inset，
+     底部额外留出一段滚动余量，让最后一条内容完整露出在浮动 TabBar 上方。 */
+  padding-block: calc(var(--cl-topbar-inset) + var(--cl-nav-height) + var(--cl-topbar-gap)) var(--cl-content-bottom);
   padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left)) max(var(--cl-page-gutter), var(--cl-safe-right));
 }
 
@@ -80,7 +78,7 @@ html body { min-height: 0; }
   bottom: 0;
   margin-inline: auto;
   max-width: var(--cl-page-max);
-  height: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-3));
+  height: var(--cl-content-bottom);
   background: linear-gradient(to top, var(--cl-bg) 78%, transparent);
   pointer-events: none;
 }
