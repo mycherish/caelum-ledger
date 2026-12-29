@@ -645,7 +645,7 @@ watch(keyboardInset, (inset) => {
 
 let stopSync: (() => void) | undefined
 let stopDraftGuard: (() => void) | undefined
-/* 点击表单之外的非输入区域（标题、遮罩、页脚空白）也收起系统键盘；保存按钮内保持焦点稳定，避免键盘收起导致按钮在点击前移位。 */
+/* 点击表单之外的非输入区域（标题、遮罩、页脚空白）也收起系统键盘；保存按钮与项目推荐胶囊内保持焦点稳定，避免键盘收起导致按钮在点击前移位/卸载。 */
 function dismissKeyboardOnOutsideTap(event: PointerEvent) {
   if (!event.isPrimary || !open.value) return
   const active = document.activeElement
@@ -653,7 +653,7 @@ function dismissKeyboardOnOutsideTap(event: PointerEvent) {
   if (!active.closest('.cl-sheet--record')) return
   const target = event.target
   if (!(target instanceof Element)) return
-  if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-sheet-foot button')) return
+  if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-sheet-foot button, .cl-project-suggestions')) return
   active.blur()
 }
 

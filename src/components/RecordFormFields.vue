@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { localDate } from '../domain/date'
 import { normalizeAmountInput } from '../domain/money'
 import CategoryIcon from './CategoryIcon.vue'
-import type { ProjectSuggestionGroups } from '../domain/project-suggestions'
+import type { ProjectSuggestion, ProjectSuggestionGroups } from '../domain/project-suggestions'
+import { projectMatchKey } from '../domain/project'
 import type { Category, TransactionType } from '../domain/types'
 
 /**
@@ -95,14 +96,26 @@ function releaseLayout(event: Event) {
   }, 0)
 }
 
-const hasProjectSuggestions = computed(() => {
+/* 推荐区只占一行：空输入优先常用、不足 3 个用最近补齐；搜索沿用领域层匹配顺序。 */
+const PROJECT_SUGGESTION_LIMIT = 3
+const visibleProjectSuggestions = computed<ProjectSuggestion[]>(() => {
   const suggestions = props.projectSuggestions
-  return Boolean(suggestions && (suggestions.frequent.length || suggestions.recent.length || suggestions.matches.length))
+  if (!suggestions) return []
+  if (suggestions.query) return suggestions.matches.slice(0, PROJECT_SUGGESTION_LIMIT)
+  const seen = new Set<string>()
+  const visible: ProjectSuggestion[] = []
+  for (const item of [...suggestions.frequent, ...suggestions.recent]) {
+    if (visible.length >= PROJECT_SUGGESTION_LIMIT) break
+    const key = projectMatchKey(item.name)
+    if (seen.has(key)) continue
+    seen.add(key)
+    visible.push(item)
+  }
+  return visible
 })
+const hasProjectSuggestions = computed(() => visibleProjectSuggestions.value.length > 0)
 const showProjectSuggestions = computed(
-  () =>
-    (projectFocused.value || holdingLayout.value) &&
-    (hasProjectSuggestions.value || Boolean(props.projectSuggestions?.query)),
+  () => (projectFocused.value || holdingLayout.value) && hasProjectSuggestions.value,
 )
 /** iOS 原生 date 控件会把值绘制在控件顶部且水平居中；这里只做「显示文本」，真正的原生 input 透明叠在值区域上负责唤起 picker。 */
 const dateLabel = computed(() => {
@@ -197,7 +210,7 @@ function onFormPointerDown(event: PointerEvent) {
   if (!event.isPrimary) return
   const target = event.target
   if (!(target instanceof Element)) return
-  if (target.closest('input, textarea, select, label, [contenteditable="true"]')) return
+  if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-project-suggestions')) return
   const active = document.activeElement
   if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]') && active.closest('.cl-record-form')) {
     active.blur()
@@ -342,69 +355,24 @@ onBeforeUnmount(stopHolding)
           </span>
         </label>
         <div
-          v-if="showProjectSuggestions && projectSuggestions"
+          v-if="showProjectSuggestions"
           class="cl-project-suggestions"
           role="group"
           aria-label="项目推荐"
         >
-          <template v-if="!projectSuggestions.query">
-            <div v-if="projectSuggestions.frequent.length" class="cl-suggestion-group">
-              <span class="cl-suggestion-label">常用</span>
-              <div class="cl-suggestion-tags">
-                <button
-                  v-for="item in projectSuggestions.frequent"
-                  :key="'frequent-' + item.name"
-                  type="button"
-                  class="cl-project-tag"
-                  :disabled="disabled"
-                  :aria-label="`${item.name}，常用 ${item.count} 次`"
-                  @mousedown.prevent
-                  @click="selectProjectSuggestion(item.name)"
-                >
-                  <span>{{ item.name }}</span>
-                  <small>{{ item.count }}次</small>
-                </button>
-              </div>
-            </div>
-            <div v-if="projectSuggestions.recent.length" class="cl-suggestion-group">
-              <span class="cl-suggestion-label">最近</span>
-              <div class="cl-suggestion-tags">
-                <button
-                  v-for="item in projectSuggestions.recent"
-                  :key="'recent-' + item.name"
-                  type="button"
-                  class="cl-project-tag"
-                  :disabled="disabled"
-                  :aria-label="`${item.name}，最近使用`"
-                  @mousedown.prevent
-                  @click="selectProjectSuggestion(item.name)"
-                >
-                  <span>{{ item.name }}</span>
-                </button>
-              </div>
-            </div>
-            <p v-if="!hasProjectSuggestions" class="cl-suggestion-hint">还没有历史项目，可直接输入新项目</p>
-          </template>
-          <template v-else>
-            <div v-if="projectSuggestions.matches.length" class="cl-suggestion-group">
-              <span class="cl-suggestion-label">匹配项目</span>
-              <div class="cl-suggestion-tags">
-                <button
-                  v-for="item in projectSuggestions.matches"
-                  :key="'match-' + item.name"
-                  type="button"
-                  class="cl-project-tag"
-                  :disabled="disabled"
-                  :aria-label="`${item.name}，使用 ${item.count} 次`"
-                  @mousedown.prevent
-                  @click="selectProjectSuggestion(item.name)"
-                >
-                  <span>{{ item.name }}</span>
-                </button>
-              </div>
-            </div>
-            <p v-else class="cl-suggestion-hint">没有匹配的历史项目，可直接输入新项目</p>
-          </template>
+          <button
+            v-for="item in visibleProjectSuggestions"
+            :key="'project-' + item.name"
+            type="button"
+            class="cl-project-tag"
+            :disabled="disabled"
+            :aria-label="`${item.name}，使用 ${item.count} 次`"
+            @pointerdown.prevent
+            @mousedown.prevent
+            @click="selectProjectSuggestion(item.name)"
+          >
+            <span>{{ item.name }}</span>
+          </button>
         </div>
       </div>
       <div :class="{ 'cl-field-pair': !refundMinDate }">
@@ -988,57 +956,41 @@ onBeforeUnmount(stopHolding)
   text-align: start;
 }
 
-/* 项目推荐：轻量胶囊，仅在使用项目输入框时出现，避免长期挤占表单。 */
+/* 项目推荐：紧贴输入行的单行横向胶囊，最多 3 个；不用独立背景面板，名称过长时横向滚动。 */
 .cl-project-suggestions {
-  display: grid;
-  gap: var(--cl-space-2);
-  padding: var(--cl-space-2) var(--cl-space-4);
-  border-block-start: var(--cl-hairline) solid var(--cl-line);
-  background: var(--cl-fill-1);
-}
-
-.cl-suggestion-group {
   display: flex;
-  align-items: flex-start;
-  gap: var(--cl-space-2);
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--cl-space-4) var(--cl-space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
 
-.cl-suggestion-label {
-  flex: none;
-  padding-block: var(--cl-space-2);
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption);
-  line-height: 1;
-}
-
-.cl-suggestion-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-inline-size: 0;
+.cl-project-suggestions::-webkit-scrollbar {
+  display: none;
 }
 
 .cl-project-tag {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
-  max-inline-size: 100%;
-  min-height: var(--cl-hit-min);
+  min-height: 36px;
   padding: 0 var(--cl-space-3);
-  overflow-wrap: anywhere;
   border: var(--cl-hairline) solid var(--cl-line);
   border-radius: var(--cl-radius-pill);
-  background: var(--cl-surface);
+  background: var(--cl-fill-1);
   box-shadow: var(--cl-shadow-1);
   color: var(--cl-text-2);
   font-size: var(--cl-fs-footnote);
   line-height: 1.1;
-}
-
-.cl-project-tag small {
-  flex: none;
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption-2);
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press);
 }
 
 .cl-project-tag:active {
@@ -1046,15 +998,13 @@ onBeforeUnmount(stopHolding)
   color: var(--cl-accent);
 }
 
-.cl-project-tag:disabled {
-  opacity: 0.5;
+.cl-project-tag:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
 }
 
-.cl-suggestion-hint {
-  margin: 0;
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
+.cl-project-tag:disabled {
+  opacity: 0.5;
 }
 
 .cl-field-clear {

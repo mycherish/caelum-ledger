@@ -633,7 +633,33 @@ describe('RecordSheet', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it('空项目输入框聚焦时显示常用 Top 6 和最近 Top 5，两组合并无重复', async () => {
+  it('空项目输入框聚焦时显示单行最多 3 个历史项目：常用优先、最近补齐、不重复', async () => {
+    repo.list.mockResolvedValue([
+      historyRow('Subway', '2026-11-01'),
+      historyRow('Subway', '2026-11-01'),
+      historyRow('Subway', '2026-11-01'),
+      historyRow('Coffee', '2026-11-02'),
+      historyRow('Coffee', '2026-11-02'),
+      historyRow('Lunch', '2026-11-03'),
+      historyRow('早餐', '2026-11-04'),
+      historyRow('午间小馆', '2026-11-05'),
+    ]);
+    const { wrapper } = await mountSheet();
+    const input = wrapper.get('input[aria-label="项目"]');
+
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false);
+    await input.trigger('focus');
+    await nextTick();
+
+    expect(wrapper.findAll('.cl-project-tag')).toHaveLength(3);
+    expect(wrapper.find('.cl-project-suggestions').classes()).toContain('cl-project-suggestions');
+    expect(wrapper.findAll('.cl-suggestion-label')).toEqual([]);
+    expect(wrapper.findAll('.cl-suggestion-group')).toEqual([]);
+    const names = wrapper.findAll('.cl-project-tag span').map(item => item.text());
+    expect(names).toEqual(['Subway', 'Coffee', '午间小馆']);
+  });
+
+  it('空项目聚焦时常用与最近两组合并去重，最多显示 3 个', async () => {
     const frequentNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
     const history = frequentNames.flatMap((name, index) => [
       historyRow(name, `2026-10-0${index + 1}`),
@@ -648,11 +674,9 @@ describe('RecordSheet', () => {
     await input.trigger('focus');
     await nextTick();
 
-    expect(wrapper.findAll('.cl-suggestion-label').map(item => item.text())).toEqual(['常用', '最近']);
-    const tags = wrapper.findAll('.cl-suggestion-group').map(group => group.findAll('.cl-project-tag span').map(item => item.text()));
-    expect(tags[0]).toEqual(['Zeta', 'Epsilon', 'Delta', 'Gamma', 'Beta', 'Alpha']);
-    expect(tags[1]).toEqual(['RecentH', 'RecentG']);
-    expect(tags[0].filter(name => tags[1].includes(name))).toEqual([]);
+    const tags = wrapper.findAll('.cl-project-tag span').map(item => item.text());
+    expect(tags).toEqual(['Zeta', 'Epsilon', 'Delta']);
+    expect(wrapper.findAll('.cl-suggestion-label')).toEqual([]);
   });
 
   it('输入 Sub / Americano 实时推荐但不自动改输入；点击标签才填入', async () => {
@@ -684,6 +708,82 @@ describe('RecordSheet', () => {
     expect((input.element as HTMLInputElement).value).toBe('Coffee');
   });
 
+  it('搜索状态最多显示 3 个匹配项目，排序保持现有规则', async () => {
+    repo.list.mockResolvedValue([
+      historyRow('Alpha', '2026-11-01'),
+      historyRow('Alpine', '2026-11-02'),
+      historyRow('Album', '2026-11-03'),
+      historyRow('Alps', '2026-11-04'),
+      historyRow('Alias', '2026-11-05'),
+    ]);
+    const { wrapper } = await mountSheet();
+    const input = wrapper.get('input[aria-label="项目"]');
+    await input.trigger('focus');
+    await input.setValue('al');
+    await nextTick();
+
+    expect(wrapper.findAll('.cl-project-tag')).toHaveLength(3);
+    expect(wrapper.findAll('.cl-project-tag span').map(item => item.text())).toEqual(['Album', 'Alias', 'Alpha']);
+  });
+
+  it('pointerdown 历史标签不失焦，pointerup 后推荐仍在，延迟到达的 click 可以选中项目', async () => {
+    repo.list.mockResolvedValue([
+      historyRow('Subway', '2026-11-01'),
+      historyRow('Subway', '2026-11-02'),
+      historyRow('Coffee', '2026-11-03'),
+    ]);
+    const { wrapper } = await mountSheet();
+    const input = wrapper.get<HTMLInputElement>('input[aria-label="项目"]');
+    input.element.focus();
+    await nextTick();
+    const tag = wrapper.findAll<HTMLButtonElement>('.cl-project-tag')[0].element;
+    expect(wrapper.findAll('.cl-project-tag')).toHaveLength(2);
+    // Vue 的 invoker 会跳过与刚挂载监听器同一毫秒的事件；等时钟推进后再派发，模拟真实点击间隔。
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, button: 0 });
+    tag.dispatchEvent(down);
+    await nextTick();
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input.element);
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true);
+
+    tag.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, button: 0 }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await nextTick();
+    expect(document.activeElement).toBe(input.element);
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true);
+
+    // iOS 触摸 click 可能晚于 pointerup 与释放布局的 0ms 定时器到达。
+    tag.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(input.element.value).toBe('Subway');
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false);
+    expect(document.activeElement).toBe(input.element);
+
+    input.element.blur();
+    await nextTick();
+    input.element.focus();
+    await nextTick();
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true);
+  });
+
+  it('推荐显示时点击其他非输入区域仍会收起键盘并隐藏推荐', async () => {
+    repo.list.mockResolvedValue([historyRow('Subway', '2026-11-01')]);
+    const { wrapper } = await mountSheet();
+    const input = wrapper.get<HTMLInputElement>('input[aria-label="项目"]');
+    input.element.focus();
+    await nextTick();
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(true);
+
+    wrapper.get('.cl-amount-hero').element.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, button: 0 }),
+    );
+    await nextTick();
+    expect((document.activeElement as HTMLElement).matches('input')).toBe(false);
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false);
+  });
+
   it('项目区域内部移动焦点不关闭，进入日期或离开页面时关闭推荐', async () => {
     repo.list.mockResolvedValue([historyRow('Coffee', '2026-11-01'), historyRow('Lunch', '2026-11-02')])
     const { wrapper } = await mountSheet()
@@ -709,6 +809,7 @@ describe('RecordSheet', () => {
   })
 
   it('项目推荐显示期间取消按压会释放布局保护', async () => {
+    repo.list.mockResolvedValue([historyRow('新项目', '2026-11-01')]);
     const { wrapper } = await mountSheet()
     const input = wrapper.get<HTMLInputElement>('input[aria-label="项目"]')
     input.element.focus()
@@ -723,14 +824,14 @@ describe('RecordSheet', () => {
     expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false)
   })
 
-  it('搜索不到历史项目时仍可直接输入新项目并保存', async () => {
+  it('搜索不到历史项目时不显示空白推荐面板，仍可直接输入新项目并保存', async () => {
     repo.list.mockResolvedValue([historyRow('Subway', '2026-11-01')]);
     const { wrapper } = await mountSheet();
     const input = wrapper.get('input[aria-label="项目"]');
     await input.trigger('focus');
     await input.setValue('  我的新项目  ');
     await nextTick();
-    expect(wrapper.text()).toContain('没有匹配的历史项目，可直接输入新项目');
+    expect(wrapper.find('.cl-project-suggestions').exists()).toBe(false);
     expect((input.element as HTMLInputElement).value).toBe('  我的新项目  ');
 
     await setAmount(wrapper, '1');
