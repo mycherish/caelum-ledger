@@ -448,3 +448,20 @@ html.cl-solid-material {
   --cl-bday-font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Songti TC", "Times New Roman", serif;
   --cl-bday-ease: cubic-bezier(.22, 1, .36, 1);
 }
+
+/* 仅首页使用紧凑的摘要和导航。 */
+.cl-app--ledger {
+  --cl-hero-min-height: clamp(124px, 35vw, 138px);
+  --cl-tabbar-height: 62px;
+  --cl-fab-size: 54px;
+  --cl-tabbar-inset: 16px;
+}
+
+@media (max-height: 700px) {
+  .cl-app--ledger {
+    --cl-topbar-gap: 6px;
+    --cl-tabbar-height: 56px;
+    --cl-fab-size: 50px;
+    --cl-tabbar-inset: 12px;
+  }
+}

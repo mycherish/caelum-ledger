@@ -21,9 +21,9 @@ describe('移动端 UI 精修契约', () => {
     const style = styleOf(view)
     expect(view).toContain('暂无待收回')
     expect(view).toContain('class="loan-summary-icon"')
-    expect(style).toMatch(/\.loan-summary-card\s*\{[^}]*min-height:\s*64px/)
+    expect(style).toMatch(/\.loan-summary-card\s*\{[^}]*min-height:\s*46px/)
     expect(style).toMatch(/\.loan-summary-card\s*\{[^}]*display:\s*grid/)
-    expect(style).toMatch(/\.loan-summary-icon\s*\{[^}]*width:\s*40px[^}]*height:\s*40px/)
+    expect(style).toMatch(/\.loan-summary-icon\s*\{[^}]*width:\s*20px[^}]*height:\s*20px/)
     expect(style).toMatch(/@media \(max-width: 359px\)[\s\S]*grid-template-areas:\s*'icon copy arrow'\s+'[^']*amount amount'/)
   })
 
@@ -37,20 +37,22 @@ describe('移动端 UI 精修契约', () => {
     expect(fields).toMatch(/min-width:\s*0;/)
   })
 
-  it('账本搜索+自定义分类筛选在 320px 仍同一行，不再渲染原生 select 外观', () => {
+  it('账本搜索按需展开且保留自定义分类筛选，不再渲染原生 select 外观', () => {
     const view = read('src/views/LedgerView.vue')
     const style = styleOf(view)
-    const filters = style.slice(style.indexOf('.ledger-filters'), style.indexOf('.ledger-search {'))
-    expect(filters).not.toContain('flex-wrap')
-    expect(style).toMatch(/\.ledger-search\s*\{[^}]*flex:\s*1 1 auto/);
-    expect(style).toMatch(/\.ledger-category-filter\s*\{[^}]*flex:\s*0 0 clamp\(118px, 34%, 148px\)/);
-    expect(style).toMatch(/\.ledger-search input, \.ledger-category-trigger\s*\{[^}]*font-size:\s*var\(--cl-fs-body\)/);
+    expect(view).toContain('v-show="searchOpen"')
+    expect(style).toMatch(/\.ledger-search input\s*\{[^}]*font-size:\s*var\(--cl-fs-body\)/)
+    // 输入框嵌在自绘容器里：必须去掉 UA 原生边框/背景，避免出现「框中框」。
+    expect(style).toMatch(/\.ledger-search input\s*\{[^}]*border:\s*0/)
+    expect(style).toMatch(/\.ledger-search input\s*\{[^}]*appearance:\s*none/)
+    expect(style).toMatch(/\.ledger-search input\s*\{[^}]*background:\s*transparent/)
+    expect(style).toMatch(/\.ledger-category-trigger,[^{]*\{[^}]*min-width:\s*var\(--cl-hit-min\)/)
     expect(view).toContain('placeholder="搜索项目或备注"');
     expect(view).not.toMatch(/<(?:select|option|optgroup)\b/)
     expect(view).toContain('class="ledger-category-trigger"')
     expect(view).toContain('role="combobox"')
     expect(view).toContain('aria-haspopup="listbox"')
-    expect(view).toContain('class="ledger-category-chevron"')
+    expect(view).toContain('<SlidersHorizontal')
     expect(view).toContain('class="ledger-category-menu cl-glass-panel"')
     expect(view).toContain('role="listbox"')
     expect(view).toContain('role="group"')
@@ -67,13 +69,11 @@ describe('移动端 UI 精修契约', () => {
     expect(style).not.toContain('appearance: auto')
   });
 
-  it('账本主卡在 320px 保留双列信息，不因窄屏把主卡拉成长条', () => {
+  it('主卡收支允许在长金额下换行，避免金额被裁切', () => {
     const style = styleOf(read('src/components/HeroCard.vue'))
-    expect(style).toMatch(/\.cl-hero-chips\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
-    expect(style).not.toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(style).toMatch(/\.cl-hero-chip \+ \.cl-hero-chip\s*\{[^}]*border-inline-start/);
-    expect(style).not.toMatch(/\.cl-hero-chip\s*\{[^}]*border:/);
-  });
+    expect(style).toMatch(/\.cl-hero-chips\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(style).toMatch(/\.cl-hero-amount\s*\{[^}]*overflow-wrap:\s*anywhere/)
+  })
 
   it('统计摘要共用一张令牌卡片，320px 拆为三行不截断金额；排行采用令牌间距与低饱和绿进度条', () => {
     const view = read('src/views/StatisticsView.vue')

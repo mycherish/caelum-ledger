@@ -10,7 +10,7 @@ withDefaults(
 )
 
 const emit = defineEmits<{
-  /** 中央「记一笔」被点击（壳负责跳转 / 打开 Sheet） */
+  /** 「记一笔」被点击（壳负责跳转 / 打开 Sheet） */
   add: []
 }>()
 </script>
@@ -167,5 +167,27 @@ const emit = defineEmits<{
   .cl-tabbar { padding-inline: 6px; }
   .cl-tab::before { inset-inline: 5px; }
   .cl-fab { margin-inline: 2px; }
+}
+/* 账本占左侧两格，统计和设置各占右侧一格，记账键保持在屏幕中线。 */
+.cl-app--ledger .cl-tabbar:has(.cl-fab) {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr) auto repeat(2, 1fr);
+  align-content: center;
+}
+.cl-app--ledger .cl-tabbar:has(.cl-fab) .cl-tab:first-child {
+  grid-column: span 2;
+  flex-direction: row;
+  gap: var(--cl-space-2);
+  margin-inline: var(--cl-space-1);
+  font-size: var(--cl-fs-subhead);
+}
+.cl-app--ledger .cl-fab {
+  grid-column: 3;
+  grid-row: 1;
+  margin-inline: var(--cl-space-2);
+}
+.cl-app--ledger .cl-tab::before {
+  inset: 0;
+  border-radius: var(--cl-radius-pill);
 }
 </style>

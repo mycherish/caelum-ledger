@@ -45,7 +45,15 @@ const totalAria = computed(() => {
 
 <style scoped>
 .cl-day {
-  margin-top: var(--cl-space-6);
+  margin-top: var(--cl-space-1);
+}
+
+.cl-day + .cl-day {
+  margin-top: var(--cl-space-4);
+}
+
+.cl-day .cl-card {
+  box-shadow: var(--cl-shadow-1);
 }
 
 .cl-day-head {

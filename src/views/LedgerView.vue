@@ -5,7 +5,7 @@ import DayGroup from '../components/DayGroup.vue'
 import HeroCard from '../components/HeroCard.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 import TransactionRow from '../components/TransactionRow.vue'
-import BirthdayGiftEntry from '../components/birthday/BirthdayGiftEntry.vue'
+import { Search, SlidersHorizontal, X } from '@lucide/vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { currentMonthKey } from '../domain/date'
 import { ledgerRepository } from '../repositories/ledger'
@@ -20,9 +20,6 @@ import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../composable
 const route = useRoute()
 const router = useRouter()
 const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
-const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
-const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
-const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 /* App 的手势板捕获真实 click 同步 showModal+focus；独立挂载/测试无此 provider 时退回路由。 */
 const recordGesture = inject<RecordGestureContext | null>(RECORD_GESTURE_CONTEXT, null)
 
@@ -38,6 +35,20 @@ const loading = ref(true)
 const error = ref('')
 const saved = ref(false)
 const query = ref('')
+const searchOpen = ref(false)
+const searchInput = ref<HTMLInputElement | null>(null)
+const searchTrigger = ref<HTMLButtonElement | null>(null)
+
+function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) {
+    void nextTick(() => searchInput.value?.focus())
+  } else {
+    query.value = ''
+    searchTrigger.value?.focus()
+  }
+}
+
 const categoryFilter = ref('')
 const filteredEmpty = ref<HTMLElement | null>(null)
 let savedTimer: number | undefined
@@ -221,7 +232,7 @@ async function load() {
   }
 }
 
-watch(month, () => { closeCategoryMenu(); query.value = ''; categoryFilter.value = ''; void load() })
+watch(month, () => { closeCategoryMenu(); searchOpen.value = false; query.value = ''; categoryFilter.value = ''; void load() })
 
 function openEdit(id: string, refundId?: string) {
   if (recordGesture?.open(refundId ? { editingId: id, refundId } : { editingId: id })) return
@@ -283,14 +294,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="ledger-head">
-    <div class="ledger-head-copy">
-      <p class="cl-eyebrow">YOUR MONEY, CLEARLY</p>
-      <h1 class="cl-large-title">账本</h1>
-    </div>
-    <BirthdayGiftEntry v-if="birthdayGiftVisible" :archived="birthdayArchiveVisible ?? false" @open="openBirthdayGift?.()" />
-  </section>
-
   <template v-if="loading">
     <div class="cl-skeleton cl-skeleton--hero" aria-busy="true" aria-label="账本载入中" />
     <div class="ledger-skeleton-list" aria-hidden="true">
@@ -308,24 +311,24 @@ onUnmounted(() => {
   </template>
 
   <template v-else>
-    <HeroCard :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded" />
+    <HeroCard :key="month" :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded">
+      <p v-if="otherMonthCount > 0" class="ledger-other-month-hint">
+        其他月份还有 <strong>{{ otherMonthCount }}</strong> 笔，切换月份即可查看。
+      </p>
+    </HeroCard>
     <LoanSummaryCard />
 
     <div v-if="rows.length" class="ledger-section">
       <h2 class="ledger-section-title">本月流水</h2>
       <span class="ledger-section-count">{{ isFiltering ? `${filteredRows.length} / ${rows.length}` : rows.length }} 笔</span>
-    </div>
-
-    <p v-if="rows.length && otherMonthCount > 0" class="ledger-other-month-hint">
-      其他月份还有 <strong>{{ otherMonthCount }}</strong> 笔，切换月份即可查看。
-    </p>
-
-    <div v-if="rows.length" class="ledger-filters">
-      <label class="ledger-search">
-        <span class="cl-visually-hidden">搜索项目或备注</span>
-        <svg class="ledger-search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-        <input v-model="query" type="search" placeholder="搜索项目或备注" aria-label="搜索项目或备注" />
-      </label>
+      <button
+        ref="searchTrigger" class="ledger-search-toggle" type="button"
+        :aria-expanded="searchOpen" aria-controls="ledger-query" :aria-label="searchOpen ? '关闭搜索' : '搜索流水'"
+        @click="toggleSearch"
+      >
+        <X v-if="searchOpen" :size="20" aria-hidden="true" />
+        <Search v-else :size="20" aria-hidden="true" />
+      </button>
       <div
         v-if="categoryGroups.length"
         ref="categoryMenuRoot"
@@ -345,9 +348,9 @@ onUnmounted(() => {
           @keydown="onCategoryTriggerKeydown"
         >
           <span class="cl-visually-hidden">按分类筛选：</span>
+          <span class="cl-visually-hidden">{{ selectedCategoryLabel }}</span>
           <CategoryIcon v-if="categoryFilter" class="filter-icon" :icon="categoryIcon(categoryFilter)" />
-          <span class="ledger-category-value">{{ selectedCategoryLabel }}</span>
-          <svg class="ledger-category-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          <SlidersHorizontal v-else :size="20" aria-hidden="true" />
         </button>
 
         <div
@@ -407,6 +410,18 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <div v-if="rows.length" v-show="searchOpen" id="ledger-query" class="ledger-search">
+      <Search :size="17" aria-hidden="true" />
+      <input
+        ref="searchInput" v-model="query" type="search" placeholder="搜索项目或备注"
+        aria-label="搜索项目或备注" @keydown.esc.prevent="toggleSearch"
+      />
+    </div>
+    <button v-if="categoryFilter" class="ledger-clear-category" type="button" @click="categoryFilter = ''">
+      {{ selectedCategoryLabel }} <X :size="16" aria-hidden="true" />
+      <span class="cl-visually-hidden">清除分类筛选</span>
+    </button>
 
     <DayGroup
       v-for="group in grouped"
@@ -473,153 +488,66 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.ledger-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--cl-space-3);
-  margin-bottom: var(--cl-space-3);
-}
-
-.ledger-head-copy {
-  display: grid;
-  gap: var(--cl-space-1);
-  min-width: 0;
-}
-
-.ledger-head .cl-eyebrow {
-  color: var(--cl-accent);
-  letter-spacing: 0.14em;
-}
-
-.ledger-head .cl-large-title {
-  font-family: var(--cl-font-display);
-  letter-spacing: -0.04em;
-}
-
 .ledger-section {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-2);
-  margin-top: var(--cl-space-5);
+  margin-top: var(--cl-space-2);
 }
-
-.ledger-section-title {
-  font-size: var(--cl-fs-headline);
-  line-height: var(--cl-lh-headline);
-  font-weight: var(--cl-weight-semibold);
-  letter-spacing: -0.02em;
+@media (max-height: 700px) {
+  .ledger-section { margin-top: var(--cl-space-1); }
+}
+.ledger-section-title { font-size: 19px; font-weight: var(--cl-weight-semibold); }
+.ledger-section-count {
+  margin-inline: var(--cl-space-2) auto;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+}
+.ledger-category-filter { position: relative; }
+.ledger-category-trigger, .ledger-search-toggle, .ledger-clear-category {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  border-radius: var(--cl-radius-md);
   color: var(--cl-text-1);
 }
-
-.ledger-section-count {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
+.ledger-category-trigger[aria-expanded=true], .ledger-search-toggle[aria-expanded=true],
+.ledger-clear-category {
+  color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+}
+.ledger-clear-category {
+  gap: var(--cl-space-2);
   padding-inline: var(--cl-space-3);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-pill);
-  background: var(--cl-fill-1);
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption);
-  line-height: var(--cl-lh-caption);
-  font-weight: var(--cl-weight-semibold);
-  font-variant-numeric: var(--cl-num-variant);
-  box-shadow: var(--cl-shadow-inset-well);
+  font-size: var(--cl-fs-footnote);
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
-
-.ledger-other-month-hint {
-  margin-top: var(--cl-space-2);
-  padding: var(--cl-space-2) var(--cl-space-3);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-sm);
-  background: var(--cl-surface-2);
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption);
-  line-height: var(--cl-lh-caption);
-}
-.ledger-other-month-hint strong {
-  color: var(--cl-text-2);
-  font-weight: var(--cl-weight-semibold);
-  font-variant-numeric: var(--cl-num-variant);
-}
-
-.ledger-filters {
+.ledger-search {
   display: flex;
   align-items: center;
   gap: var(--cl-space-2);
-  margin-top: var(--cl-space-3);
+  margin-block: var(--cl-space-2);
+  padding-inline: var(--cl-space-3);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
 }
-
-/* 搜索框让出剩余宽度，分类筛选随屏宽在 118–148px 间收放；320px 仍保持同一行。 */
-.ledger-search { position: relative; flex: 1 1 auto; min-inline-size: 0; }
-.ledger-category-filter { position: relative; flex: 0 0 clamp(118px, 34%, 148px); min-inline-size: 0; }
-
-.ledger-search-icon {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 11px;
-  color: var(--cl-text-3);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.ledger-search input, .ledger-category-trigger {
-  box-sizing: border-box;
-  inline-size: 100%;
+.ledger-search input {
+  flex: 1;
   min-width: 0;
   min-height: var(--cl-input-height);
-  padding: 0 var(--cl-space-3);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
-  background: linear-gradient(180deg, var(--cl-surface) 0%, var(--cl-surface-2) 100%);
-  color: var(--cl-text-1);
-  /* 17px 兼作 iOS Safari 聚焦时不自动放大页面的最小输入字号。 */
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
   font-size: var(--cl-fs-body);
-  line-height: var(--cl-lh-body);
-  box-shadow: var(--cl-shadow-control);
-  transition:
-    border-color var(--cl-dur-press) var(--cl-ease-press),
-    box-shadow var(--cl-dur-press) var(--cl-ease-press),
-    transform var(--cl-dur-press) var(--cl-ease-press);
+  color: var(--cl-text-1);
 }
-
-.ledger-search input {
-  padding-inline-start: 34px;
-  padding-inline-end: var(--cl-space-2);
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.ledger-category-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-1);
-  text-align: start;
-  cursor: pointer;
-  -webkit-appearance: none;
-  appearance: none;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-
-.ledger-category-trigger:active, .ledger-search input:active {
-  box-shadow: var(--cl-shadow-pressed);
-  transform: translateY(1px);
-}
-
-.ledger-category-value { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ledger-category-chevron { flex: none; color: var(--cl-text-3); transition: transform var(--cl-dur-state) var(--cl-ease-standard); }
-.ledger-category-trigger[aria-expanded='true'] {
-  border-color: var(--cl-accent-soft-border);
-  box-shadow: var(--cl-shadow-pressed);
-}
-.ledger-category-trigger[aria-expanded='true'] .ledger-category-chevron { transform: rotate(180deg); }
-
 .ledger-search input::placeholder { color: var(--cl-text-3); opacity: 1; }
-.ledger-search input:focus-visible, .ledger-category-trigger:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 1px; }
+.ledger-search:focus-within { box-shadow: inset 0 0 0 1px var(--cl-accent); }
 
 /* 分类选择面板：Liquid Glass 白名单；只在面板本体使用模糊。 */
 .ledger-category-menu {
@@ -741,13 +669,5 @@ onUnmounted(() => {
 @keyframes ledger-toast-in {
   from { opacity: 0; transform: translate(-50%, 6px) scale(.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-
-@media (max-width: 359px) {
-  .ledger-filters { gap: 6px; }
-  .ledger-category-filter { flex-basis: 112px; }
-  .ledger-search input { padding-inline-start: 31px; padding-inline-end: 6px; }
-  .ledger-search-icon { inset-inline-start: 9px; }
-  .ledger-category-trigger { gap: 2px; padding-inline: var(--cl-space-2); }
 }
 </style>

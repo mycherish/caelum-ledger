@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, ref } from 'vue'
+import AppTopBar from '../../src/components/AppTopBar.vue'
 import LedgerView from '../../src/views/LedgerView.vue'
 import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../../src/composables/useRecordGesture'
 import { DEFAULT_CATEGORIES } from '../../src/domain/categories'
@@ -47,6 +48,26 @@ describe('LedgerView 搜索与分类筛选集成', () => {
     repo.entryCount.mockReset().mockResolvedValue(ROWS.length)
   })
   afterEach(() => { for (const wrapper of wrappers) wrapper.unmount(); wrappers.length = 0 })
+
+  it('首屏折叠搜索和明细，关闭搜索后恢复全部流水及按钮焦点', async () => {
+    repo.entryCount.mockResolvedValue(162)
+    const view = await mountLedger()
+    const toggle = view.get('.ledger-search-toggle')
+    const search = view.get('.ledger-search input')
+    expect(search.isVisible()).toBe(false)
+    expect(view.get('.ledger-other-month-hint').isVisible()).toBe(false)
+    await view.get('.cl-hero-toggle').trigger('click')
+    expect(view.get('.ledger-other-month-hint').isVisible()).toBe(true)
+    await toggle.trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(search.element)
+    await search.setValue('拿铁')
+    expect(rowIds(view)).toHaveLength(1)
+    await search.trigger('keydown', { key: 'Escape' })
+    expect(rowIds(view)).toHaveLength(4)
+    expect(search.isVisible()).toBe(false)
+    expect(document.activeElement).toBe(toggle.element)
+  })
 
   it('到账月只有退款时仍可搜索原备注，展示净退回并链接至对应退款', async () => {
     repo.entries.mockResolvedValue([{ ...ROWS[0], type: 'refund', id: 'r', transactionId: 'a', note: '补差', originalNote: '拿铁' }])
@@ -238,11 +259,14 @@ describe('LedgerView 搜索与分类筛选集成', () => {
 
   it('生日过后账本页显示归档「生日贺卡」入口，点击仍打开同一生日体验', async () => {
     const openBirthdayGift = vi.fn()
-    const wrapper = await mountLedger({
-      birthdayGiftVisible: ref(true),
-      birthdayArchiveVisible: ref(true),
-      openBirthdayGift,
+    const wrapper = mount(AppTopBar, {
+      props: { ledger: true },
+      global: {
+        stubs: { RouterLink: true },
+        provide: { birthdayGiftVisible: ref(true), birthdayArchiveVisible: ref(true), openBirthdayGift },
+      },
     })
+    wrappers.push(wrapper)
 
     const entry = wrapper.get('.cl-bday-entry')
     expect(entry.text()).toContain('生日贺卡')

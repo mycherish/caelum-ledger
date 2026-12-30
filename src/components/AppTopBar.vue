@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { inject, type Ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import BirthdayGiftEntry from './birthday/BirthdayGiftEntry.vue'
 
-/**
- * 悬浮顶栏：左上品牌胶囊 + 右侧页面需要的月份胶囊（由壳通过 #month 插槽传入）。
- * Soft Sculpted 3.0：顶栏不再使用 Liquid Glass，改为瓷白柔拟物控件；
- * 固定定位、不占文档流、容器不吃事件，只有两枚控件接事件。
- */
+defineProps<{ ledger?: boolean }>()
+const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
+const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
+const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 const emit = defineEmits<{
   /** 品牌胶囊被点击（壳据此在首页滚动到顶部） */
   brand: []
@@ -13,8 +14,10 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header class="cl-topbar" aria-label="账本顶部导航">
+  <header class="cl-topbar" :class="{ 'home-bar': ledger }" aria-label="账本顶部导航">
+    <h1 v-if="ledger"><button type="button" @click="emit('brand')">云岫账本</button></h1>
     <RouterLink
+      v-else
       class="cl-brand-pill"
       to="/"
       aria-label="Caelum Ledger 云岫账本首页"
@@ -28,6 +31,11 @@ const emit = defineEmits<{
     </RouterLink>
 
     <slot name="month" />
+    <BirthdayGiftEntry
+      v-if="ledger && birthdayGiftVisible"
+      :archived="birthdayArchiveVisible ?? false"
+      @open="openBirthdayGift?.()"
+    />
   </header>
 </template>
 
@@ -45,7 +53,8 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   gap: var(--cl-space-2);
-  padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left)) max(var(--cl-page-gutter), var(--cl-safe-right));
+  padding-inline: max(var(--cl-page-gutter), var(--cl-safe-left))
+    max(var(--cl-page-gutter), var(--cl-safe-right));
   pointer-events: none;
 }
 
@@ -114,7 +123,58 @@ const emit = defineEmits<{
 
 /* 窄屏（≤359）或大字号时先让出字标，保留标记与无障碍名称。 */
 @media (max-width: 359px) {
-  .cl-brand-pill { padding-inline: 5px; }
-  .cl-brand-copy { display: none; }
+  .cl-brand-pill {
+    padding-inline: 5px;
+  }
+  .cl-brand-copy {
+    display: none;
+  }
+}
+.home-bar {
+  background: var(--cl-bg);
+  gap: 0;
+  pointer-events: auto;
+}
+.home-bar::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  inset-inline: 0;
+  height: var(--cl-topbar-inset);
+  background: var(--cl-bg);
+}
+.home-bar h1 {
+  flex: 1;
+  white-space: nowrap;
+  font-size: clamp(19px, 6.2vw, 25px);
+  letter-spacing: -0.04em;
+}
+.home-bar h1 button {
+  min-height: var(--cl-hit-min);
+  font: inherit;
+}
+.home-bar :deep(.cl-month-pill) {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.home-bar :deep(.cl-bday-entry) {
+  color: var(--cl-accent);
+  width: var(--cl-hit-min);
+  padding: 0;
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-1);
+  border: none;
+}
+.home-bar :deep(.cl-bday-entry > span) {
+  display: none;
+}
+@media (max-width: 359px) {
+  .home-bar {
+    padding-inline: var(--cl-space-2);
+  }
+  .home-bar :deep(.cl-month-label) {
+    font-size: var(--cl-fs-footnote);
+  }
 }
 </style>

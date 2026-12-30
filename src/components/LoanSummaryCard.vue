@@ -45,11 +45,10 @@ onUnmounted(() => stopSync?.())
       </svg>
     </span>
     <span class="loan-summary-copy">
-      <strong>借贷概览</strong>
+      <strong>借贷</strong>
       <small>{{ pendingCount ? `${pendingCount} 笔待收回` : '暂无待收回' }}<span v-if="overdueCount"> · {{ overdueCount }} 笔逾期</span></small>
     </span>
     <span class="loan-summary-amount-group">
-      <span class="loan-summary-caption">待收回</span>
       <span class="loan-summary-amount cl-money" :class="`loan-summary-amount--${amountSize}`">¥{{ amountText }}</span>
     </span>
     <span class="loan-summary-arrow" aria-hidden="true">
@@ -65,15 +64,15 @@ onUnmounted(() => stopSync?.())
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-areas: 'icon copy amount arrow';
   align-items: center;
-  gap: 4px var(--cl-space-3);
-  min-height: 64px;
-  margin-top: var(--cl-space-3);
-  padding: var(--cl-space-3);
+  gap: 2px var(--cl-space-2);
+  min-height: 46px;
+  margin-top: var(--cl-space-2);
+  padding: 6px var(--cl-space-3);
   border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-lg);
+  border-radius: var(--cl-radius-md);
   background: linear-gradient(180deg, var(--cl-surface) 0%, var(--cl-surface-2) 100%);
   color: var(--cl-text-1);
-  box-shadow: var(--cl-shadow-card);
+  box-shadow: var(--cl-shadow-1);
   text-decoration: none;
   transition:
     box-shadow var(--cl-dur-press) var(--cl-ease-press),
@@ -94,20 +93,18 @@ onUnmounted(() => stopSync?.())
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--cl-accent-soft-border);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-accent-soft);
+  width: 20px;
+  height: 20px;
   color: var(--cl-accent);
-  box-shadow: var(--cl-shadow-inset-well);
 }
 
 .loan-summary-copy {
   grid-area: copy;
-  display: grid;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   min-width: 0;
-  gap: 2px;
+  gap: 2px var(--cl-space-2);
 }
 
 .loan-summary-copy strong {
@@ -118,12 +115,9 @@ onUnmounted(() => stopSync?.())
 }
 
 .loan-summary-copy small {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--cl-text-3);
   font-size: var(--cl-fs-caption);
-  line-height: var(--cl-lh-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .loan-summary-amount-group {
@@ -134,19 +128,10 @@ onUnmounted(() => stopSync?.())
   gap: 1px;
 }
 
-.loan-summary-caption {
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption-2);
-  line-height: var(--cl-lh-caption-2);
-  font-weight: var(--cl-weight-semibold);
-  letter-spacing: 0.05em;
-  white-space: nowrap;
-}
-
 .loan-summary-amount {
   flex: none;
   color: var(--cl-text-1);
-  font-size: clamp(15px, 4.1vw, 17px);
+  font-size: 14px;
   line-height: var(--cl-lh-money-m);
   font-weight: var(--cl-weight-semibold);
   font-variant-numeric: var(--cl-num-variant);
@@ -174,9 +159,9 @@ onUnmounted(() => stopSync?.())
   color: var(--cl-text-3);
 }
 
-/* 320px：金额下沉到独立一行，标题与状态不再被压成 0 宽，箭头也永不与金额抢位。 */
+/* 窄屏仅长金额独占一行，常用金额保留单行布局。 */
 @media (max-width: 359px) {
-  .loan-summary-card {
+  .loan-summary-card:has(.loan-summary-amount--long, .loan-summary-amount--xlong) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'icon copy arrow'

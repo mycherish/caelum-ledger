@@ -242,8 +242,8 @@ onUnmounted(() => stopLoanSync?.())
 </script>
 
 <template>
-  <div class="cl-app">
-    <AppTopBar v-if="!isBare" @brand="onBrandClick">
+  <div class="cl-app" :class="{ 'cl-app--ledger': route.matched[0]?.path === '/' }">
+    <AppTopBar v-if="!isBare" :ledger="route.path === '/'" @brand="onBrandClick">
       <template #month>
         <MonthStepper
           v-if="showMonth"

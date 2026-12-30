@@ -122,3 +122,9 @@ html.cl-birthday-open .cl-scroll { overflow: hidden; }
   white-space: nowrap;
   border: 0;
 }
+
+.cl-app--ledger { background-image: none; }
+.cl-app--ledger .cl-tabbar-fade {
+  height: calc(var(--cl-tabbar-height) + var(--cl-tabbar-inset) + var(--cl-safe-bottom) + var(--cl-space-2));
+  background: linear-gradient(to top, var(--cl-bg) 55%, transparent);
+}
