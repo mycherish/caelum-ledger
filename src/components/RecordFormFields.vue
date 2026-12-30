@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { localDate } from '../domain/date'
 import { normalizeAmountInput } from '../domain/money'
+import { BriefcaseBusiness, PencilLine } from '@lucide/vue'
 import CategoryIcon from './CategoryIcon.vue'
 import type { ProjectSuggestion, ProjectSuggestionGroups } from '../domain/project-suggestions'
 import { projectMatchKey } from '../domain/project'
@@ -14,7 +15,6 @@ import type { Category, TransactionType } from '../domain/types'
 const props = defineProps<{
   type: TransactionType
   refundMinDate?: string
-  lockExpense?: boolean
   /** 金额输入串（元），由原生 inputmode=decimal 输入经 normalizeAmountInput 归一化后回传 */
   amount: string
   amountError: string
@@ -37,7 +37,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:amount': [amount: string]
-  'update:type': [type: TransactionType]
   'update:categoryId': [id: string]
   'update:date': [date: string]
   'update:time': [time: string]
@@ -47,26 +46,29 @@ const emit = defineEmits<{
 
 /* 常驻手势板可能跨午夜继续存在，日期上限必须能在每次打开或点选日期前刷新。 */
 const maxDate = ref(localDate())
-/* 默认一行 4 个；有停用分类占位时它占一格，避免撑出第二行。 */
-const CATEGORY_PREVIEW_COUNT = 4
+const narrow = window.matchMedia?.('(max-width: 359px)')
+const previewCount = ref(narrow?.matches ? 4 : 5)
+function resizeCategories(event: MediaQueryListEvent) {
+  previewCount.value = event.matches ? 4 : 5
+}
+narrow?.addEventListener?.('change', resizeCategories)
+onBeforeUnmount(() => narrow?.removeEventListener?.('change', resizeCategories))
 const categoriesExpanded = ref(false)
 const categoryToggle = ref<HTMLButtonElement | null>(null)
 const amountInput = ref<HTMLInputElement | null>(null)
-/** 当前分类优先；其余保持 RecordSheet 打开时算好的频率排名。 */
-const orderedCategories = computed(() => {
-  const selected = props.categories.find((category) => category.id === props.categoryId)
-  if (!selected) return props.categories
-  return [selected, ...props.categories.filter((category) => category.id !== selected.id)]
-})
-const categoryPreviewLimit = computed(() => Math.max(0, CATEGORY_PREVIEW_COUNT - (props.missingCategory ? 1 : 0)))
+const categoryPreviewLimit = computed(() => previewCount.value - (props.missingCategory ? 1 : 0))
 const canExpandCategories = computed(() => props.categories.length > categoryPreviewLimit.value)
-const visibleCategories = computed(() => categoriesExpanded.value
-  ? orderedCategories.value
-  : orderedCategories.value.slice(0, categoryPreviewLimit.value))
+const visibleCategories = computed(() => {
+  if (categoriesExpanded.value) return props.categories
+  const preview = props.categories.slice(0, categoryPreviewLimit.value)
+  const selected = props.categories.find(item => item.id === props.categoryId)
+  if (selected && !preview.includes(selected)) preview[preview.length - 1] = selected
+  return preview
+})
 const hiddenCategoryCount = computed(() => Math.max(0, props.categories.length - visibleCategories.value.length))
 /* 编辑旧账单的已停用占位也真实渲染在网格里，展开后的「全部 N 个」要把它算进去。 */
-const displayedCategoryCount = computed(() => orderedCategories.value.length + (props.missingCategory ? 1 : 0))
-const notePlaceholder = computed(() => (props.type === 'expense' ? '这笔钱花在哪里？' : '这笔收入来自哪里？'))
+const displayedCategoryCount = computed(() => props.categories.length + (props.missingCategory ? 1 : 0))
+const notePlaceholder = '添加备注'
 const projectFocused = ref(false)
 const holdingLayout = ref(false)
 let releaseTimer: number | undefined
@@ -124,12 +126,6 @@ const dateLabel = computed(() => {
   return `${year}年${Number(month)}月${Number(day)}日`
 })
 
-function selectType(next: TransactionType) {
-  if (props.disabled || next === props.type) return
-  categoriesExpanded.value = false
-  emit('update:type', next)
-}
-
 function selectCategory(id: string) {
   if (props.disabled) return
   emit('update:categoryId', id)
@@ -138,8 +134,9 @@ function selectCategory(id: string) {
 
 async function toggleCategoryGrid() {
   if (props.disabled) return
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
   categoriesExpanded.value = !categoriesExpanded.value
-  /* 展开新增一整组分类后，原先点到的按钮可能被挤到 footer 后面；把同一按钮带回视野。 */
+  /* 键盘收起后保留分类标题的位置。 */
   await nextTick()
   categoryToggle.value?.scrollIntoView?.({ block: 'nearest' })
 }
@@ -177,11 +174,16 @@ function onAmountInput(event: Event) {
 function focusAmount(options?: FocusOptions): boolean {
   const input = amountInput.value
   if (!input || input.disabled) return false
-  input.focus(options)
+  if (document.activeElement !== input) input.focus(options)
   return document.activeElement === input
 }
 
-defineExpose({ focusAmount, refreshDateBounds })
+function resetForOpen() {
+  categoriesExpanded.value = false
+  refreshDateBounds()
+}
+
+defineExpose({ focusAmount, resetForOpen })
 
 /* 用户手势兜底：点 ¥、数字周围空白也直接聚焦金额。iOS 若不允许异步 focus 自动弹键盘，这次点击本身就是系统允许的用户手势。 */
 function onAmountSurfacePointerDown(event: PointerEvent) {
@@ -205,13 +207,17 @@ function onFormFocusIn(event: FocusEvent) {
   })
 }
 
-/* 点击非输入区域（Hero、分类、推荐、空白）主动 blur，让原生系统键盘收起；输入框/标签保持原生聚焦。 */
+/* 选常用分类保留金额键盘，展开全部或点空白时收起。 */
 function onFormPointerDown(event: PointerEvent) {
   if (!event.isPrimary) return
   const target = event.target
   if (!(target instanceof Element)) return
   if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-project-suggestions')) return
   const active = document.activeElement
+  if (active === amountInput.value && target.closest('.cl-cat-tile, .cl-cat-toggle')) {
+    // WebKit 触摸时阻止 pointerdown 可能丢失后续 click，仅在 mousedown 阻止焦点转移。
+    return
+  }
   if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]') && active.closest('.cl-record-form')) {
     active.blur()
   }
@@ -253,13 +259,8 @@ onBeforeUnmount(stopHolding)
 <template>
   <div class="cl-record-form" @focusin="onFormFocusIn" @pointerdown="onFormPointerDown">
     <div class="cl-amount-hero">
-      <div v-if="!refundMinDate" class="cl-segment" role="group" aria-label="收支类型">
-        <button type="button" :aria-pressed="type === 'expense'" :disabled="disabled" @click="selectType('expense')">支出</button>
-        <button type="button" :aria-pressed="type === 'income'" :disabled="disabled || lockExpense" @click="selectType('income')">收入</button>
-      </div>
-
       <div class="cl-amount-block" @pointerdown="onAmountSurfacePointerDown">
-        <label for="cl-amount-input" id="cl-amount-label" class="cl-amount-label">{{ refundMinDate ? '退款金额' : '金额' }}</label>
+        <label for="cl-amount-input" id="cl-amount-label" class="cl-amount-label" :class="{ 'cl-visually-hidden': !refundMinDate }">{{ refundMinDate ? '退款金额' : '金额' }}</label>
         <div
           class="cl-amount-value cl-money"
           :class="{ 'cl-amount-value--empty': !amount, 'cl-amount-value--compact': amount.length >= 10 }"
@@ -295,7 +296,23 @@ onBeforeUnmount(stopHolding)
     <slot name="refund" />
 
     <div v-if="!refundMinDate" class="cl-category-block">
-      <span class="cl-field-label" id="cl-category-label">分类</span>
+      <span class="cl-field-label" id="cl-category-label">{{ categoriesExpanded ? '全部分类' : '常用分类' }}</span>
+      <button
+        v-if="canExpandCategories"
+        ref="categoryToggle"
+        type="button"
+        class="cl-cat-toggle"
+        :class="{ 'cl-cat-toggle--expanded': categoriesExpanded }"
+        aria-controls="cl-cat-options"
+        :aria-expanded="categoriesExpanded"
+        :disabled="disabled"
+        @mousedown.prevent
+        @click="toggleCategoryGrid"
+      >
+        <span class="cl-cat-toggle-label">{{ categoriesExpanded ? '收起分类' : '展开全部' }}</span>
+        <span class="cl-cat-toggle-meta cl-visually-hidden">{{ categoriesExpanded ? `已显示全部 ${displayedCategoryCount} 个` : `还有 ${hiddenCategoryCount} 个` }}</span>
+        <svg class="cl-cat-toggle-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
       <div id="cl-cat-options" class="cl-cat-grid" role="group" aria-labelledby="cl-category-label">
         <button v-if="missingCategory" type="button" class="cl-cat-tile cl-cat-tile--chosen cl-cat-tile--disabled" aria-pressed="true" disabled>
           <CategoryIcon class="cl-cat-icon" :icon="missingCategory.icon" />
@@ -310,6 +327,7 @@ onBeforeUnmount(stopHolding)
           :class="{ 'cl-cat-tile--chosen': categoryId === category.id }"
           :aria-pressed="categoryId === category.id"
           :disabled="disabled"
+          @mousedown.prevent
           @click="selectCategory(category.id)"
         >
           <CategoryIcon class="cl-cat-icon" :icon="category.icon" />
@@ -317,35 +335,20 @@ onBeforeUnmount(stopHolding)
           <small>{{ category.name }}</small>
         </button>
       </div>
-      <button
-        v-if="canExpandCategories"
-        ref="categoryToggle"
-        type="button"
-        class="cl-cat-toggle"
-        :class="{ 'cl-cat-toggle--expanded': categoriesExpanded }"
-        aria-controls="cl-cat-options"
-        :aria-expanded="categoriesExpanded"
-        :disabled="disabled"
-        @click="toggleCategoryGrid"
-      >
-        <span class="cl-cat-toggle-label">{{ categoriesExpanded ? '收起分类' : '展开全部' }}</span>
-        <span class="cl-cat-toggle-meta">{{ categoriesExpanded ? `已显示全部 ${displayedCategoryCount} 个` : `还有 ${hiddenCategoryCount} 个` }}</span>
-        <svg class="cl-cat-toggle-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
       <p v-if="!categories.length && !missingCategory" class="cl-form-error" role="alert">没有可用分类</p>
     </div>
 
-    <div class="cl-field-card" @pointerdown.capture="holdProjectLayout">
+    <div class="cl-field-card" :class="{ 'cl-field-compact': !refundMinDate }" @pointerdown.capture="holdProjectLayout">
       <div v-if="!refundMinDate" @focusin="onProjectFocus" @focusout="onProjectFocusOut">
         <label class="cl-field-row">
-          <span class="cl-field-name">项目</span>
+          <BriefcaseBusiness aria-hidden="true" :size="17" />
           <span class="cl-field-control">
             <input
               class="cl-field-input"
               type="text"
               maxlength="60"
               :value="project"
-              placeholder="可选，例如 Coffee"
+              placeholder="添加项目"
               :disabled="disabled"
               aria-label="项目"
               autocomplete="off"
@@ -425,7 +428,7 @@ onBeforeUnmount(stopHolding)
         </div>
       </div>
       <label class="cl-field-row">
-        <span class="cl-field-name">备注</span>
+        <PencilLine aria-hidden="true" :size="17" />
         <span class="cl-field-control">
           <input
             class="cl-field-input"
@@ -453,99 +456,11 @@ onBeforeUnmount(stopHolding)
   gap: var(--cl-space-3);
 }
 
-/* ── 金额 Hero：午夜蓝柔光材质，与首页 Phase 1 主卡同一套语言 ──────────────
-   普通渐变 + 局部光球/细环，不使用 backdrop-filter；金额始终是最高层级。 */
 .cl-amount-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   display: grid;
-  gap: var(--cl-space-3);
-  padding: var(--cl-space-3) var(--cl-space-3) var(--cl-space-3);
-  border: 1px solid var(--cl-hero-border);
-  border-radius: var(--cl-radius-lg);
-  background:
-    radial-gradient(80% 92% at 104% 0%, var(--cl-hero-glow-gold) 0%, transparent 55%),
-    radial-gradient(92% 122% at 0% -12%, var(--cl-hero-glow-ice) 0%, transparent 60%),
-    var(--cl-hero-surface);
-  box-shadow: var(--cl-shadow-hero);
-  color: var(--cl-text-on-material);
+  min-width: 0;
+  gap: var(--cl-space-2);
 }
-
-.cl-amount-hero::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: -66px;
-  right: -44px;
-  width: 166px;
-  height: 166px;
-  border-radius: var(--cl-radius-pill);
-  background: radial-gradient(circle at 32% 28%, var(--cl-hero-orb-highlight) 0%, var(--cl-hero-orb-core) 36%, transparent 70%);
-  box-shadow: inset -14px -18px 34px var(--cl-hero-orb-shadow);
-  pointer-events: none;
-}
-
-.cl-amount-hero::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: 16px;
-  right: 28px;
-  width: 70px;
-  height: 70px;
-  border: 1px solid var(--cl-hero-ring);
-  border-radius: var(--cl-radius-pill);
-  pointer-events: none;
-}
-
-/* 收支切换：Hero 内的半透明轨道 + 瓷白/冰青选中胶囊（选中形状差异，不只换色） */
-.cl-segment {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--cl-hero-chip-border);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-hero-chip-bg);
-  box-shadow: inset 0 1px 0 var(--cl-hero-chip-highlight);
-}
-
-.cl-segment button {
-  min-height: var(--cl-hit-min);
-  border: 1px solid transparent;
-  border-radius: var(--cl-radius-sm);
-  color: var(--cl-text-on-material-2);
-  font-size: var(--cl-fs-subhead);
-  line-height: var(--cl-lh-subhead);
-  font-weight: var(--cl-weight-medium);
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press);
-}
-
-.cl-segment button[aria-pressed='true'] {
-  border-color: var(--cl-tab-active-border);
-  background: var(--cl-tab-active-bg);
-  color: var(--cl-accent);
-  font-weight: var(--cl-weight-semibold);
-  box-shadow: var(--cl-shadow-control);
-}
-
-.cl-segment button:not([aria-pressed='true']):not(:disabled):active {
-  background: var(--cl-hero-chip-bg);
-  color: var(--cl-text-on-material);
-}
-
-.cl-segment button:focus-visible {
-  outline: 2px solid var(--cl-hero-income);
-  outline-offset: 2px;
-}
-
-.cl-segment button:disabled {
-  opacity: 0.55;
-}
-
 .cl-amount-block {
   display: grid;
   justify-items: center;
@@ -558,7 +473,7 @@ onBeforeUnmount(stopHolding)
   font-size: var(--cl-fs-caption);
   line-height: var(--cl-lh-caption);
   letter-spacing: 0.08em;
-  color: var(--cl-text-on-material-2);
+  color: var(--cl-text-3);
   font-weight: var(--cl-weight-medium);
 }
 
@@ -571,7 +486,7 @@ onBeforeUnmount(stopHolding)
   gap: var(--cl-space-1);
   min-inline-size: 0;
   max-inline-size: 100%;
-  color: var(--cl-text-on-material);
+  color: var(--cl-text-1);
   font-family: var(--cl-font-display);
   font-size: var(--cl-fs-money-hero);
   line-height: var(--cl-lh-money-hero);
@@ -586,7 +501,7 @@ onBeforeUnmount(stopHolding)
   font-size: var(--cl-fs-title-2);
   line-height: 1;
   font-weight: var(--cl-weight-medium);
-  color: var(--cl-text-on-material-2);
+  color: var(--cl-text-3);
 }
 
 .cl-amount-input-wrap {
@@ -628,7 +543,7 @@ onBeforeUnmount(stopHolding)
   font-variant-numeric: inherit;
   font-feature-settings: inherit;
   text-align: center;
-  caret-color: var(--cl-hero-income);
+  caret-color: var(--cl-accent);
   -webkit-appearance: none;
   appearance: none;
   -webkit-tap-highlight-color: transparent;
@@ -642,7 +557,7 @@ onBeforeUnmount(stopHolding)
 /* Phase 2.1.3：彻底删除金额光晕/字影装饰副本。真机 iOS 会把透明字芯的阴影绘成围绕 0 的矩形亮斑；
    金额区不再使用任何阴影、描边、底色或裁切装饰，聚焦只切字形颜色并保留原生光标。 */
 .cl-amount-value:focus-within {
-  color: var(--cl-hero-income);
+  color: var(--cl-accent);
 }
 
 .cl-amount-value:focus-within small {
@@ -651,13 +566,13 @@ onBeforeUnmount(stopHolding)
 
 /* 空金额比真实金额退后一层：默认 0 不再像已经输入过 */
 .cl-amount-value--empty {
-  color: var(--cl-text-on-material-2);
+  color: var(--cl-text-3);
   opacity: 0.82;
 }
 
 /* 空态被聚焦时只略提亮并保持退后一层，不把 0 变成实输入金额。 */
 .cl-amount-value--empty:focus-within {
-  color: var(--cl-text-on-material-2);
+  color: var(--cl-text-3);
   opacity: 0.82;
 }
 
@@ -665,9 +580,9 @@ onBeforeUnmount(stopHolding)
   color: inherit;
 }
 
-/* 错误文字落在午夜蓝 Hero 内：用材质上的柔珊瑚色，不能继续用浅底 danger */
+
 .cl-amount-hero [role='alert'] {
-  color: var(--cl-hero-negative);
+  color: var(--cl-danger);
 }
 
 /* 9 位整数 + 小数的最长金额会超过 Hero 内宽：先降一档字阶，窄屏再随视口收敛，完整显示不截断 */
@@ -680,108 +595,51 @@ onBeforeUnmount(stopHolding)
   font-size: var(--cl-fs-body);
 }
 
-/* ── 分类：图标胶囊 + 名称，仅选中态使用品牌绿实底 ─────────────────────── */
 .cl-category-block {
   display: grid;
-  gap: var(--cl-space-2);
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--cl-space-1);
 }
-
 .cl-field-label {
-  font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
-  color: var(--cl-text-2);
+  font-size: var(--cl-fs-subhead);
   font-weight: var(--cl-weight-semibold);
 }
-
-.cl-cat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--cl-space-2);
-}
-
 .cl-cat-toggle {
-  justify-self: stretch;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--cl-space-2);
-  inline-size: 100%;
-  min-width: var(--cl-hit-min);
   min-height: var(--cl-hit-min);
-  padding-inline: var(--cl-space-3);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-pill);
-  background: var(--cl-fill-1);
-  box-shadow: var(--cl-shadow-1);
   color: var(--cl-accent);
   font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
-  font-weight: var(--cl-weight-medium);
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press);
 }
-
-.cl-cat-toggle-meta {
-  margin-inline-start: auto;
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption);
-  font-weight: var(--cl-weight-regular);
+.cl-cat-toggle--expanded .cl-cat-toggle-chevron { transform: rotate(180deg); }
+.cl-cat-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--cl-space-3) 2px;
+  padding-block: var(--cl-space-1);
 }
-
-.cl-cat-toggle-chevron {
-  flex: none;
-  transition: transform var(--cl-dur-state) var(--cl-ease-press);
+@media (max-width: 359px) {
+  .cl-cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-
-.cl-cat-toggle--expanded .cl-cat-toggle-chevron {
-  transform: rotate(180deg);
-}
-
-.cl-cat-toggle--expanded {
-  border-color: var(--cl-accent-soft-border);
-  background: var(--cl-accent-soft);
-}
-
-.cl-cat-toggle:not(:disabled):active {
-  background: var(--cl-fill-2);
-}
-
-.cl-cat-toggle:disabled {
-  opacity: 0.5;
-}
-
 .cl-cat-tile {
   position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 6px;
-  min-height: calc(var(--cl-hit-min) + var(--cl-space-4));
-  padding: var(--cl-space-1);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
-  box-shadow: var(--cl-shadow-control);
+  min-width: 0;
   color: var(--cl-text-2);
-  -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), border-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press), transform var(--cl-dur-press) var(--cl-ease-press);
+  transition: transform var(--cl-dur-press) var(--cl-ease-press);
 }
-
 .cl-cat-icon {
-  display: grid;
-  place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  border-radius: var(--cl-radius-pill);
-  background: var(--cl-fill-1);
-  box-shadow: inset 0 1px 0 var(--cl-surface-highlight);
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-footnote);
-  line-height: 1;
-  transition: background-color var(--cl-dur-press) var(--cl-ease-press), color var(--cl-dur-press) var(--cl-ease-press), box-shadow var(--cl-dur-press) var(--cl-ease-press);
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 1px var(--cl-surface-highlight), var(--cl-shadow-1);
 }
-
 .cl-cat-tile small {
   overflow: hidden;
   max-width: 100%;
@@ -792,33 +650,15 @@ onBeforeUnmount(stopHolding)
   white-space: nowrap;
 }
 
-.cl-cat-tile--chosen {
-  border-color: var(--cl-accent);
-  background: var(--cl-tab-active-bg);
-  color: var(--cl-accent);
-  box-shadow: var(--cl-shadow-control), 0 0 0 2px var(--cl-tab-active-border);
-}
-
+.cl-cat-tile--chosen { color: var(--cl-accent); }
 .cl-cat-tile--chosen .cl-cat-icon {
-  background: var(--cl-accent-gradient);
-  color: var(--cl-on-accent);
-  box-shadow: var(--cl-shadow-control);
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+  animation: cl-cat-pop 200ms var(--cl-ease-standard);
 }
-
-.cl-cat-tile--chosen small {
-  font-weight: var(--cl-weight-semibold);
-}
-
-.cl-cat-tile:active:not(:disabled) {
-  background: var(--cl-fill-1);
-  box-shadow: var(--cl-shadow-pressed);
-  transform: translateY(1px) scale(var(--cl-press-scale));
-}
-
-.cl-cat-tile--chosen:active:not(:disabled) {
-  background: var(--cl-tab-active-border);
-}
-
+@keyframes cl-cat-pop { from { transform: scale(.9); } 65% { transform: scale(1.05); } }
+.cl-cat-tile--chosen small { font-weight: var(--cl-weight-semibold); }
+.cl-cat-tile:active:not(:disabled) { transform: scale(.95); }
 .cl-cat-tile--disabled {
   opacity: 0.55;
   border-color: var(--cl-line);
@@ -834,8 +674,8 @@ onBeforeUnmount(stopHolding)
 /* 选中态不只换色：右上角冰川青小勾给出一眼可辨的状态反馈（读屏由 aria-pressed 表达） */
 .cl-cat-check {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: -4px;
+  left: calc(50% + 10px);
   inline-size: 15px;
   block-size: 15px;
   padding: 2px;
@@ -1097,6 +937,33 @@ onBeforeUnmount(stopHolding)
   block-size: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+/* 两行表单，保留原生日期和时间控件。 */
+.cl-field-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  color: var(--cl-text-3);
+}
+.cl-field-compact > :first-child { min-width: 0; }
+.cl-field-compact > label { grid-area: 2 / 1; }
+.cl-field-compact .cl-field-row { padding-inline: 10px; gap: 6px; min-width: 0; }
+.cl-field-compact .cl-field-row > svg { flex: none; }
+.cl-field-compact .cl-field-pair {
+  display: contents;
+}
+.cl-field-compact .cl-field-pair > label { grid-area: 2 / 2; border-top: 1px solid var(--cl-line); }
+.cl-field-compact .cl-field-pair > div { grid-area: 1 / 2; border: 0; }
+.cl-field-compact .cl-field-name { display: none; }
+.cl-field-compact .cl-field-control { block-size: 50px; }
+.cl-field-compact .cl-field-value { padding: 0; color: var(--cl-accent); font-size: 14px; text-align: right; }
+.cl-field-compact .cl-field-clear { font-size: 12px; }
+.cl-field-compact .cl-field-input { font-size: 16px; }
+.cl-field-compact .cl-project-suggestions { max-width: 100%; }
+@media (max-width: 359px) {
+  .cl-field-compact { grid-template-columns: minmax(0, 1fr) 121px; }
+  .cl-field-compact .cl-field-row { padding-inline: 6px; }
+  .cl-field-compact .cl-field-value { font-size: 13px; }
 }
 
 /* 短屏（如 320×568）：压紧 Hero 的上下留白与段落间距但不缩触控高度，首屏仍读得到分类 */

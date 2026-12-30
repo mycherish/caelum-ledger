@@ -96,8 +96,8 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(record).toContain('keyboardOffsetTop');
   });
 
-  it('分类默认一行 4 个、展开按钮 44 高，按打开时的真实账单排名', () => {
-    expect(fields).toContain('CATEGORY_PREVIEW_COUNT = 4');
+  it('分类按屏宽预览 4 或 5 个、展开按钮 44 高，按打开时的真实账单排名', () => {
+    expect(fields).toContain('narrow?.matches ? 4 : 5');
     expect(fields).toContain("'展开全部'");
     expect(fields).toContain(':aria-expanded="categoriesExpanded"');
     expect(fieldsStyle).toMatch(/\.cl-cat-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4/);
@@ -149,12 +149,12 @@ describe('记账 Modal 容器契约（1.4.4a）', () => {
     expect(fieldsStyle).toMatch(/\.cl-field-clear\s*\{[^}]*min-inline-size:\s*var\(--cl-hit-min\)/);
   });
 
-  it('Phase 2 视觉升级：午夜蓝金额 Hero、柔拟物分类与桌面操作区收窄', () => {
-    expect(fieldsStyle).toMatch(/\.cl-amount-hero\s*\{[^}]*var\(--cl-hero-surface\)/);
+  it('Phase 2 视觉升级：简洁金额区、彩色分类与桌面操作区收窄', () => {
+    expect(fieldsStyle).toMatch(/\.cl-amount-hero\s*\{[^}]*gap: var\(--cl-space-2\)/);
     expect(fieldsStyle).toMatch(/\.cl-amount-value\s*\{[^}]*font-size:\s*var\(--cl-fs-money-hero\)/);
     expect(fields).toContain('cl-amount-value--compact');
-    expect(fieldsStyle).toMatch(/\.cl-cat-tile--chosen\s*\{[^}]*background:\s*var\(--cl-tab-active-bg\)/);
-    expect(fieldsStyle).toMatch(/\.cl-cat-icon\s*\{[^}]*border-radius:\s*var\(--cl-radius-pill\)/);
+    expect(fieldsStyle).toMatch(/\.cl-cat-tile--chosen\s*\{[^}]*color:\s*var\(--cl-accent\)/);
+    expect(fieldsStyle).toMatch(/\.cl-cat-icon\s*\{[^}]*border-radius:\s*15px/);
     expect(sheetStyle).toMatch(/@media \(min-width: 640px\)[\s\S]*\.cl-sheet-foot > \*\s*\{[^}]*max-width:\s*440px/);
   });
 

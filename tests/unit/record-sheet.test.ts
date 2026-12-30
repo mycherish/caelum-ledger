@@ -8,6 +8,9 @@ import { localDate, localTime } from '../../src/domain/date'
 import type { Category, Transaction } from '../../src/domain/types'
 import { hasDirtyDrafts, requestApplicationUpdate } from '../../src/services/ledger-sync'
 
+const sound = vi.hoisted(() => vi.fn())
+vi.mock('../../src/services/record-sound', () => ({ playRecordSound: sound, unlockRecordAudio: vi.fn() }))
+
 const repo = vi.hoisted(() => ({
   categories: vi.fn(),
   get: vi.fn(),
@@ -131,6 +134,7 @@ describe('RecordSheet', () => {
     refundRepo.remove.mockReset().mockResolvedValue(undefined)
     repo.categories.mockReset().mockResolvedValue(CATEGORIES.map((item) => ({ ...item })));
     repo.get.mockReset().mockResolvedValue(undefined);
+    sound.mockClear()
     repo.save.mockReset().mockResolvedValue(undefined);
     repo.remove.mockReset().mockResolvedValue(undefined);
     repo.list.mockReset().mockResolvedValue([]);
@@ -154,6 +158,30 @@ describe('RecordSheet', () => {
     const [year, month, day] = localDate().split('-');
     expect(wrapper.get('.cl-field-value').text()).toBe(`${year}年${Number(month)}月${Number(day)}日`);
     expect(wrapper.get('.cl-save-button').attributes('disabled')).toBeDefined();
+  });
+
+  it('常驻面板展开分类后取消，再次记账恢复常用分类并复用金额输入框', async () => {
+    repo.categories.mockResolvedValue(
+      ['餐饮', '交通', '购物', '居住', '娱乐', '医疗'].map((name, index) => ({
+        ...CATEGORIES[0]!, id: `expense-${index}`, name, sortOrder: index,
+      })),
+    );
+    const { wrapper } = await mountSheet({ latent: true });
+    const input = amountInput(wrapper).element;
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    await settle();
+    const count = wrapper.findAll('.cl-cat-tile').length;
+    await wrapper.get('.cl-cat-toggle').trigger('click');
+    expect(wrapper.findAll('.cl-cat-tile')).toHaveLength(6);
+    await wrapper.get('.cl-sheet-cancel').trigger('click');
+    await settle();
+    expect(wrapper.get('dialog').attributes('open')).toBeUndefined();
+
+    expect(callOpenFromGesture(wrapper)).toBe(true);
+    expect(document.activeElement).toBe(input);
+    await settle();
+    expect(wrapper.get('.cl-cat-toggle').attributes('aria-expanded')).toBe('false');
+    expect(wrapper.findAll('.cl-cat-tile')).toHaveLength(count);
   });
 
   it('常驻手势板跨午夜重开时刷新日期上限，仍允许选择当天日期', async () => {
@@ -423,6 +451,7 @@ describe('RecordSheet', () => {
     await wrapper.get('.cl-save-button').trigger('click');
     await settle();
 
+    expect(sound).not.toHaveBeenCalled()
     expect(wrapper.get('.cl-inline-error').text()).toContain('保存失败：写入失败');
     expect(wrapper.get('dialog').attributes('open')).toBeDefined();
     expect(router.currentRoute.value.fullPath).toBe('/record');
@@ -437,6 +466,7 @@ describe('RecordSheet', () => {
     await setAmount(wrapper, '1');
     await wrapper.get('.cl-save-button').trigger('click');
     await nextTick();
+    expect(sound).not.toHaveBeenCalled()
     expect(wrapper.get('.cl-save-button').text()).toBe('保存中…');
 
     await wrapper.get('.cl-sheet-cancel').trigger('click');
@@ -446,6 +476,7 @@ describe('RecordSheet', () => {
 
     resolveSave(undefined);
     await settle();
+    expect(sound).toHaveBeenCalledExactlyOnceWith('save')
     expect(router.currentRoute.value.fullPath).toBe('/?saved=1');
   });
 
@@ -841,7 +872,7 @@ describe('RecordSheet', () => {
     expect(repo.save.mock.calls[0][0]).toMatchObject({ project: '我的新项目', amount: 100 });
   });
 
-  it('分类默认只展示一行常用 4 个；展开全部后选中分类会自动收起并保留选中项', async () => {
+  it('分类默认只展示一行常用 5 个；展开全部后选中分类会自动收起并保留选中项', async () => {
     const six: Category[] = [
       { id: 'expense-0', name: '餐饮', type: 'expense', icon: '餐', sortOrder: 1, isActive: true },
       { id: 'expense-1', name: '交通', type: 'expense', icon: '行', sortOrder: 2, isActive: true },
@@ -856,13 +887,16 @@ describe('RecordSheet', () => {
     const toggle = wrapper.get('.cl-cat-toggle');
 
     const toggleMeta = () => wrapper.get('.cl-cat-toggle-meta').text();
-    expect(tileNames()).toEqual(['餐饮', '交通', '购物', '居住']);
+    expect(tileNames()).toEqual(['餐饮', '交通', '购物', '居住', '娱乐']);
     expect(toggle.text()).toContain('展开全部');
-    expect(toggleMeta()).toBe('还有 2 个');
+    expect(toggleMeta()).toBe('还有 1 个');
     expect(toggle.attributes('aria-expanded')).toBe('false');
     expect(toggle.classes()).not.toContain('cl-cat-toggle--expanded');
     expect(wrapper.get('.cl-cat-toggle-chevron').attributes('aria-hidden')).toBe('true');
 
+    await wrapper.findAll('.cl-cat-tile')[1]!.trigger('click');
+    expect(tileNames()).toEqual(['餐饮', '交通', '购物', '居住', '娱乐']);
+    expect(wrapper.get('.cl-cat-tile--chosen small').text()).toBe('交通');
     await toggle.trigger('click');
     expect(tileNames()).toEqual(['餐饮', '交通', '购物', '居住', '娱乐', '医疗']);
     expect(wrapper.get('.cl-cat-toggle').attributes('aria-expanded')).toBe('true');
@@ -870,11 +904,11 @@ describe('RecordSheet', () => {
     expect(toggleMeta()).toBe('已显示全部 6 个');
 
     await wrapper.findAll('.cl-cat-tile').find(item => item.text().includes('医疗'))!.trigger('click');
-    expect(tileNames()).toEqual(['医疗', '餐饮', '交通', '购物']);
+    expect(tileNames()).toEqual(['餐饮', '交通', '购物', '居住', '医疗']);
     expect(wrapper.get('.cl-cat-tile--chosen small').text()).toBe('医疗');
     expect(wrapper.get('.cl-cat-toggle').attributes('aria-expanded')).toBe('false');
     expect(wrapper.get('.cl-cat-toggle').text()).toContain('展开全部');
-    expect(toggleMeta()).toBe('还有 2 个');
+    expect(toggleMeta()).toBe('还有 1 个');
   });
 
   it('展开分类后按钮留在可视区，收起后可再次点击，避免状态提示被新增分类挤到屏外', async () => {
@@ -923,19 +957,19 @@ describe('RecordSheet', () => {
     const { wrapper } = await mountSheet();
     const tileNames = () => wrapper.findAll('.cl-cat-tile small').map(item => item.text());
 
-    // 新单当前选中的「餐饮」固定在首位；其后是最近 90 天次数降序的医疗、娱乐，再按最近使用时间排居住。
-    expect(tileNames()).toEqual(['餐饮', '医疗', '娱乐', '居住']);
+    // 不因选中餐饮重排，优先展示最近 90 天次数降序的医疗、娱乐，再按最近使用时间排居住。
+    expect(tileNames()).toEqual(['医疗', '娱乐', '居住', '餐饮', '交通']);
     await wrapper.get('.cl-cat-toggle').trigger('click');
-    expect(tileNames()).toEqual(['餐饮', '医疗', '娱乐', '居住', '交通', '购物']);
+    expect(tileNames()).toEqual(['医疗', '娱乐', '居住', '餐饮', '交通', '购物']);
 
     const incomeButton = wrapper.findAll('.cl-segment button').find(item => item.text() === '收入')!;
     await incomeButton.trigger('click');
-    // 收入单独排序；当前默认工资固定在首位，其后奖金（2 次）优先于兼职（1 次）。
-    expect(tileNames()).toEqual(['工资', '奖金', '兼职', '理财']);
-    expect(wrapper.get('.cl-cat-toggle').attributes('aria-expanded')).toBe('false');
+    // 收入单独排序；奖金（2 次）优先于兼职（1 次）。
+    expect(tileNames()).toEqual(['奖金', '兼职', '工资', '理财', '其他收入']);
+    expect(wrapper.find('.cl-cat-toggle').exists()).toBe(false);
     const expenseButton = wrapper.findAll('.cl-segment button').find(item => item.text() === '支出')!;
     await expenseButton.trigger('click');
-    expect(tileNames()).toEqual(['餐饮', '医疗', '娱乐', '居住']);
+    expect(tileNames()).toEqual(['医疗', '娱乐', '居住', '餐饮', '交通']);
     expect(repo.list).toHaveBeenCalledTimes(1);
   });
 
@@ -949,20 +983,20 @@ describe('RecordSheet', () => {
     repo.list.mockResolvedValue([...repeat('expense-5', 5, 'old-e5'), ...repeat('expense-4', 4, 'old-e4'), ...repeat('expense-3', 3, 'old-e3')]);
     const first = await mountSheet();
     const firstNames = () => first.wrapper.findAll('.cl-cat-tile small').map(item => item.text());
-    expect(firstNames()).toEqual(['餐饮', '医疗', '娱乐', '居住']);
+    expect(firstNames()).toEqual(['医疗', '娱乐', '居住', '餐饮', '交通']);
 
     repo.list.mockResolvedValue([...repeat('expense-2', 5, 'new-e2'), ...repeat('expense-1', 4, 'new-e1'), ...repeat('expense-4', 3, 'new-e4')]);
     await nextTick();
-    expect(firstNames()).toEqual(['餐饮', '医疗', '娱乐', '居住']);
+    expect(firstNames()).toEqual(['医疗', '娱乐', '居住', '餐饮', '交通']);
     expect(repo.list).toHaveBeenCalledTimes(1);
 
     await first.wrapper.unmount();
     const second = await mountSheet();
-    expect(second.wrapper.findAll('.cl-cat-tile small').map(item => item.text())).toEqual(['餐饮', '购物', '交通', '娱乐']);
+    expect(second.wrapper.findAll('.cl-cat-tile small').map(item => item.text())).toEqual(['购物', '交通', '娱乐', '餐饮', '居住']);
     expect(repo.list).toHaveBeenCalledTimes(2);
   });
 
-  it('编辑旧账单时当前分类不在 Top 4 也优先展示；非启用旧分类占位仍保留', async () => {
+  it('编辑旧账单时当前分类不在 Top 5 也优先展示；非启用旧分类占位仍保留', async () => {
     const today = localDate();
     const six: Category[] = ['餐饮', '交通', '购物', '居住', '娱乐', '医疗'].map((name, index) => ({
       id: `expense-${index}`, name, type: 'expense', icon: '·', sortOrder: index + 1, isActive: true,
@@ -979,20 +1013,20 @@ describe('RecordSheet', () => {
     const { wrapper } = await mountSheet({ editingId: 'tx-1' });
     const tileNames = () => wrapper.findAll('.cl-cat-tile small').map(item => item.text());
 
-    expect(tileNames()).toEqual(['交通', '医疗', '购物', '居住']);
+    expect(tileNames()).toEqual(['医疗', '购物', '居住', '娱乐', '交通']);
     expect(wrapper.get('.cl-cat-tile--chosen small').text()).toBe('交通');
     await wrapper.get('.cl-cat-toggle').trigger('click');
-    expect(tileNames()).toEqual(['交通', '医疗', '购物', '居住', '娱乐', '餐饮']);
+    expect(tileNames()).toEqual(['医疗', '购物', '居住', '娱乐', '餐饮', '交通']);
 
     await wrapper.unmount();
     repo.get.mockResolvedValue({ ...ROW, categoryId: 'expense-9', date: today });
     const again = await mountSheet({ editingId: 'tx-1' });
-    expect(again.wrapper.findAll('.cl-cat-tile')).toHaveLength(4);
-    expect(again.wrapper.findAll('.cl-cat-tile small').map(item => item.text())).toEqual(['旧分类', '医疗', '购物', '居住']);
+    expect(again.wrapper.findAll('.cl-cat-tile')).toHaveLength(5);
+    expect(again.wrapper.findAll('.cl-cat-tile small').map(item => item.text())).toEqual(['旧分类', '医疗', '购物', '居住', '娱乐']);
     expect(again.wrapper.get('.cl-cat-tile--chosen').text()).toContain('旧分类');
     expect(again.wrapper.get('.cl-cat-tile--chosen').text()).toContain('已停用');
     // 停用分类占掉一个预览格，收起时只统计尚未展示的启用分类。
-    expect(again.wrapper.get('.cl-cat-toggle-meta').text()).toBe('还有 3 个');
+    expect(again.wrapper.get('.cl-cat-toggle-meta').text()).toBe('还有 2 个');
     await again.wrapper.get('.cl-cat-toggle').trigger('click');
     // 展开后的「全部 N 个」要包含已显示在网格里的停用占位，不能 7 个磁贴却写 6 个。
     expect(again.wrapper.findAll('.cl-cat-tile')).toHaveLength(7);
@@ -1090,7 +1124,7 @@ describe('RecordSheet', () => {
     amount.dispatchEvent(down()); await nextTick()
     expect(document.activeElement).toBe(amount)
     wrapper.get('.cl-cat-tile').element.dispatchEvent(down()); await nextTick()
-    expect((document.activeElement as HTMLElement).matches('input')).toBe(false)
+    expect(document.activeElement).toBe(amount)
   })
 
   it('键盘已打开时金额→项目→备注切换，新活动输入会再次滚入视野', async () => {

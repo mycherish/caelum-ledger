@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Phase 2「记一笔」视觉契约：守护午夜蓝 Hero、瓷白柔拟物分类/表单、
+ * Phase 2「记一笔」视觉契约：守护紧凑金额区、彩色分类和表单、
  * 柔光保存 CTA 与原生金额输入外观；自定义数字键区及状态机已移除。
  * 行为断言在 record-sheet.test.ts，
  * 容器与触控安全断言继续由 record-modal.test.ts / shell-contract.test.ts 守。
@@ -24,81 +24,26 @@ function rule(css: string, selector: string) {
   return match?.[1] ?? ''
 }
 
-describe('Phase 2 记一笔 · 午夜蓝金额 Hero', () => {
-  it('金额区是午夜蓝柔光材质（Hero tokens + 内外阴影），不再使用旧浅绿底', () => {
-    const hero = rule(fieldsStyle, '.cl-amount-hero')
-    expect(hero).toContain('position: relative')
-    expect(hero).toContain('isolation: isolate')
-    expect(hero).toContain('overflow: hidden')
-    expect(hero).toContain('background:')
-    expect(hero).toContain('var(--cl-hero-surface)')
-    expect(hero).toContain('var(--cl-hero-glow-ice)')
-    expect(hero).toContain('var(--cl-hero-glow-gold)')
-    expect(hero).toContain('border: 1px solid var(--cl-hero-border)')
-    expect(hero).toContain('box-shadow: var(--cl-shadow-hero)')
-    expect(fieldsStyle).not.toMatch(/background:\s*var\(--cl-accent-soft\);\s*\n\s*border: 1px solid var\(--cl-accent-soft-border\)/)
-    expect(fieldsStyle).toContain('.cl-amount-hero::before')
-    expect(fieldsStyle).toContain('.cl-amount-hero::after')
+describe('记账面板与彩色分类', () => {
+  it('金额直接展示在面板上，使用主题文字色和错误色', () => {
+    expect(rule(fieldsStyle, '.cl-amount-hero')).not.toContain('background')
+    expect(rule(fieldsStyle, '.cl-amount-value')).toContain('color: var(--cl-text-1)')
+    expect(rule(fieldsStyle, ".cl-amount-hero [role='alert']")).toContain('var(--cl-danger)')
   })
-
-  it('Hero 内金额/币种/标签/空态/错误使用 on-material 材质色，对比度不依赖浅色背景', () => {
-    const value = rule(fieldsStyle, '.cl-amount-value')
-    expect(value).toContain('color: var(--cl-text-on-material)')
-    expect(value).toContain('font-family: var(--cl-font-display)')
-    expect(rule(fieldsStyle, '.cl-amount-value small')).toContain('color: var(--cl-text-on-material-2)')
-    expect(rule(fieldsStyle, '.cl-amount-label')).toContain('color: var(--cl-text-on-material-2)')
-    expect(rule(fieldsStyle, '.cl-amount-value--empty')).toContain('color: var(--cl-text-on-material-2)')
-    expect(rule(fieldsStyle, '.cl-amount-value--empty')).toContain('opacity: 0.82')
-    expect(rule(fieldsStyle, ".cl-amount-hero [role='alert']")).toContain('color: var(--cl-hero-negative)')
+  it('收支切换与取消按钮共用一行，选中底色水平滑动', () => {
+    expect(record).toContain('#center')
+    expect(rule(recordStyle, '.cl-segment button')).toContain('min-height: var(--cl-hit-min)')
+    expect(recordStyle).toContain('translateX(100%)')
   })
-
-  it('支出/收入切换在 Hero 内用玻璃感轨道 + 瓷白/冰青实底选中胶囊', () => {
-    const segment = rule(fieldsStyle, '.cl-segment')
-    expect(segment).toContain('background: var(--cl-hero-chip-bg)')
-    expect(segment).toContain('border: 1px solid var(--cl-hero-chip-border)')
-    expect(segment).toContain('box-shadow: inset 0 1px 0 var(--cl-hero-chip-highlight)')
-    expect(rule(fieldsStyle, '.cl-segment button')).toContain('color: var(--cl-text-on-material-2)')
-    const selected = rule(fieldsStyle, ".cl-segment button[aria-pressed='true']")
-    expect(selected).toContain('background: var(--cl-tab-active-bg)')
-    expect(selected).toContain('color: var(--cl-accent)')
-    expect(selected).toContain('box-shadow: var(--cl-shadow-control)')
-    expect(fields).toContain(":aria-pressed=\"type === 'expense'\"")
-    expect(fields).toContain(":aria-pressed=\"type === 'income'\"")
-  })
-})
-
-describe('Phase 2 记一笔 · 分类与表单柔拟物', () => {
-  it('分类是瓷白浮雕卡片；选中态同时有冰青底、边框、外环、实底图标与勾选符号', () => {
-    const tile = rule(fieldsStyle, '.cl-cat-tile')
-    expect(tile).toContain('background: var(--cl-surface)')
-    expect(tile).toContain('border: 1px solid var(--cl-line)')
-    expect(tile).toContain('box-shadow: var(--cl-shadow-control)')
-    expect(tile).toContain('min-height: calc(var(--cl-hit-min) + var(--cl-space-4))')
-    const chosen = rule(fieldsStyle, '.cl-cat-tile--chosen')
-    expect(chosen).toContain('background: var(--cl-tab-active-bg)')
-    expect(chosen).toContain('border-color: var(--cl-accent)')
-    expect(chosen).toContain('color: var(--cl-accent)')
-    expect(chosen).toContain('box-shadow:')
-    expect(chosen).toContain('var(--cl-tab-active-border)')
-    const chosenIcon = rule(fieldsStyle, '.cl-cat-tile--chosen .cl-cat-icon')
-    expect(chosenIcon).toContain('background: var(--cl-accent-gradient)')
-    expect(chosenIcon).toContain('color: var(--cl-on-accent)')
-    expect(fields).toContain('class="cl-cat-check"')
+  it('选中分类保留图标颜色，并用外环与勾选标识', () => {
+    expect(rule(fieldsStyle, '.cl-cat-tile--chosen .cl-cat-icon')).toContain('outline: 2px')
     expect(fields).toMatch(/cl-cat-check[^>]*aria-hidden="true"/)
-    expect(fields).toContain(':aria-pressed="categoryId === category.id"')
+    expect(read('src/components/CategoryIcon.vue')).toContain('--icon-tone')
   })
-
-  it('展开全部改为 44 高的柔光 pill，保留展开语义、文案与 meta', () => {
-    const toggle = rule(fieldsStyle, '.cl-cat-toggle')
-    expect(toggle).toContain('min-height: var(--cl-hit-min)')
-    expect(toggle).toContain('min-width: var(--cl-hit-min)')
-    expect(toggle).toContain('border: 1px solid var(--cl-line)')
-    expect(toggle).toContain('border-radius: var(--cl-radius-pill)')
-    expect(toggle).toContain('background: var(--cl-fill-1)')
-    expect(toggle).toContain('box-shadow: var(--cl-shadow-1)')
-    expect(rule(fieldsStyle, '.cl-cat-toggle-meta')).toContain('margin-inline-start: auto')
-    expect(fields).toContain(":aria-expanded=\"categoriesExpanded\"")
-    expect(fields).toContain("'展开全部'")
+  it('分类展开按钮保留 44px 热区和无障碍状态', () => {
+    expect(rule(fieldsStyle, '.cl-cat-toggle')).toContain('min-height: var(--cl-hit-min)')
+    expect(fields).toContain(':aria-expanded="categoriesExpanded"')
+    expect(fields).toContain('aria-controls="cl-cat-options"')
   })
 
   it('四个表单控件共用一张瓷白阴影卡，聚焦行有冰青底与内嵌强调线；原生 picker 覆层不变', () => {
@@ -163,7 +108,7 @@ describe('Phase 2 记一笔 · 键盘托盘、保存 CTA 与安全区', () => {
     expect(input).toContain('box-shadow: none')
     expect(input).toContain('border: 0')
     expect(input).toContain('background: transparent')
-    expect(input).toContain('caret-color: var(--cl-hero-income)')
+    expect(input).toContain('caret-color: var(--cl-accent)')
     expect(input).toContain('text-align: center')
     // Phase 2.1.3：真机 iPhone 上透明字芯 + text-shadow 的独立层仍被绘成矩形亮斑。
     // 不再用任何阴影/光晕/装饰副本；聚焦仅切换字形颜色，0 空态只提亮透明度。
@@ -171,14 +116,14 @@ describe('Phase 2 记一笔 · 键盘托盘、保存 CTA 与安全区', () => {
     expect(fieldsStyle).not.toContain('text-shadow')
     expect(fieldsStyle).not.toMatch(/\bfilter\s*:/)
     const focused = rule(fieldsStyle, '.cl-amount-value:focus-within')
-    expect(focused).toContain('color: var(--cl-hero-income)')
+    expect(focused).toContain('color: var(--cl-accent)')
     expect(focused).not.toMatch(/outline|border|box-shadow|background|text-shadow|filter|clip-path/)
     const focusedCurrency = rule(fieldsStyle, '.cl-amount-value:focus-within small')
     expect(focusedCurrency).toContain('color: inherit')
     expect(focusedCurrency).not.toMatch(/outline|border|box-shadow|background|text-shadow|filter|clip-path/)
     const emptyFocus = rule(fieldsStyle, '.cl-amount-value--empty:focus-within')
     expect(emptyFocus).toContain('opacity: 0.82')
-    expect(emptyFocus).toContain('color: var(--cl-text-on-material-2)')
+    expect(emptyFocus).toContain('color: var(--cl-text-3)')
     expect(emptyFocus).not.toMatch(/outline|border|box-shadow|background|text-shadow|filter|clip-path/)
     expect(fieldsStyle).not.toContain('.cl-amount-value:focus-within .cl-amount-input')
     expect(fieldsStyle).not.toContain('.cl-amount-input:focus-visible')
@@ -199,9 +144,11 @@ describe('Phase 2 记一笔 · 键盘托盘、保存 CTA 与安全区', () => {
   it('键盘打开时收紧记账 Hero，减少可视高度被金额区占用', () => {
     const compactHero = rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-amount-hero')
     expect(compactHero).toContain('gap: var(--cl-space-2)')
-    expect(compactHero).toContain('padding: var(--cl-space-2) var(--cl-space-3)')
-    expect(rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-segment button')).toContain('min-height: var(--cl-control-height)')
-    expect(rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-amount-value')).toContain('font-size: clamp(40px, 12vw, 48px)')
+    expect(compactHero).toContain('padding: 0')
+    expect(rule(recordStyle, '.cl-segment button')).toContain('min-height: var(--cl-hit-min)')
+    expect(rule(sheetStyle, '.cl-sheet--keyboard.cl-sheet--record .cl-amount-value')).toContain(
+      'font-size: clamp(40px, 12vw, 48px)',
+    )
   })
 
   it('长金额 compact 字阶随窄屏收敛，金额块允许在 Hero 内收缩不被裁切', () => {
@@ -219,20 +166,23 @@ describe('Phase 2 记一笔 · 键盘托盘、保存 CTA 与安全区', () => {
     expect(save).toContain('font-size: var(--cl-fs-headline)')
     expect(save).toContain('box-shadow: var(--cl-button-shadow)')
     expect(recordStyle).toContain('.cl-save-button::after')
-    expect(recordStyle).toContain('background: linear-gradient(180deg, var(--cl-hero-sheen) 0%, transparent 100%)')
+    expect(recordStyle).toContain(
+      'background: linear-gradient(180deg, var(--cl-hero-sheen) 0%, transparent 100%)',
+    )
     expect(recordStyle).toContain('.cl-save-button:disabled::after')
     expect(record).toContain('class="cl-button cl-button--primary cl-save-button"')
     expect(record).toContain(':disabled="!canSave || busy"')
   })
 
-  it('RecordSheet 使用 record 容器 modifier，body 有顶部冰青氛围，header/footer 固定与安全区公式不动', () => {
+  it('RecordSheet 使用 record 容器 modifier，轻量入场动画，header/footer 固定与安全区公式不动', () => {
     expect(sheet).toContain('appearance?:')
     expect(sheet).toContain("'cl-sheet--record': props.appearance === 'record'")
     expect(record).toContain('appearance="record"')
-    const ambient = rule(sheetStyle, '.cl-sheet--record .cl-sheet-body')
-    expect(ambient).toContain('var(--cl-accent-soft)')
-    expect(ambient).toContain('var(--cl-bg-elevated)')
-    expect(sheetStyle).toMatch(/\.cl-sheet\s*\{[^}]*bottom:\s*calc\(var\(--cl-safe-bottom\)[^;]*--cl-sheet-kb/)
+    expect(sheetStyle).toContain('cl-record-enter 220ms')
+    expect(sheetStyle).toContain('prefers-reduced-motion: no-preference')
+    expect(sheetStyle).toMatch(
+      /\.cl-sheet\s*\{[^}]*bottom:\s*calc\(var\(--cl-safe-bottom\)[^;]*--cl-sheet-kb/,
+    )
     expect(sheetStyle).toMatch(/\.cl-sheet-foot\s*\{[^}]*flex:\s*none/)
     expect(sheetStyle).toMatch(/\.cl-sheet-head\s*\{[^}]*flex:\s*none/)
     expect(record).toContain(':keyboard-inset="keyboardInset"')

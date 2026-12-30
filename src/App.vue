@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { warmRecordAudio, unlockRecordAudio, playRecordSound } from './services/record-sound'
 import { liveQuery } from 'dexie'
 import { categoryIntegrity, db, reconcileCategories, STALE_DATABASE_MESSAGE } from './repositories/db'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
@@ -92,6 +93,10 @@ function openRecordFromGesture(options: RecordGestureRequest = {}): boolean {
   if (!opened) {
     gestureActive.value = false
     return false
+  }
+  if (!options.editingId) {
+    unlockRecordAudio()
+    playRecordSound('add')
   }
   const query: Record<string, string> = {}
   if (options.editingId) query.id = options.editingId
@@ -233,6 +238,7 @@ async function applyUpdate() {
 
 let stopLoanSync: (() => void) | undefined
 onMounted(() => {
+  window.setTimeout(warmRecordAudio, 350)
   void refreshLoanFeature()
   stopLoanSync = subscribeLedgerSync((event) => {
     if (event.kind === 'mutation' || event.kind === 'restore') void refreshLoanFeature()

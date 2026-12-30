@@ -12,6 +12,7 @@ import { formatFen, formatFenInput, isValidAmountFen, parseYuan } from '../domai
 import { ledgerRepository } from '../repositories/ledger'
 import { refundRepository } from '../repositories/refund'
 import { refundSummary } from '../domain/refund'
+import { unlockRecordAudio, playRecordSound } from '../services/record-sound'
 import { deleteRecord, saveRecord } from '../views/record-save'
 import { suggestProjects } from '../domain/project-suggestions'
 import { buildCategoryRankings } from '../domain/category-suggestions'
@@ -124,7 +125,9 @@ const canSave = computed(() => {
   if (!open.value || loading.value || Boolean(loadError.value) || busy.value || amountError.value) return false
   return isValidAmountFen(amountFen.value) && Boolean(categoryId.value) && !dateError.value && !timeError.value && !projectError.value
 })
+const saved = ref(false)
 const saveLabel = computed(() => {
+  if (saved.value) return '✓ 已保存'
   if (saving.value) return '保存中…'
   if (refundDraft.value) return refundDraft.value.item ? '保存退款修改' : '确认退款'
   return isEditing.value ? '保存修改' : '保存账单'
@@ -385,7 +388,7 @@ function resetForGesture(options: { editingId?: string; refundId?: string }) {
   time.value = localTime()
   project.value = ''
   note.value = ''
-  formFields.value?.refreshDateBounds()
+  formFields.value?.resetForOpen()
   gestureHydrated = false
   gesturePreload = { ...currentDraft.value }
   initialDraft.value = { ...gesturePreload }
@@ -462,8 +465,16 @@ function onTypeChange(next: TransactionType) {
   categoryId.value = firstCategoryId(next)
 }
 
+function confirmSaved() {
+  saved.value = true
+  playRecordSound('save')
+  pendingNav.value = { path: '/', query: { saved: '1' } }
+  closeSheet()
+}
+
 async function save() {
   if (busy.value || !canSave.value) return
+  unlockRecordAudio()
   if (refundDraft.value && original.value) {
     saving.value = true
     formError.value = ''
@@ -476,8 +487,7 @@ async function save() {
       if (refundDraft.value.item) await refundRepository.save(refundInput, refundDraft.value.item)
       else await refundRepository.save(refundInput)
       headerMonth?.set(monthKey(date.value))
-      pendingNav.value = { path: '/', query: { saved: '1' } }
-      closeSheet()
+      confirmSaved()
     } catch (error) {
       reportSaveError(error instanceof Error ? error.message : '')
     } finally {
@@ -502,10 +512,7 @@ async function save() {
     {
       createId,
       save: ledgerRepository.save,
-      navigate: () => {
-        pendingNav.value = { path: '/', query: { saved: '1' } }
-        closeSheet()
-      },
+      navigate: confirmSaved,
       setSaving: (value) => { saving.value = value },
       setError: reportSaveError,
     },
@@ -584,6 +591,7 @@ function discardDraft() {
 }
 
 function onClosed() {
+  saved.value = false
   const target = pendingNav.value ?? { path: '/' }
   pendingNav.value = null;
   // 已被浏览器返回等外部导航带走时不再 push，避免多压一条历史记录
@@ -647,13 +655,14 @@ let stopSync: (() => void) | undefined
 let stopDraftGuard: (() => void) | undefined
 /* 点击表单之外的非输入区域（标题、遮罩、页脚空白）也收起系统键盘；保存按钮与项目推荐胶囊内保持焦点稳定，避免键盘收起导致按钮在点击前移位/卸载。 */
 function dismissKeyboardOnOutsideTap(event: PointerEvent) {
-  if (!event.isPrimary || !open.value) return
+  if (event.defaultPrevented || !event.isPrimary || !open.value) return
   const active = document.activeElement
   if (!(active instanceof HTMLElement) || !active.matches('input, textarea, select, [contenteditable="true"]')) return
   if (!active.closest('.cl-sheet--record')) return
   const target = event.target
   if (!(target instanceof Element)) return
-  if (target.closest('input, textarea, select, label, [contenteditable="true"], .cl-sheet-foot button, .cl-project-suggestions')) return
+  if (active.id === 'cl-amount-input' && target.closest('.cl-cat-tile, .cl-segment')) return
+  if (target.closest('input, textarea, select, label, .cl-cat-toggle, [contenteditable="true"], .cl-sheet-foot button, .cl-project-suggestions')) return
   active.blur()
 }
 
@@ -694,6 +703,12 @@ onUnmounted(() => {
     @close="onCloseRequest"
     @closed="onClosed"
   >
+    <template v-if="mode === 'edit' && !refundDraft && !loadError" #center>
+      <div class="cl-segment" role="group" aria-label="收支类型" @mousedown.prevent>
+        <button type="button" :aria-pressed="type === 'expense'" :disabled="busy" @click="onTypeChange('expense')">支出</button>
+        <button type="button" :aria-pressed="type === 'income'" :disabled="busy || refunds.length > 0" @click="onTypeChange('income')">收入</button>
+      </div>
+    </template>
     <template #actions>
       <button
         v-if="isEditing && !loading && !loadError && mode === 'edit' && (!refundDraft || refundDraft.item)"
@@ -744,7 +759,6 @@ onUnmounted(() => {
         :key="formKey"
         ref="formFields"
         :refund-min-date="refundDraft ? original?.date : undefined"
-        :lock-expense="refunds.length > 0"
         :type="type"
         :amount="amount"
         :amount-error="amountError"
@@ -761,7 +775,6 @@ onUnmounted(() => {
         :note="note"
         :disabled="busy"
         @update:amount="amount = $event"
-        @update:type="onTypeChange"
         @update:category-id="categoryId = $event"
         @update:date="date = $event"
         @update:time="time = $event"
@@ -807,7 +820,7 @@ onUnmounted(() => {
       </template>
 
       <template v-else>
-        <button type="button" class="cl-button cl-button--primary cl-save-button" :disabled="!canSave || busy" @click="save">
+        <button type="button" class="cl-button cl-button--primary cl-save-button" :class="{ 'cl-saved': saved }" :disabled="!canSave || busy" @click="save">
           {{ saveLabel }}
         </button>
       </template>
@@ -967,6 +980,46 @@ onUnmounted(() => {
   color: var(--cl-danger);
 }
 
+.cl-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  isolation: isolate;
+  width: min(46vw, 188px);
+  justify-self: center;
+  padding: 3px;
+  background: var(--cl-fill-1);
+  border-radius: var(--cl-radius-md);
+}
+.cl-segment::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  background: var(--cl-surface);
+  border-radius: var(--cl-radius-sm);
+  box-shadow: var(--cl-shadow-control);
+  transition: transform var(--cl-dur-state) var(--cl-ease-standard);
+  z-index: -1;
+}
+.cl-segment:has(button:last-child[aria-pressed=true])::before { transform: translateX(100%); }
+.cl-segment button {
+  min-height: var(--cl-hit-min);
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-subhead);
+  touch-action: manipulation;
+}
+.cl-segment button[aria-pressed=true] { color: var(--cl-accent); font-weight: var(--cl-weight-semibold); }
+.cl-segment button:disabled { opacity: .55; }
+
+
+.cl-save-button.cl-saved:disabled {
+  opacity: 1;
+  background: var(--cl-accent-fill);
+  color: var(--cl-on-accent);
+  animation: cl-confirm 180ms var(--cl-ease-standard);
+}
+@keyframes cl-confirm { from { transform: scale(.96); } to { transform: none; } }
 .cl-save-button {
   width: 100%;
   min-height: calc(var(--cl-button-height) + 2px);

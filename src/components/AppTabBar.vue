@@ -157,6 +157,10 @@ const emit = defineEmits<{
     transform var(--cl-dur-press) var(--cl-ease-press);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .cl-fab svg { transition: transform 150ms var(--cl-ease-press); }
+  .cl-fab:active svg { transform: rotate(45deg) scale(.9); }
+}
 .cl-fab:active {
   background: var(--cl-accent-fill-pressed);
   box-shadow: var(--cl-shadow-pressed);

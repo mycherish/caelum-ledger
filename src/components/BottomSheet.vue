@@ -28,7 +28,7 @@ const props = withDefaults(
     closeOnBackdrop?: boolean
     /** Esc 是否关闭 */
     closeOnEsc?: boolean
-    /** 容器外观：record 仅给记一笔的 body 加午夜蓝系冰青氛围，不改变 dialog 语义/焦点/布局 */
+    /** 容器外观：record 使用底部紧凑表单布局 */
     appearance?: 'default' | 'record'
     /** 提交/删除中：所有用户发起的关闭路径失效（父组件仍可主动把 open 置 false） */
     busy?: boolean
@@ -253,7 +253,8 @@ onBeforeUnmount(() => {
     <div ref="panelRef" class="cl-sheet-panel" tabindex="-1">
       <header class="cl-sheet-head">
         <button ref="cancelRef" class="cl-sheet-cancel" type="button" @click="requestClose('cancel')">{{ cancelLabel ?? '取消' }}</button>
-        <h2 :id="titleId" class="cl-sheet-title">{{ title }}</h2>
+        <h2 :id="titleId" class="cl-sheet-title" :class="{ 'cl-visually-hidden': $slots.center }">{{ title }}</h2>
+        <slot name="center" />
         <div class="cl-sheet-actions">
           <slot name="actions"><span class="cl-sheet-spacer" aria-hidden="true" /></slot>
         </div>
@@ -300,11 +301,26 @@ onBeforeUnmount(() => {
   bottom: calc(var(--cl-safe-bottom) + var(--cl-space-2) + var(--cl-sheet-kb, 0px));
 }
 
-/* 记一笔专属：仅给滚动 body 铺一层顶部冰青氛围（仍是普通渐变，不用玻璃模糊） */
-.cl-sheet--record .cl-sheet-body {
-  background:
-    radial-gradient(100% 46% at 92% 0%, var(--cl-accent-soft) 0%, transparent 72%),
-    var(--cl-bg-elevated);
+.cl-sheet--record {
+  margin-top: auto;
+  height: fit-content;
+  max-height: calc(100% - var(--cl-safe-top) - var(--cl-safe-bottom) - 16px - var(--cl-sheet-kb, 0px) - var(--cl-sheet-vv-top, 0px));
+  background: var(--cl-bg);
+}
+.cl-sheet--record .cl-sheet-head { padding: 10px 12px 0; }
+.cl-sheet--record .cl-sheet-body { padding: 4px var(--cl-space-4) var(--cl-space-2); }
+.cl-sheet--record .cl-sheet-head, .cl-sheet--record .cl-sheet-foot { border: 0; }
+.cl-sheet--record .cl-sheet-foot::before { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .cl-sheet--record[open]:not(.cl-sheet--closing) { animation-duration: 220ms; }
+  .cl-sheet--record[open]:not(.cl-sheet--closing) > .cl-sheet-panel {
+    animation: cl-record-enter 220ms cubic-bezier(.2,.8,.25,1) both;
+    transform-origin: bottom center;
+  }
+}
+@keyframes cl-record-enter {
+  from { opacity: .45; transform: translateY(26px) scale(.99); }
+  to { opacity: 1; transform: none; }
 }
 
 /* 原生键盘打开后，可视高度明显变小。记账 Hero 只收紧装饰和金额字阶，
@@ -312,12 +328,10 @@ onBeforeUnmount(() => {
 @media (max-width: 639px) {
   .cl-sheet--keyboard.cl-sheet--record .cl-amount-hero {
     gap: var(--cl-space-2);
-    padding: var(--cl-space-2) var(--cl-space-3);
+    padding: 0;
   }
 
-  .cl-sheet--keyboard.cl-sheet--record .cl-segment button {
-    min-height: var(--cl-control-height);
-  }
+
 
   .cl-sheet--keyboard.cl-sheet--record .cl-amount-value {
     font-size: clamp(40px, 12vw, 48px);
@@ -347,6 +361,14 @@ onBeforeUnmount(() => {
 
 .cl-sheet--closing[open]::backdrop {
   animation: cl-sheet-backdrop-out var(--cl-dur-view) linear both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cl-sheet--record.cl-sheet--closing[open] > .cl-sheet-panel { animation: cl-record-out var(--cl-dur-view) both; }
+}
+@keyframes cl-record-out {
+  0%, 38% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(40px); }
 }
 
 @keyframes cl-sheet-in {

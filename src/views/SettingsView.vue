@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { soundEnabled, setSoundEnabled } from '../services/record-sound'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   createBackup,
@@ -211,6 +212,11 @@ onUnmounted(() => {
     <div class="settings-group">
       <h2>功能管理</h2>
       <div class="settings-card">
+        <label class="setting-row feature-toggle-row">
+          <span><strong>记账音效</strong><small>打开记账面板和保存成功时播放提示音</small></span>
+          <input class="cl-toggle" type="checkbox" role="switch" :checked="soundEnabled"
+            aria-label="记账音效" @change="setSoundEnabled(($event.target as HTMLInputElement).checked)" />
+        </label>
         <label class="setting-row feature-toggle-row">
           <span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
           <input
