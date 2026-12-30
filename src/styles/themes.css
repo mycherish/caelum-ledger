@@ -1,0 +1,122 @@
+:root[data-theme='apricot'] {
+  color-scheme: light;
+  --cl-bg: #f7f4ed;
+  --cl-bg-elevated: #fcf8f1;
+  --cl-surface: #fffefb;
+  --cl-surface-2: #fdf9f4;
+  --cl-surface-translucent: #fffefbf0;
+  --cl-fill-1: #f2eae2;
+  --cl-fill-2: #eadbd0;
+  --cl-line: #ece4db;
+  --cl-line-strong: #d6c6bb;
+  --cl-text-1: #352b26;
+  --cl-text-2: #5c4c41;
+  --cl-text-3: #77685e;
+  --cl-text-4: #77685e;
+  --cl-text-disabled: #817369;
+  --cl-accent: #a54526;
+  --cl-accent-fill: #ac4728;
+  --cl-accent-fill-pressed: #8e331d;
+  --cl-accent-gradient: linear-gradient(145deg, #ba4d2a, #94351e);
+  --cl-accent-soft: #fbe5d8;
+  --cl-accent-soft-border: #efd0bb;
+  --cl-tab-active-bg: #fbe5d8;
+  --cl-tab-active-border: #edc5ad;
+  --cl-on-accent: #fff;
+  --cl-amount-income: #27675b;
+  --cl-danger: #a2443b;
+  --cl-danger-soft: #fae5e2;
+  --cl-on-danger: #fff;
+  --cl-warn: #835020;
+  --cl-warn-soft: #fae9cf;
+  --cl-glass-bg: #fffefbef;
+  --cl-glass-border: #ece4db;
+  --cl-surface-outline: #ece4db;
+  --cl-text-on-material: #472b22;
+  --cl-text-on-material-2: #5e3d2e;
+  --cl-hero-income: #344e40;
+  --cl-hero-expense: #633b2d;
+  --cl-hero-chip-bg: #633b2d13;
+  --cl-hero-surface: #f9debf;
+  --cl-ledger-art: url('../assets/ledger-apricot.svg');
+  --cl-fab-surface: linear-gradient(145deg, #c45530, #a23820);
+  --cl-fab-ink: #fff;
+  --cl-stats-surface: linear-gradient(128deg, #fff2dd, #f9c39c);
+  --cl-stats-ink: #432b22;
+}
+
+:root[data-theme='iris'] {
+  color-scheme: dark;
+  --cl-bg: #15141c;
+  --cl-bg-elevated: #1b1925;
+  --cl-surface: #22212d;
+  --cl-surface-2: #292636;
+  --cl-surface-translucent: #22212df0;
+  --cl-fill-1: #302b3d;
+  --cl-fill-2: #3c354d;
+  --cl-line: #363343;
+  --cl-line-strong: #554b68;
+  --cl-text-1: #f6f2fc;
+  --cl-text-2: #ded6ee;
+  --cl-text-3: #b2adc4;
+  --cl-text-4: #b2adc4;
+  --cl-text-disabled: #a09ab4;
+  --cl-accent: #c5b3ff;
+  --cl-accent-fill: #b69af7;
+  --cl-accent-fill-pressed: #d5c1ff;
+  --cl-accent-gradient: linear-gradient(145deg, #d3c0ff, #a583f4);
+  --cl-accent-soft: #403756;
+  --cl-accent-soft-border: #605079;
+  --cl-tab-active-bg: #403756;
+  --cl-tab-active-border: #605079;
+  --cl-on-accent: #261a3f;
+  --cl-amount-income: #9bdfc7;
+  --cl-danger: #ffacaa;
+  --cl-danger-soft: #432a35;
+  --cl-on-danger: #30161e;
+  --cl-warn: #f7cd9e;
+  --cl-warn-soft: #41313b;
+  --cl-glass-bg: #22212dee;
+  --cl-glass-border: #3a3549;
+  --cl-surface-highlight: #ffffff18;
+  --cl-surface-outline: #3a3549;
+  --cl-text-on-material: #fbf8ff;
+  --cl-text-on-material-2: #ded6ee;
+  --cl-hero-income: #b6edda;
+  --cl-hero-expense: #f6d3b7;
+  --cl-hero-surface: #302844;
+  --cl-ledger-art: url('../assets/ledger-iris.svg');
+  --cl-fab-surface: linear-gradient(145deg, #d3c0ff, #a583f4);
+  --cl-fab-ink: #261a3f;
+  --cl-stats-surface: linear-gradient(125deg, #302844, #584675);
+  --cl-stats-ink: #fbf8ff;
+}
+
+:root[data-theme='apricot'],
+:root[data-theme='iris'] {
+  --cl-bg-atmosphere: linear-gradient(var(--cl-bg), var(--cl-bg));
+  --cl-hero-border: color-mix(in srgb, var(--cl-text-on-material) 12%, transparent);
+  --cl-shadow-card: 0 5px 14px -10px #0007;
+  --cl-shadow-1: 0 2px 6px -4px #0007;
+}
+
+:root[data-reduce-motion] {
+  --cl-dur-view: 0ms;
+  --cl-dur-state: 0ms;
+  --cl-dur-press: 0ms;
+  --cl-dur-sheet: 0ms;
+}
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  animation-duration: 0ms !important;
+  transition-duration: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* 统计滚动与图表交互时，底栏使用同色材质，避免逐帧模糊下面的内容。 */
+.cl-app--overview .cl-glass-nav {
+  background: var(--cl-surface-translucent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

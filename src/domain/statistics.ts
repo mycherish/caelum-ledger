@@ -45,7 +45,7 @@ export function rankCategoriesByExpense(rows: readonly LedgerEntry[]) {
     .sort((a, b) => b.value - a.value)
 }
 
-/** 全部月份合计，笔数只统计原支出，退款仅冲减金额。 */
+/** 按传入范围合计，笔数只统计原支出，退款仅冲减金额。 */
 export function projectExpenses(rows: readonly LedgerEntry[]) {
   const map = new Map<string, { name: string; value: number; count: number }>()
   let total = 0
@@ -66,4 +66,15 @@ export function projectExpenses(rows: readonly LedgerEntry[]) {
   }
   const ranking = [...map.values()].sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'zh-CN'))
   return { total, withoutProjectCount, ranking }
+}
+
+export function dailyTotals(rows: readonly LedgerEntry[], days: number, income: boolean): number[] {
+  const values = Array<number>(days).fill(0)
+  for (const row of rows) {
+    if (isLoanPrincipalEntry(row)) continue
+    const index = Number(row.date.slice(8)) - 1
+    if (!Number.isInteger(index) || index < 0 || index >= days) continue
+    values[index] += income ? (row.type === 'income' ? row.amount : 0) : netExpense(row)
+  }
+  return values
 }

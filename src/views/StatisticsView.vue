@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ledgerRepository } from '../repositories/ledger'
+import StatisticsTrend from '../components/StatisticsTrend.vue'
+import BottomSheet from '../components/BottomSheet.vue'
+import { isLoanPrincipalEntry } from '../domain/loan-movement'
+import { categoryTone, resolveCategoryIcon } from '../domain/category-icons'
 import CategoryIcon from '../components/CategoryIcon.vue'
 import { formatFen } from '../domain/money'
 import { localDate, monthKey, monthLabel, shiftMonthKey } from '../domain/date'
-import { projectExpenses, rankCategoriesByExpense, summarize } from '../domain/statistics'
+import { dailyTotals, projectExpenses, rankCategoriesByExpense, summarize } from '../domain/statistics'
 import { projectMatchKey } from '../domain/project'
 import { signedBalanceFen } from './ledger-summary'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
@@ -14,71 +18,242 @@ import { subscribeLedgerSync } from '../services/ledger-sync'
 /* 月份与悬浮顶栏的月份胶囊共享；无壳时退回页面自己的 ref */
 const headerMonth = useHeaderMonth()
 const month = headerMonth?.month ?? ref(monthKey(localDate()))
-const allRows = shallowRef<LedgerEntry[]>([])
+const rows = shallowRef<LedgerEntry[]>([])
+const previousRows = shallowRef<LedgerEntry[]>([])
 const categories = ref<Category[]>([])
 const projectQuery = ref('')
 const loading = ref(true)
 const error = ref(false)
 
-// 同一次读取供月度统计与全周期排行使用，切月只重算月度部分。
-const rows = computed(() => allRows.value.filter(item => monthKey(item.date) === month.value))
 const totals = computed(() => summarize(rows.value))
 const ranking = computed(() => {
-  const byId = new Map(categories.value.map(category => [category.id, category]))
-  return rankCategoriesByExpense(rows.value).map(item => {
+  const byId = new Map(categories.value.map((category) => [category.id, category]))
+  return rankCategoriesByExpense(rows.value).map((item) => {
     const category = byId.get(item.id)
-    return { ...item, name: category?.name ?? '其他', icon: category?.icon }
+    const icon = resolveCategoryIcon(category?.icon)?.id
+    return { ...item, name: category?.name ?? '其他', icon, tone: categoryTone(icon) }
   })
 })
-const projects = computed(() => projectExpenses(allRows.value))
-const projectRanking = computed(() => {
+const scope = ref<'month' | 'all'>('month')
+const allProjects = shallowRef<ReturnType<typeof projectExpenses>>()
+const projectsLoading = ref(false)
+const projectsError = ref(false)
+const monthlyProjects = computed(() => projectExpenses(rows.value))
+const projects = computed(() => (scope.value === 'month' ? monthlyProjects.value : allProjects.value))
+const pageSize = 30
+const projectLimit = ref(5)
+const detailLimit = ref(pageSize)
+const indexedProjects = computed(
+  () =>
+    projects.value?.ranking.map((item) => ({
+      ...item,
+      searchKey: projectMatchKey(item.name),
+    })) ?? [],
+)
+const projectMatches = computed(() => {
   const keyword = projectMatchKey(projectQuery.value)
-  return projects.value.ranking.filter(item => !keyword || projectMatchKey(item.name).includes(keyword))
+  return keyword
+    ? indexedProjects.value.filter((item) => item.searchKey.includes(keyword))
+    : indexedProjects.value
+})
+const projectRanking = computed(() => projectMatches.value.slice(0, projectLimit.value))
+watch([projectQuery, scope, month], () => {
+  projectLimit.value = projectQuery.value.trim() ? pageSize : 5
 })
 
-async function load() {
-  loading.value = true
-  error.value = false
-  try {
-    const [entries, categoryRows] = await Promise.all([ledgerRepository.entries(), ledgerRepository.categories()])
-    allRows.value = entries
-    categories.value = categoryRows
-  } catch {
-    error.value = true
-  } finally {
-    loading.value = false
+function daysInMonth(key: string) {
+  const [year, number] = key.split('-').map(Number)
+  return new Date(year, number, 0).getDate()
+}
+
+const today = ref(localDate())
+const days = computed(() =>
+  month.value === monthKey(today.value) ? Number(today.value.slice(8)) : daysInMonth(month.value),
+)
+const trendIncome = ref(false)
+const daysTotals = computed(() => dailyTotals(rows.value, days.value, trendIncome.value))
+const comparison = computed(() => {
+  const previous = shiftMonthKey(month.value, -1)
+  const currentMonth = month.value === monthKey(today.value)
+  const cutoff = currentMonth ? Math.min(days.value, daysInMonth(previous)) : daysInMonth(previous)
+  const current = rows.value.filter(
+    (row) => Number(row.date.slice(8)) <= (currentMonth ? cutoff : days.value),
+  )
+  const prior = summarize(previousRows.value.filter((row) => Number(row.date.slice(8)) <= cutoff))
+  const net = summarize(current).expense
+  if (prior.expense <= 0 || net < 0) return ''
+  if (net === prior.expense) return '支出与上期持平'
+  const change = (net - prior.expense) / prior.expense
+  return `${change < 0 ? '↓ 减少' : '↑ 增加'} ${(Math.abs(change) * 100).toFixed(1)}% · ${currentMonth ? '较上月同期' : '较上月'}`
+})
+const showCategories = ref(false)
+const activeArc = ref<string>()
+const arcTotal = computed(() => ranking.value.reduce((sum, item) => sum + Math.max(0, item.value), 0))
+const arcs = computed(() => {
+  const positive = ranking.value.filter((item) => item.value > 0)
+  if (positive.length <= 5) return positive
+  const tail = positive.slice(4)
+  return [
+    ...positive.slice(0, 4),
+    {
+      id: '',
+      name: '其余分类',
+      icon: undefined,
+      tone: '#827b91',
+      value: tail.reduce((sum, item) => sum + item.value, 0),
+      percent: tail.reduce((sum, item) => sum + item.percent, 0),
+    },
+  ]
+})
+const activeSegment = computed(() => arcs.value.find((item) => item.id === activeArc.value))
+const ring = computed(() => {
+  let offset = 0
+  return `conic-gradient(${arcs.value
+    .map((item) => {
+      const start = offset
+      offset += item.percent
+      return `${item.tone} ${start}% ${offset}%`
+    })
+    .join(', ')})`
+})
+function pickArc(event: MouseEvent) {
+  const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const x = event.clientX - bounds.left - bounds.width / 2
+  const y = event.clientY - bounds.top - bounds.height / 2
+  const angle = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * 100
+  let offset = 0
+  const segment =
+    event.detail && Math.hypot(x, y) > bounds.width * 0.38
+      ? arcs.value.find((item) => (offset += item.percent) > angle)
+      : undefined
+  toggleArc(segment?.id)
+}
+function toggleArc(id?: string) {
+  activeArc.value = id === activeArc.value ? undefined : id
+}
+
+const detail = shallowRef<{ title: string; rows?: LedgerEntry[] }>()
+const formatSigned = (row: LedgerEntry) => `${row.type === 'expense' ? '−' : '+'}¥${formatFen(row.amount)}`
+function openDetails(title: string, filter: (row: LedgerEntry) => boolean) {
+  detailLimit.value = pageSize
+  detail.value = {
+    title,
+    rows: rows.value
+      .filter((row) => !isLoanPrincipalEntry(row) && filter(row))
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '')),
   }
 }
+watch(month, () => {
+  toggleArc()
+  showCategories.value = false
+  detail.value = undefined
+})
+
+let loadSequence = 0
+let projectsSequence = 0
+let loadedMonth: string | undefined
+let refreshTimer: number | undefined
+
+async function load() {
+  const sequence = ++loadSequence
+  const selected = month.value
+  const previous = shiftMonthKey(selected, -1)
+  today.value = localDate()
+  loading.value = loadedMonth !== selected
+  error.value = false
+  try {
+    const [entries, categoryRows] = await Promise.all([
+      ledgerRepository.statisticsEntries(previous, selected),
+      ledgerRepository.categories(),
+    ])
+    if (sequence !== loadSequence) return
+    rows.value = entries.filter((row) => monthKey(row.date) === selected)
+    previousRows.value = entries.filter((row) => monthKey(row.date) === previous)
+    categories.value = categoryRows
+    loadedMonth = selected
+  } catch {
+    if (sequence === loadSequence) error.value = true
+  } finally {
+    if (sequence === loadSequence) loading.value = false
+  }
+}
+
+async function loadAllProjects() {
+  if (allProjects.value || projectsLoading.value) return
+  const sequence = ++projectsSequence
+  projectsLoading.value = true
+  projectsError.value = false
+  try {
+    const entries = await ledgerRepository.statisticsEntries()
+    if (sequence === projectsSequence) allProjects.value = projectExpenses(entries)
+  } catch {
+    if (sequence === projectsSequence) projectsError.value = true
+  } finally {
+    if (sequence === projectsSequence) projectsLoading.value = false
+  }
+}
+
+function refresh() {
+  // pageshow、visible 和账本通知可能连续到达，合并同一轮刷新。
+  if (refreshTimer !== undefined) return
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = undefined
+    void load()
+    allProjects.value = undefined
+    projectsSequence++
+    projectsLoading.value = false
+    if (scope.value === 'all') void loadAllProjects()
+  }, 0)
+}
+watch(month, load)
+watch(scope, (value) => {
+  if (value === 'all') void loadAllProjects()
+})
+
 function shift(d: number) {
-  if (headerMonth) { headerMonth.shift(d); return }
+  if (headerMonth) {
+    headerMonth.shift(d)
+    return
+  }
   month.value = shiftMonthKey(month.value, d)
 }
 let stopSync: (() => void) | undefined
 function onVisible() {
-  if (document.visibilityState === 'visible') void load()
+  if (document.visibilityState === 'visible') refresh()
 }
 onMounted(() => {
   void load()
   stopSync = subscribeLedgerSync((event) => {
-    if (event.kind === 'mutation' || event.kind === 'restore') void load()
+    if (event.kind === 'mutation' || event.kind === 'restore') refresh()
   })
   document.addEventListener('visibilitychange', onVisible)
-  window.addEventListener('pageshow', load)
+  window.addEventListener('pageshow', refresh)
 })
 onUnmounted(() => {
   stopSync?.()
   document.removeEventListener('visibilitychange', onVisible)
-  window.removeEventListener('pageshow', load)
+  window.removeEventListener('pageshow', refresh)
+  window.clearTimeout(refreshTimer)
+  loadSequence++
+  projectsSequence++
 })
 </script>
 
 <template>
-  <section class="heading-row statistics-head">
-    <div class="statistics-head-copy"><p class="cl-eyebrow">MONTHLY OVERVIEW</p><h1 class="cl-large-title">统计</h1></div>
+  <section class="heading-row statistics-head" :class="{ 'cl-visually-hidden': headerMonth }">
+    <h1 class="cl-large-title">收支统计</h1>
     <template v-if="!headerMonth">
-      <button class="month-switch" @click="shift(-1)">‹</button>
+      <button type="button" class="month-switch" aria-label="上个月" @click="shift(-1)">‹</button>
       <strong class="month-label">{{ monthLabel(month) }}</strong>
-      <button class="month-switch" @click="shift(1)">›</button>
+      <button
+        type="button"
+        class="month-switch"
+        aria-label="下个月"
+        :disabled="month >= monthKey(today)"
+        @click="shift(1)"
+      >
+        ›
+      </button>
     </template>
   </section>
   <p v-if="loading" role="status">正在读取账本…</p>
@@ -87,188 +262,381 @@ onUnmounted(() => {
     <button class="cl-button cl-button--ghost" type="button" @click="load">重试</button>
   </div>
   <template v-else>
-    <div class="stats-summary">
-      <div class="stats-item">
-        <span>{{ totals.expense < 0 ? '净退回' : totals.refunded ? '净支出' : '总支出' }}</span>
-        <strong>¥{{ formatFen(Math.abs(totals.expense)) }}</strong>
-      </div>
-      <div class="stats-item"><span>总收入</span><strong>¥{{ formatFen(totals.income) }}</strong></div>
-      <div class="stats-item"><span>结余</span><strong>{{ signedBalanceFen(totals.balance) }}</strong></div>
-    </div>
-    <p v-if="totals.refunded" class="project-hint cl-money">支出 ¥{{ formatFen(totals.gross) }} · 退款 ¥{{ formatFen(totals.refunded) }}，按到账月份抵扣</p>
-    <section class="panel">
-      <h2>支出分类</h2>
-      <div v-if="!ranking.length" class="muted-empty">本月还没有支出记录</div>
-      <div v-for="item in ranking" :key="item.id" class="rank-row">
-        <div class="rank-title">
-          <strong class="rank-category"><CategoryIcon :icon="item.icon" />{{ item.name }}</strong>
-          <span v-if="item.value < 0">净退回 ¥{{ formatFen(-item.value) }}</span>
-          <span v-else-if="item.value === 0">净支出 ¥0.00</span>
-          <span v-else>¥{{ formatFen(item.value) }} · {{ Math.round(item.percent) }}%</span>
+    <button
+      class="stats-overview"
+      type="button"
+      aria-haspopup="dialog"
+      @click="detail = { title: '月度收支' }"
+    >
+      <span
+        >{{ month === monthKey(today) ? '本月' : '所选月'
+        }}{{ totals.expense < 0 ? '净退回' : '净支出' }} ›</span
+      >
+      <strong>¥{{ formatFen(Math.abs(totals.expense)) }}</strong>
+      <small v-if="comparison">{{ comparison }}</small>
+      <span class="summary-meta">
+        <span
+          >收入 <b>¥{{ formatFen(totals.income) }}</b></span
+        >
+        <span
+          >结余 <b>{{ signedBalanceFen(totals.balance) }}</b></span
+        >
+      </span>
+    </button>
+
+    <section class="stats-panel">
+      <div class="stats-head">
+        <h2>收支趋势</h2>
+        <div class="stats-segment" role="group" aria-label="趋势指标">
+          <button type="button" :aria-pressed="!trendIncome" @click="trendIncome = false">支出</button>
+          <button type="button" :aria-pressed="trendIncome" @click="trendIncome = true">收入</button>
         </div>
-        <div v-if="item.value > 0" class="progress-track"><div class="progress-fill" :style="{ width: `${item.percent}%` }"></div></div>
       </div>
-      <p v-if="ranking.some(item => item.value < 0)" class="project-hint">净退回已计入结余，分类占比只计算净支出大于零的分类。</p>
+      <StatisticsTrend
+        :key="month"
+        :values="daysTotals"
+        :income="trendIncome"
+        @details="
+          (selected) =>
+            openDetails(
+              `${monthLabel(month)} ${selected}日`,
+              (row) =>
+                Number(row.date.slice(8)) === selected &&
+                (trendIncome ? row.type === 'income' : row.type !== 'income'),
+            )
+        "
+      />
     </section>
-    <section class="panel project-panel">
-      <div class="project-panel-head">
-        <div><p class="cl-eyebrow">ALL TIME</p><h2>项目支出排行</h2></div>
-        <span class="project-total">¥{{ formatFen(projects.total) }}</span>
-      </div>
-      <label class="project-search">
-        <span class="cl-visually-hidden">搜索项目</span>
-        <input v-model="projectQuery" type="search" placeholder="搜索项目" aria-label="搜索项目" />
-      </label>
-      <div v-if="!projectRanking.length" class="muted-empty">{{ projectQuery.trim() ? '没有匹配的项目' : '还没有带项目的支出记录' }}</div>
-      <div v-for="item in projectRanking" :key="item.name" class="rank-row project-row">
-        <div class="rank-title">
-          <strong>{{ item.name }}</strong>
-          <span>{{ item.count }} 笔 · ¥{{ formatFen(item.value) }}</span>
+
+    <section class="stats-panel">
+      <h2>支出构成</h2>
+      <div v-if="arcTotal" class="composition">
+        <button
+          type="button"
+          class="ring"
+          :style="{ background: ring }"
+          aria-label="支出构成，点击圆弧选择分类，点击中心清除选择"
+          @click="pickArc"
+        >
+          <span
+            ><small>{{ activeSegment?.name ?? '正净支出合计' }}</small
+            ><strong>¥{{ formatFen(activeSegment?.value ?? arcTotal) }}</strong></span
+          >
+        </button>
+        <div>
+          <button
+            v-for="item in arcs"
+            :key="item.id"
+            type="button"
+            class="legend"
+            :aria-pressed="activeArc === item.id"
+            @click="toggleArc(item.id)"
+          >
+            <i :style="{ background: item.tone }" aria-hidden="true" /><span>{{ item.name }}</span
+            ><b>{{ Math.round(item.percent) }}%</b>
+          </button>
         </div>
-        <div class="progress-track"><div class="progress-fill" :style="{ width: `${projects.total ? item.value / projects.total * 100 : 0}%` }"></div></div>
       </div>
-      <p v-if="projects.withoutProjectCount" class="project-hint">另有 {{ projects.withoutProjectCount }} 笔支出未设项目，不计入排行。</p>
+      <p v-else class="stats-hint">这个月没有可分配的净支出</p>
+      <p v-if="ranking.some((item) => item.value < 0)" class="stats-hint">
+        净退回计入结余，圆环占比仅统计正净支出。
+      </p>
+    </section>
+
+    <section class="stats-panel">
+      <div class="stats-head">
+        <h2>分类排行</h2>
+        <button
+          v-if="ranking.length > 5"
+          type="button"
+          :aria-expanded="showCategories"
+          @click="showCategories = !showCategories"
+        >
+          {{ showCategories ? '收起' : '全部 ›' }}
+        </button>
+      </div>
+      <p v-if="!ranking.length" class="stats-hint">本月还没有支出记录</p>
+      <button
+        v-for="item in showCategories ? ranking : ranking.slice(0, 5)"
+        :key="item.id"
+        type="button"
+        class="rank-row"
+        aria-haspopup="dialog"
+        @click="openDetails(item.name, (row) => row.type !== 'income' && row.categoryId === item.id)"
+      >
+        <span class="rank-category"
+          ><CategoryIcon :icon="item.icon" /><strong>{{ item.name }}</strong></span
+        >
+        <span class="rank-value"
+          >{{ item.value < 0 ? '净退回 ' : '' }}¥{{ formatFen(Math.abs(item.value)) }} ›</span
+        >
+        <span v-if="item.value > 0" class="progress-track" :aria-label="`占比 ${Math.round(item.percent)}%`">
+          <span class="progress-fill" :style="{ width: `${item.percent}%`, background: item.tone }" />
+        </span>
+      </button>
+    </section>
+
+    <section class="stats-panel project-panel">
+      <div class="stats-head">
+        <h2>项目排行</h2>
+        <div class="stats-segment" role="group" aria-label="项目范围">
+          <button type="button" :aria-pressed="scope === 'month'" @click="scope = 'month'">所选月</button>
+          <button type="button" :aria-pressed="scope === 'all'" @click="scope = 'all'">全部</button>
+        </div>
+      </div>
+      <input v-model="projectQuery" type="search" placeholder="搜索项目" aria-label="搜索项目" />
+      <p v-if="scope === 'all' && projectsLoading" class="stats-hint" role="status">正在汇总历史项目…</p>
+      <p v-else-if="scope === 'all' && projectsError" class="stats-hint" role="alert">
+        读取项目失败
+        <button type="button" class="stats-more" @click="loadAllProjects">重试</button>
+      </p>
+      <p v-else-if="!projectRanking.length" class="stats-hint">
+        {{ projectQuery.trim() ? '没有匹配的项目' : '还没有带项目的支出记录' }}
+      </p>
+      <div v-for="item in projectRanking" :key="item.name" class="stats-pair">
+        <strong>{{ item.name }}</strong><span>{{ item.count }} 笔 · {{ signedBalanceFen(item.value) }}</span>
+      </div>
+      <button
+        v-if="projectMatches.length > projectLimit"
+        type="button"
+        class="stats-more"
+        @click="projectLimit += pageSize"
+      >
+        显示更多项目（{{ projectMatches.length - projectLimit }}）
+      </button>
+      <p v-if="projects?.withoutProjectCount" class="stats-hint">
+        另有 {{ projects?.withoutProjectCount }} 笔支出未设项目。
+      </p>
     </section>
   </template>
+  <BottomSheet :open="Boolean(detail)" :title="detail?.title ?? ''" @close="detail = undefined">
+    <template v-if="detail?.rows">
+      <p v-if="!detail.rows.length" class="stats-hint">没有符合条件的流水</p>
+      <div
+        v-for="row in detail.rows.slice(0, detailLimit)"
+        :key="`${row.type}:${row.id}`"
+        class="stats-pair detail-row"
+      >
+        <span
+          >{{
+            row.project || row.note || categories.find((item) => item.id === row.categoryId)?.name || '其他'
+          }}
+          <small>{{ row.date }}{{ row.type === 'refund' ? ' · 退款' : '' }}</small>
+        </span>
+        <b>{{ formatSigned(row) }}</b>
+      </div>
+      <button
+        v-if="detail.rows.length > detailLimit"
+        type="button"
+        class="stats-more"
+        @click="detailLimit += pageSize"
+      >
+        显示更多流水（{{ detail.rows.length - detailLimit }}）
+      </button>
+    </template>
+    <template v-else>
+      <div class="stats-pair">
+        <span>原支出</span><b>¥{{ formatFen(totals.gross) }}</b>
+      </div>
+      <div class="stats-pair">
+        <span>到账退款</span><b>¥{{ formatFen(totals.refunded) }}</b>
+      </div>
+      <div class="stats-pair">
+        <span>结余</span><b>{{ signedBalanceFen(totals.balance) }}</b>
+      </div>
+      <p class="stats-hint">退款按到账月份抵扣，借贷本金单独统计。</p>
+    </template>
+  </BottomSheet>
 </template>
 
 <style scoped>
-/* 统计页覆盖旧 base 规则：统一圆角卡片、令牌色、13/15/17 字阶与固定列对齐。 */
-.statistics-head { align-items: flex-end; margin-bottom: var(--cl-space-4); }
-.statistics-head-copy { display: grid; gap: var(--cl-space-1); min-inline-size: 0; }
-.stats-summary {
+.statistics-head {
+  margin-bottom: var(--cl-space-4);
+}
+.stats-overview {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 0 var(--cl-space-4);
-  padding: 0;
-  overflow: hidden;
-  border: var(--cl-hairline) solid var(--cl-line);
+  gap: 5px;
+  align-content: center;
+  width: 100%;
+  min-height: 148px;
+  padding: 16px 18px;
+  text-align: start;
   border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface);
+  background: var(
+    --cl-stats-surface,
+    radial-gradient(ellipse at 92% 12%, #fdce9970, transparent 49%),
+    linear-gradient(130deg, #143744, #2b6266)
+  );
+  color: var(--cl-stats-ink, #fff9f0);
   box-shadow: var(--cl-shadow-1);
 }
-.stats-summary > .stats-item {
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--cl-space-3);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.stats-summary > .stats-item + .stats-item { border-inline-start: var(--cl-hairline) solid var(--cl-line); }
-.stats-summary span {
-  display: block;
-  margin: 0 0 var(--cl-space-1);
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-caption);
-  line-height: var(--cl-lh-caption);
-}
-.stats-summary strong {
-  display: block;
-  color: var(--cl-text-1);
-  font-size: var(--cl-fs-subhead);
-  line-height: var(--cl-lh-subhead);
-  font-weight: var(--cl-weight-semibold);
-  letter-spacing: -0.2px;
+.stats-overview > strong {
+  font-size: clamp(27px, 8.7vw, 36px);
+  line-height: 1.1;
   overflow-wrap: anywhere;
-  font-variant-numeric: var(--cl-num-variant);
-  font-feature-settings: var(--cl-num-feature);
 }
-.panel {
-  display: grid;
-  gap: var(--cl-space-4);
-  margin: var(--cl-space-4) 0 0;
-  padding: var(--cl-space-4);
-  border: var(--cl-hairline) solid var(--cl-line);
-  border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface);
-  box-shadow: var(--cl-shadow-1);
-}
-.panel > h2 {
-  margin: 0;
-  color: var(--cl-text-1);
-  font-size: var(--cl-fs-headline);
-  line-height: var(--cl-lh-headline);
-  font-weight: var(--cl-weight-semibold);
-}
-.muted-empty {
-  margin: 0;
-  padding: var(--cl-space-2) 0;
-  color: var(--cl-text-3);
-  font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
-}
-.rank-row { display: grid; gap: var(--cl-space-2); margin: 0; }
-.rank-title {
+.summary-meta {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--cl-space-3);
-  margin: 0;
-  font-size: var(--cl-fs-subhead);
-  line-height: var(--cl-lh-subhead);
-}
-.rank-title strong {
-  min-inline-size: 0;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  font-size: var(--cl-fs-footnote);
   overflow-wrap: anywhere;
-  color: var(--cl-text-1);
-  font-weight: var(--cl-weight-semibold);
 }
-.rank-category { display: flex; align-items: center; gap: var(--cl-space-2); }
-.rank-title > span {
-  flex: none;
+.stats-panel {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-1);
+  min-width: 0;
+}
+.stats-panel h2 {
+  margin: 0;
+  font-size: var(--cl-fs-headline);
+}
+.stats-head,
+.stats-pair {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.stats-head > button,
+.stats-more {
+  color: var(--cl-accent);
+  font-size: var(--cl-fs-footnote);
+  min-height: var(--cl-hit-min);
+}
+.stats-segment {
+  display: flex;
+  padding: 3px;
+  background: var(--cl-fill-1);
+  border-radius: 14px;
+}
+.stats-segment button {
+  padding-inline: 9px;
+  min-height: var(--cl-hit-min);
   color: var(--cl-text-3);
   font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
-  white-space: nowrap;
-  font-variant-numeric: var(--cl-num-variant);
 }
-.progress-track { block-size: 6px; overflow: hidden; border-radius: var(--cl-radius-pill); background: var(--cl-fill-1); }
-.progress-fill { block-size: 100%; border-radius: inherit; background: var(--cl-accent); }
-
-.project-panel { gap: var(--cl-space-3); }
-.project-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--cl-space-3); }
-.project-panel-head h2 { margin: 0; }
-.project-panel-head .cl-eyebrow { margin: 0 0 2px; }
-.project-total {
-  flex: none;
-  font-size: var(--cl-fs-footnote);
-  line-height: var(--cl-lh-footnote);
-  font-weight: var(--cl-weight-semibold);
-  font-variant-numeric: var(--cl-num-variant);
-  white-space: nowrap;
+.stats-segment button[aria-pressed='true'] {
+  color: var(--cl-accent);
+  background: var(--cl-surface);
+  border-radius: 11px;
+  box-shadow: var(--cl-shadow-1);
 }
-.project-search { display: block; }
-.project-search input {
-  box-sizing: border-box;
-  inline-size: 100%;
+.composition {
+  display: grid;
+  grid-template-columns: minmax(0, 0.91fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.ring {
+  width: 100%;
+  max-width: 154px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 2px 5px #0002;
+}
+.ring > span {
+  width: 76%;
+  height: 76%;
+  border-radius: 50%;
+  background: var(--cl-surface);
+  display: grid;
+  align-content: center;
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+.ring small,
+.ring strong {
+  font-size: var(--cl-fs-caption);
+}
+.legend {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: center;
+  text-align: start;
   min-height: var(--cl-hit-min);
-  padding: 0 var(--cl-space-3);
-  border: var(--cl-hairline) solid var(--cl-line-strong);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-fill-1);
-  color: var(--cl-text-1);
-  font-size: var(--cl-fs-body);
+  padding: 3px;
+  border-radius: 8px;
+  font-size: var(--cl-fs-caption);
+  overflow-wrap: anywhere;
 }
-.project-search input::placeholder { color: var(--cl-text-4); }
-.project-search input:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 1px; }
-.project-hint { margin: 0; color: var(--cl-text-3); font-size: var(--cl-fs-footnote); line-height: var(--cl-lh-footnote); }
-
-/* 320px：三列金额卡装不下完整金额，改成同一张卡里的三行 label/value，数字不截断。 */
+.legend[aria-pressed='true'] {
+  background: var(--cl-accent-soft);
+}
+.legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  text-align: start;
+  min-height: 52px;
+}
+.rank-category {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.rank-value,
+.stats-pair > span:last-child {
+  font-size: var(--cl-fs-footnote);
+  text-align: end;
+}
+.progress-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  background: var(--cl-fill-1);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.project-panel input {
+  min-height: var(--cl-hit-min);
+  padding: 0 12px;
+  background: var(--cl-fill-1);
+  border-radius: 12px;
+}
+.stats-pair {
+  min-height: 44px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--cl-line);
+  overflow-wrap: anywhere;
+}
+.detail-row small {
+  display: block;
+  color: var(--cl-text-3);
+}
+.stats-hint {
+  padding-block: 6px;
+  color: var(--cl-text-3);
+  font-size: var(--cl-fs-footnote);
+}
 @media (max-width: 359px) {
-  .stats-summary { grid-template-columns: minmax(0, 1fr); }
-  .stats-summary > .stats-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--cl-space-3);
-    padding: var(--cl-space-3) var(--cl-space-4);
+  .stats-panel {
+    padding: 10px;
   }
-  .stats-summary > .stats-item + .stats-item {
-    border-inline-start: 0;
-    border-block-start: var(--cl-hairline) solid var(--cl-line);
+  .rank-value {
+    max-width: 121px;
+    overflow-wrap: anywhere;
   }
-  .stats-summary span { margin: 0; }
-  .stats-summary strong { font-size: var(--cl-fs-headline); line-height: var(--cl-lh-headline); }
 }
 </style>

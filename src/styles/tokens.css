@@ -452,12 +452,17 @@ html.cl-solid-material {
 /* 仅首页使用紧凑的摘要和导航。 */
 .cl-app--ledger {
   --cl-hero-min-height: clamp(124px, 35vw, 138px);
+}
+
+.cl-app--overview,
+.cl-app--ledger {
   --cl-tabbar-height: 62px;
   --cl-fab-size: 54px;
   --cl-tabbar-inset: 16px;
 }
 
 @media (max-height: 700px) {
+  .cl-app--overview,
   .cl-app--ledger {
     --cl-topbar-gap: 6px;
     --cl-tabbar-height: 56px;

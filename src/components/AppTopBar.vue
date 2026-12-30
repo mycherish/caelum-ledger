@@ -3,7 +3,7 @@ import { inject, type Ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import BirthdayGiftEntry from './birthday/BirthdayGiftEntry.vue'
 
-defineProps<{ ledger?: boolean }>()
+defineProps<{ ledger?: boolean; sectionTitle?: string }>()
 const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
 const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
 const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
@@ -14,8 +14,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header class="cl-topbar" :class="{ 'home-bar': ledger }" aria-label="账本顶部导航">
+  <header class="cl-topbar" :class="{ 'home-bar': ledger || sectionTitle }" aria-label="账本顶部导航">
     <h1 v-if="ledger"><button type="button" @click="emit('brand')">云岫账本</button></h1>
+    <span v-else-if="sectionTitle" class="section-title" aria-hidden="true">{{ sectionTitle }}</span>
     <RouterLink
       v-else
       class="cl-brand-pill"
@@ -177,4 +178,5 @@ const emit = defineEmits<{
     font-size: var(--cl-fs-footnote);
   }
 }
+.section-title { font-size: clamp(19px, 6vw, 25px); font-weight: var(--cl-weight-bold); white-space: nowrap; }
 </style>

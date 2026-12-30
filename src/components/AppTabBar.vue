@@ -173,11 +173,13 @@ const emit = defineEmits<{
   .cl-fab { margin-inline: 2px; }
 }
 /* 账本占左侧两格，统计和设置各占右侧一格，记账键保持在屏幕中线。 */
+.cl-app--overview .cl-tabbar:has(.cl-fab),
 .cl-app--ledger .cl-tabbar:has(.cl-fab) {
   display: grid;
   grid-template-columns: repeat(2, 1fr) auto repeat(2, 1fr);
   align-content: center;
 }
+.cl-app--overview .cl-tabbar:has(.cl-fab) .cl-tab:first-child,
 .cl-app--ledger .cl-tabbar:has(.cl-fab) .cl-tab:first-child {
   grid-column: span 2;
   flex-direction: row;
@@ -185,11 +187,13 @@ const emit = defineEmits<{
   margin-inline: var(--cl-space-1);
   font-size: var(--cl-fs-subhead);
 }
+.cl-app--overview .cl-fab,
 .cl-app--ledger .cl-fab {
   grid-column: 3;
   grid-row: 1;
   margin-inline: var(--cl-space-2);
 }
+.cl-app--overview .cl-tab::before,
 .cl-app--ledger .cl-tab::before {
   inset: 0;
   border-radius: var(--cl-radius-pill);

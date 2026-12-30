@@ -88,3 +88,47 @@ export function resolveCategoryIcon(value?: string) {
 export function isCategoryIcon(value: string): value is CategoryIconId {
   return directory.get(value)?.id === value
 }
+
+const tones: Partial<Record<CategoryIconId, string>> = {
+  'utensils': '#bd5916',
+  'apple': '#bd5916',
+  'coffee': '#966037',
+  'briefcase-business': '#966037',
+  'printer': '#966037',
+  'book-marked': '#966037',
+  'car-front': '#2867b3',
+  'car': '#2867b3',
+  'plane': '#2867b3',
+  'briefcase': '#2867b3',
+  'graduation-cap': '#2867b3',
+  'book-open': '#2867b3',
+  'shopping-bag': '#754ab8',
+  'shirt': '#754ab8',
+  'laptop': '#754ab8',
+  'smartphone': '#754ab8',
+  'music': '#754ab8',
+  'gamepad-2': '#b33e78',
+  'ferris-wheel': '#b33e78',
+  'clapperboard': '#b33e78',
+  'hand-heart': '#b33e78',
+  'gift': '#b33e78',
+  'users': '#b33e78',
+  'piggy-bank': '#b33e78',
+  'heart-pulse': '#ac3949',
+  'pill': '#ac3949',
+  'heart': '#ac3949',
+  'baby': '#986500',
+  'shopping-basket': '#986500',
+  'trophy': '#986500',
+  'paw-print': '#986500',
+  'phone': '#087389',
+  'wifi': '#087389',
+  'chart-no-axes-combined': '#087389',
+  'shapes': '#53647c',
+  'ellipsis': '#53647c',
+  house: '#167763',
+}
+
+export function categoryTone(icon?: CategoryIconId): string {
+  return icon ? tones[icon] ?? '#226c65' : '#53647c'
+}

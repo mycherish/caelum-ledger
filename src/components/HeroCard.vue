@@ -98,7 +98,7 @@ const refundNote = computed(() =>
   border-radius: var(--cl-radius-lg);
   border: 1px solid var(--cl-hero-border);
   background:
-    url('../assets/ledger-moon.svg') right top / auto var(--cl-hero-min-height) no-repeat,
+    var(--cl-ledger-art, url('../assets/ledger-moon.svg')) right top / auto var(--cl-hero-min-height) no-repeat,
     var(--cl-hero-surface);
   box-shadow: var(--cl-shadow-2);
   color: var(--cl-text-on-material);

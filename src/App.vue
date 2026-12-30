@@ -175,7 +175,7 @@ if (import.meta.env.DEV) {
 }
 
 function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return document.documentElement.hasAttribute('data-reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function onBrandClick() {
@@ -248,8 +248,8 @@ onUnmounted(() => stopLoanSync?.())
 </script>
 
 <template>
-  <div class="cl-app" :class="{ 'cl-app--ledger': route.matched[0]?.path === '/' }">
-    <AppTopBar v-if="!isBare" :ledger="route.path === '/'" @brand="onBrandClick">
+  <div class="cl-app" :class="{ 'cl-app--ledger': route.matched[0]?.path === '/', 'cl-app--overview': ['/statistics', '/settings'].includes(route.path) }">
+    <AppTopBar v-if="!isBare" :ledger="route.path === '/'" :section-title="route.path === '/statistics' ? '收支统计' : route.path === '/settings' ? '设置' : undefined" @brand="onBrandClick">
       <template #month>
         <MonthStepper
           v-if="showMonth"

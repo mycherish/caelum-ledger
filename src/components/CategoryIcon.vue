@@ -99,6 +99,7 @@ const symbols: Record<CategoryIconId, LucideIcon> = {
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { categoryTone } from '../domain/category-icons'
 const props = defineProps<{ icon?: string; refund?: boolean }>()
 const option = computed(() => resolveCategoryIcon(props.icon))
 const symbol = computed(() =>
@@ -107,7 +108,7 @@ const symbol = computed(() =>
 </script>
 
 <template>
-  <span class="category-glyph" aria-hidden="true" :data-icon="refund ? 'refund' : (option?.id ?? 'unknown')">
+  <span class="category-glyph" aria-hidden="true" :style="{ '--icon-tone': refund ? undefined : categoryTone(option?.id) }" :data-icon="refund ? 'refund' : (option?.id ?? 'unknown')">
     <component :is="symbol" :stroke-width="1.8" size="60%" focusable="false" />
   </span>
 </template>
@@ -126,61 +127,6 @@ const symbol = computed(() =>
   font-size: var(--cl-fs-subhead);
   line-height: 1;
 }
-.category-glyph[data-icon='utensils'],
-.category-glyph[data-icon='apple'] {
-  --icon-tone: #bd5916;
-}
-.category-glyph[data-icon='coffee'],
-.category-glyph[data-icon='briefcase-business'],
-.category-glyph[data-icon='printer'],
-.category-glyph[data-icon='book-marked'] {
-  --icon-tone: #966037;
-}
-.category-glyph[data-icon='car-front'],
-.category-glyph[data-icon='car'],
-.category-glyph[data-icon='plane'],
-.category-glyph[data-icon='briefcase'],
-.category-glyph[data-icon='graduation-cap'],
-.category-glyph[data-icon='book-open'] {
-  --icon-tone: #2867b3;
-}
-.category-glyph[data-icon='shopping-bag'],
-.category-glyph[data-icon='shirt'],
-.category-glyph[data-icon='laptop'],
-.category-glyph[data-icon='smartphone'],
-.category-glyph[data-icon='music'] {
-  --icon-tone: #754ab8;
-}
-.category-glyph[data-icon='gamepad-2'],
-.category-glyph[data-icon='ferris-wheel'],
-.category-glyph[data-icon='clapperboard'],
-.category-glyph[data-icon='hand-heart'],
-.category-glyph[data-icon='gift'],
-.category-glyph[data-icon='users'],
-.category-glyph[data-icon='piggy-bank'] {
-  --icon-tone: #b33e78;
-}
-.category-glyph[data-icon='heart-pulse'],
-.category-glyph[data-icon='pill'],
-.category-glyph[data-icon='heart'] {
-  --icon-tone: #ac3949;
-}
-.category-glyph[data-icon='baby'],
-.category-glyph[data-icon='shopping-basket'],
-.category-glyph[data-icon='trophy'],
-.category-glyph[data-icon='paw-print'] {
-  --icon-tone: #986500;
-}
-.category-glyph[data-icon='phone'],
-.category-glyph[data-icon='wifi'],
-.category-glyph[data-icon='chart-no-axes-combined'] {
-  --icon-tone: #087389;
-}
-.category-glyph[data-icon='shapes'],
-.category-glyph[data-icon='ellipsis'],
-.category-glyph[data-icon='unknown'] {
-  --icon-tone: #53647c;
-}
 
 .category-glyph {
   color: var(--icon-tone, var(--cl-accent));
@@ -190,5 +136,11 @@ const symbol = computed(() =>
   .category-glyph {
     color: color-mix(in srgb, var(--icon-tone, var(--cl-accent)) 43%, white);
   }
+}
+[data-theme='iris'] .category-glyph {
+  color: color-mix(in srgb, var(--icon-tone, var(--cl-accent)) 43%, white);
+}
+[data-theme='apricot'] .category-glyph {
+  color: var(--icon-tone, var(--cl-accent));
 }
 </style>

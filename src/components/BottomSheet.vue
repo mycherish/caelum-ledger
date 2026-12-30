@@ -92,6 +92,7 @@ function setScrollLock(locked: boolean) {
 }
 
 function prefersReducedMotion(): boolean {
+  if (document.documentElement.hasAttribute('data-reduce-motion')) return true
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 

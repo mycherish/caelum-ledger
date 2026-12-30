@@ -10,6 +10,10 @@ import LoansView from './views/LoansView.vue'
 import { initializeDatabase, STALE_DATABASE_MESSAGE } from './repositories/db'
 import { decodeGitHubPagesRedirect } from './router/github-pages'
 import './styles/base.css'
+import './styles/themes.css'
+import { initializeAppearance } from './composables/useAppearance'
+
+initializeAppearance()
 
 const redirect = decodeGitHubPagesRedirect(window.location)
 if (redirect) window.history.replaceState(null, '', redirect)

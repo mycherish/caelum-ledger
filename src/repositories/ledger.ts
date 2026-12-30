@@ -29,29 +29,51 @@ function listTransactions(month?: string) {
 
 /** 一个快照内分别查本月到账的退款和本月支出的全部退款，跨月时两者不同。 */
 function entries(month?: string): Promise<LedgerEntry[]> {
+  return readEntries(month, month, true)
+}
+
+/** 统计用日期索引读取选定区间，省掉记账列表专用的退款摘要和全量排序。 */
+function readEntries(fromMonth?: string, toMonth?: string, forLedger = false): Promise<LedgerEntry[]> {
   return db.transaction('r', [db.transactions, db.refunds, db.loans, db.loanRepayments], async () => {
-    const transactions = await listTransactions(month)
-    const arrivals = month
-      ? await db.refunds.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray()
-      : await db.refunds.toArray()
+    const range = fromMonth && toMonth ? { start: `${fromMonth}-01`, end: `${toMonth}-31` } : undefined
+    const [transactions, arrivals, loans, loanRepayments] = await Promise.all([
+      range ? db.transactions.where('date').between(range.start, range.end, true, true).toArray() : db.transactions.toArray(),
+      range ? db.refunds.where('date').between(range.start, range.end, true, true).toArray() : db.refunds.toArray(),
+      db.loans.toArray(),
+      db.loanRepayments.toArray(),
+    ])
     const originals = new Map(transactions.map((item) => [item.id, item]))
-    const history = month
+    const history = forLedger && range
       ? await db.refunds
           .where('transactionId')
           .anyOf([...originals.keys()])
           .toArray()
       : arrivals
-    const groups = groupRefunds(history)
+    const groups = forLedger ? groupRefunds(history) : undefined
     const missingIds = [...new Set(arrivals.map((item) => item.transactionId).filter((id) => !originals.has(id)))]
     if (missingIds.length) {
       for (const item of await db.transactions.bulkGet(missingIds)) {
         if (item) originals.set(item.id, item)
       }
     }
-    const [loans, loanRepayments] = await Promise.all([db.loans.toArray(), db.loanRepayments.toArray()])
-    const loanPrincipalLinks = linkLegacyLoanPrincipalTransactions([...originals.values()], loans, loanRepayments)
+    // 范围外原单参与本金识别时，必须纳入同日候选，避免误把不唯一的旧账单当作本金。
+    if (!forLedger && range && loans.length && missingIds.length) {
+      const extraDates = [...new Set(missingIds.flatMap(id => {
+        const original = originals.get(id)
+        return original ? [original.date] : []
+      }))]
+      if (extraDates.length) {
+        for (const item of await db.transactions.where('date').anyOf(extraDates).toArray()) {
+          originals.set(item.id, item)
+        }
+      }
+    }
+    const loanPrincipalLinks = loans.length
+      ? linkLegacyLoanPrincipalTransactions([...originals.values()], loans, loanRepayments)
+      : new Map()
+
     const result: LedgerEntry[] = transactions.map((item) => {
-      const refunds = groups.get(item.id)
+      const refunds = groups?.get(item.id)
       const loanPrincipal = loanPrincipalLinks.get(item.id)
       if (item.type === 'expense' && refunds) return { ...item, ...(loanPrincipal ? { loanPrincipal } : {}), refundSummary: refundSummary(item, refunds) }
       // 历史文件可能有同名扩展。只从展示对象排除，备份仍保留原值。
@@ -71,12 +93,13 @@ function entries(month?: string): Promise<LedgerEntry[]> {
         ...(loanPrincipalLinks.get(original.id) ? { loanPrincipal: loanPrincipalLinks.get(original.id) } : {}),
       })
     }
-    return result.sort(compareTransactionsNewestFirst)
+    return forLedger ? result.sort(compareTransactionsNewestFirst) : result
   })
 }
 
 export const ledgerRepository = {
   entries,
+  statisticsEntries: (fromMonth?: string, toMonth = fromMonth) => readEntries(fromMonth, toMonth),
   entryCount: () =>
     db.transaction(
       'r',

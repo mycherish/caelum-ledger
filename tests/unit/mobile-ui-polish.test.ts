@@ -75,22 +75,19 @@ describe('移动端 UI 精修契约', () => {
     expect(style).toMatch(/\.cl-hero-amount\s*\{[^}]*overflow-wrap:\s*anywhere/)
   })
 
-  it('统计摘要共用一张令牌卡片，320px 拆为三行不截断金额；排行采用令牌间距与低饱和绿进度条', () => {
+  it('统计金额可换行，趋势和分类通过可操作控件提供明细', () => {
     const view = read('src/views/StatisticsView.vue')
     const style = styleOf(view)
-    expect(view).toContain('class="cl-large-title"');
-    expect(view.match(/class="stats-item"/g)).toHaveLength(3);
-    expect(style).toMatch(/\.stats-summary\s*\{[^}]*background:\s*var\(--cl-surface\)/);
-    expect(style).toMatch(/\.stats-summary > \.stats-item \+ \.stats-item\s*\{[^}]*border-inline-start:\s*var\(--cl-hairline\) solid var\(--cl-line\)/);
-    expect(style).toMatch(/\.progress-track\s*\{[^}]*background:\s*var\(--cl-fill-1\)/);
-    expect(style).toMatch(/\.progress-fill\s*\{[^}]*background:\s*var\(--cl-accent\)/);
-    expect(style).toMatch(/@media \(max-width: 359px\)[\s\S]*\.stats-summary\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
-  });
+    expect(view).toContain('<StatisticsTrend')
+    expect(view).toContain('aria-haspopup="dialog"')
+    expect(style).toMatch(/\.stats-overview > strong\s*\{[^}]*overflow-wrap:\s*anywhere/)
+    expect(style).toMatch(/\.progress-track\s*\{[^}]*background:\s*var\(--cl-fill-1\)/)
+  })
 
   it('设置的数据操作行共用一张卡片，行间仅用令牌发丝线，旧 first-of-type 圆角被覆盖', () => {
     const view = read('src/views/SettingsView.vue')
     const style = styleOf(view)
-    expect(view.match(/class="settings-card"/g)).toHaveLength(6);
+    expect(view.match(/class="settings-card"/g)).toHaveLength(7);
     const categoryGroup = view.slice(view.indexOf('<h2>账本管理</h2>'), view.indexOf('<h2>功能管理</h2>'))
     expect(categoryGroup.match(/class="settings-card"/g)).toHaveLength(1)
     expect(categoryGroup).toContain('分类管理')

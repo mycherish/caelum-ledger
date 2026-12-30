@@ -68,6 +68,15 @@ describe('退款统计与流水', () => {
     expect((await ledger.entries('2024-01'))[0]).toMatchObject({ project: '春游', categoryId: 'expense-1' })
   })
 
+  it('统计区间只读所选月份，区间外原单仍为到账退款提供项目和分类', async () => {
+    const refundId = await refundRepository.save(refund)
+    const window = await ledger.statisticsEntries('2024-01', '2024-02')
+    expect(window).toHaveLength(1)
+    expect(window[0]).toMatchObject({ id: refundId, project: expense.project, categoryId: expense.categoryId })
+    expect(summarize(window).expense).toBe(-5000)
+    expect(projectExpenses(await ledger.statisticsEntries())).toEqual(projectExpenses(await ledger.entries()))
+  })
+
   it('多次退款按到账日分组，净退回不参与进度条，项目笔数不重复', async () => {
     await refundRepository.save(refund)
     await refundRepository.save({ ...refund, date: '2024-01-03', amount: 3000 })

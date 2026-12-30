@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { soundEnabled, setSoundEnabled } from '../services/record-sound'
+import { AudioLines, DatabaseBackup, FileDown, FileUp, Gift, LayoutGrid, RotateCcw, ShieldCheck, Volume2, WalletMinimal } from '@lucide/vue'
+import BottomSheet from '../components/BottomSheet.vue'
+import { themes, useAppearance } from '../composables/useAppearance'
+import { soundEnabled, setSoundEnabled, playRecordSound, unlockRecordAudio } from '../services/record-sound'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   createBackup,
@@ -66,6 +69,11 @@ async function backup(diagnostic = false) {
     const name = diagnostic ? 'caelum-ledger-diagnostic' : 'caelum-ledger'
     const content = diagnostic ? JSON.stringify(data) : JSON.stringify(data, null, 2)
     downloadFile(`${name}-${new Date().toISOString().slice(0, 10)}.json`, content, 'application/json')
+    if (!diagnostic) {
+      const stamp = new Date()
+      backupLabel.value = stamp.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      try { localStorage.setItem('caelum.ui.last-backup-generated', stamp.toISOString()) } catch { /* 当前会话仍显示时间 */ }
+    }
     diagnosticAvailable.value = diagnostic
     message.value = diagnostic ? '诊断备份已生成，仅用于保留原始数据，不能直接恢复' : '备份文件已生成'
   } catch (error) {
@@ -133,10 +141,6 @@ async function confirmRestore() {
   }
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && pendingBackup.value) cancelRestore()
-}
-
 function closeVideoManager() {
   videoManagerOpen.value = false
   if (route.query.birthdayVideo === undefined) return
@@ -163,7 +167,6 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
 onMounted(async () => {
   try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() } catch { loanManagementEnabled.value = false }
 })
@@ -193,19 +196,44 @@ async function toggleLoanManagement(event: Event) {
   }
 }
 onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown)
   stopSync?.()
 })
+const { theme, reducedMotion, setTheme, setReducedMotion } = useAppearance()
+const backupLabel = ref('')
+onMounted(() => {
+  try {
+    const value = localStorage.getItem('caelum.ui.last-backup-generated')
+    const date = value ? new Date(value) : null
+    if (date && Number.isFinite(date.getTime())) backupLabel.value = date.toLocaleString('zh-CN', {
+      month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+  } catch { /* 存储不可用时省略历史时间 */ }
+})
+function playSample(kind: 'add' | 'save') {
+  unlockRecordAudio()
+  playRecordSound(kind)
+}
 </script>
 <template>
   <section class="settings-page">
-    <p class="cl-eyebrow">PREFERENCES & DATA</p>
-    <h1 class="cl-large-title">设置</h1>
+    <h1 class="cl-large-title settings-title">设置</h1>
+    <div class="settings-brand"><span aria-hidden="true">C</span><div><strong>云岫账本</strong><small>本地存储 · 离线可用</small></div></div>
+    <div class="settings-group">
+      <h2>外观主题</h2>
+      <div class="settings-card" role="group" aria-label="主题配色">
+        <button v-for="item in themes" :key="item.id" class="setting-row" type="button"
+          :aria-pressed="theme === item.id" @click="setTheme(item.id)">
+          <i class="theme-swatch" :data-swatch="item.id" aria-hidden="true" />
+          <span><strong>{{ item.label }}</strong><small>{{ item.description }}</small></span>
+          <b v-if="theme === item.id" class="theme-check" aria-hidden="true">✓</b>
+        </button>
+      </div>
+    </div>
     <div class="settings-group">
       <h2>账本管理</h2>
       <div class="settings-card">
         <button class="setting-row" type="button" aria-haspopup="dialog" @click="categoryManagerOpen = true">
-          <span><strong>分类管理</strong><small>添加收支分类，更换图标</small></span><b aria-hidden="true">›</b>
+          <LayoutGrid class="settings-icon icon-purple" aria-hidden="true" /><span><strong>分类管理</strong><small>添加收支分类，更换图标</small></span><b aria-hidden="true">›</b>
         </button>
       </div>
     </div>
@@ -213,12 +241,21 @@ onUnmounted(() => {
       <h2>功能管理</h2>
       <div class="settings-card">
         <label class="setting-row feature-toggle-row">
-          <span><strong>记账音效</strong><small>打开记账面板和保存成功时播放提示音</small></span>
+          <Volume2 class="settings-icon icon-orange" aria-hidden="true" /><span><strong>记账音效</strong><small>打开记账面板和保存成功时播放提示音</small></span>
           <input class="cl-toggle" type="checkbox" role="switch" :checked="soundEnabled"
             aria-label="记账音效" @change="setSoundEnabled(($event.target as HTMLInputElement).checked)" />
         </label>
+        <div v-if="soundEnabled" class="sound-samples">
+          <button type="button" @click="playSample('add')">试听加号</button>
+          <button type="button" @click="playSample('save')">试听保存</button>
+        </div>
         <label class="setting-row feature-toggle-row">
-          <span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
+          <AudioLines class="settings-icon icon-purple" aria-hidden="true" /><span><strong>减少动态效果</strong></span>
+          <input class="cl-toggle" type="checkbox" role="switch" :checked="reducedMotion" aria-label="减少动态效果"
+            @change="setReducedMotion(($event.target as HTMLInputElement).checked)" />
+        </label>
+        <label class="setting-row feature-toggle-row">
+          <WalletMinimal class="settings-icon icon-teal" aria-hidden="true" /><span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
           <input
             class="cl-toggle"
             type="checkbox"
@@ -235,30 +272,30 @@ onUnmounted(() => {
       <h2>数据管理</h2>
       <div class="settings-card">
         <button class="setting-row" type="button" :disabled="fileDisabled" @click="backup()">
-          <span><strong>备份账本</strong><small>导出完整 JSON 数据</small></span><b aria-hidden="true">›</b>
+          <DatabaseBackup class="settings-icon icon-blue" aria-hidden="true" /><span><strong>备份账本</strong><small>{{ backupLabel ? `上次生成 · ${backupLabel}` : '导出完整 JSON 数据' }}</small></span><b aria-hidden="true">›</b>
         </button>
         <button v-if="diagnosticAvailable" class="setting-row" type="button" :disabled="fileDisabled" @click="backup(true)">
           <span><strong>导出诊断备份</strong><small>保留原始异常数据，仅供核查，不能直接恢复</small></span><b aria-hidden="true">›</b>
         </button>
         <label class="setting-row file-row">
-          <span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b aria-hidden="true">›</b>
+          <RotateCcw class="settings-icon icon-teal" aria-hidden="true" /><span><strong>恢复账本</strong><small>从 JSON 备份文件恢复</small></span><b aria-hidden="true">›</b>
           <input type="file" accept="application/json,.json" :disabled="fileDisabled" @change="restore" />
         </label>
-        <button class="setting-row" @click="exportCsv"><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
-        <RouterLink class="setting-row" to="/import"><span><strong>导入 CSV</strong><small>先映射、预览核对，再追加到账本</small></span><b>›</b></RouterLink>
+        <button class="setting-row" @click="exportCsv"><FileDown class="settings-icon icon-teal" aria-hidden="true" /><span><strong>导出 CSV</strong><small>用 Excel 或 Numbers 打开</small></span><b>›</b></button>
+        <RouterLink class="setting-row" to="/import"><FileUp class="settings-icon icon-blue" aria-hidden="true" /><span><strong>导入 CSV</strong><small>先映射、预览核对，再追加到账本</small></span><b>›</b></RouterLink>
       </div>
     </div>
     <div class="settings-group">
       <h2>关于</h2>
       <div class="settings-card">
         <div class="setting-row static"><span><strong>Caelum Ledger</strong><small>云岫账本 · v0.1.0</small></span></div>
-        <div class="setting-row static"><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
+        <div class="setting-row static"><ShieldCheck class="settings-icon icon-blue" aria-hidden="true" /><span><strong>隐私说明</strong><small>账单只保存在当前设备，不上传服务器</small></span></div>
       </div>
     </div>
     <div class="settings-group">
       <h2>生日彩蛋</h2>
       <div class="settings-card">
-        <button class="setting-row" type="button" @click="videoManagerOpen = true"><span><strong>生日彩蛋管理</strong><small>准备视频素材与查看本地存储状态</small></span><b>›</b></button>
+        <button class="setting-row" type="button" @click="videoManagerOpen = true"><Gift class="settings-icon icon-pink" aria-hidden="true" /><span><strong>生日彩蛋管理</strong><small>准备视频素材与查看本地存储状态</small></span><b>›</b></button>
       </div>
     </div>
     <div v-if="isDev && openBirthdayPreview" class="settings-group" data-dev-birthday-preview>
@@ -271,11 +308,9 @@ onUnmounted(() => {
     <p v-if="errorMessage && !pendingBackup" class="notice notice-error" role="alert">{{ errorMessage }}</p>
     <p class="settings-footnote">你的数据属于你。建议定期导出备份，避免浏览器数据被清理。</p>
   </section>
-  <Teleport to="body">
-    <div v-if="pendingBackup" class="restore-backdrop" @click.self="cancelRestore">
-      <section class="restore-dialog" role="dialog" aria-modal="true" aria-labelledby="restore-title" @keydown.esc="cancelRestore">
-        <p class="restore-eyebrow">RESTORE BACKUP</p>
-        <h2 id="restore-title">恢复账本？</h2>
+  <BottomSheet v-if="pendingBackup" :open="true" title="恢复账本？" appearance="record"
+    :busy="restoring" :close-on-backdrop="false" initial-focus="cancel" @close="cancelRestore">
+    <section v-if="pendingBackup" class="restore-dialog">
         <p class="restore-copy">恢复会覆盖当前账本，不会合并。</p>
         <div class="restore-counts">
           <div><span>备份账单</span><strong>{{ backupTransactionCount }} 笔</strong></div>
@@ -298,23 +333,24 @@ onUnmounted(() => {
           <span>我确认要清空当前账本</span>
         </label>
         <p v-if="errorMessage" class="restore-error">{{ errorMessage }}</p>
-        <div class="restore-actions">
-          <button type="button" class="dialog-button dialog-button-secondary" :disabled="restoring" @click="cancelRestore">取消</button>
-          <button type="button" class="dialog-button dialog-button-danger" :disabled="!canConfirm" @click="confirmRestore">{{ restoring ? '恢复中…' : '确认恢复' }}</button>
-        </div>
-      </section>
-    </div>
-  </Teleport>
+    </section>
+    <template #footer>
+      <button v-if="pendingBackup" type="button" class="dialog-button dialog-button-danger" :disabled="!canConfirm" @click="confirmRestore">
+        {{ restoring ? '恢复中…' : '确认恢复' }}
+      </button>
+    </template>
+  </BottomSheet>
   <CategoryManager v-if="categoryManagerOpen" @closed="categoryManagerOpen = false" />
   <BirthdayVideoManager :open="videoManagerOpen" @close="closeVideoManager" @finish-later="finishBirthdayPreparation" />
 </template>
 <style scoped>
 /* 设置页统一改用设计令牌：同一张卡片内的行由统一发丝线分隔，旧 base.css 的 first-of-type 圆角和白线不再命中。 */
-.settings-page > .cl-eyebrow { margin-bottom: var(--cl-space-1); }
+.settings-title { margin-bottom: 8px; }
+:global(.cl-app--overview .settings-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .settings-group {
   display: grid;
   gap: var(--cl-space-3);
-  margin: var(--cl-space-6) 0 0;
+  margin: var(--cl-space-4) 0 0;
 }
 .settings-group > h2 {
   margin: 0;
@@ -339,7 +375,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: var(--cl-space-3);
   inline-size: 100%;
-  min-height: 64px;
+  min-height: 54px;
   margin: 0;
   padding: var(--cl-space-3) var(--cl-space-4);
   border: 0;
@@ -395,54 +431,42 @@ onUnmounted(() => {
   line-height: 1.65;
   text-align: center;
 }
-.restore-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px;
-  padding-top: calc(22px + env(safe-area-inset-top));
-  padding-bottom: calc(22px + env(safe-area-inset-bottom));
-  background: rgba(24, 26, 22, .38);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-}
-.restore-dialog {
-  width: min(100%, 360px);
-  max-height: calc(100vh - 44px);
-  max-height: calc(100dvh - 44px);
-  overflow-y: auto;
-  background: #fff;
-  color: var(--ink);
-  border-radius: 20px;
-  padding: 22px 20px 18px;
-  box-shadow: 0 24px 70px rgba(20, 24, 18, .22);
-}
-.restore-eyebrow { margin: 0 0 6px; font-size: 9px; letter-spacing: 1.2px; color: var(--muted); }
-.restore-dialog h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: -.4px; font-weight: 650; }
-.restore-copy { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
-.restore-counts { display: grid; gap: 8px; margin: 16px 0 14px; padding: 12px 13px; border-radius: 12px; background: #f4f4ef; }
-.restore-counts div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); }
-.restore-counts strong { color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.restore-warning { margin: 0 0 10px; padding: 10px 11px; border-radius: 10px; background: #f6e9e5; color: #9a4f43; font-size: 12px; line-height: 1.5; }
-.restore-check { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; font-size: 12px; line-height: 1.45; color: var(--ink); }
-.restore-check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: #a45c4f; flex-shrink: 0; }
-.restore-error { margin: 0 0 12px; color: #a45c4f; font-size: 12px; line-height: 1.5; }
-.restore-actions { display: flex; gap: 10px; margin-top: 4px; }
+.restore-copy { margin: 0; font-size: 13px; line-height: 1.55; color: var(--cl-text-3); }
+.restore-counts { display: grid; gap: 8px; margin: 16px 0 14px; padding: 12px 13px; border-radius: 12px; background: var(--cl-fill-1); }
+.restore-counts div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; color: var(--cl-text-3); }
+.restore-counts strong { color: var(--cl-text-1); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.restore-warning { margin: 0 0 10px; padding: 10px 11px; border-radius: 10px; background: var(--cl-danger-soft); color: var(--cl-danger); font-size: 12px; line-height: 1.5; }
+.restore-check { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; font-size: 12px; line-height: 1.45; color: var(--cl-text-1); }
+.restore-check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--cl-danger); flex-shrink: 0; }
+.restore-error { margin: 0 0 12px; color: var(--cl-danger); font-size: 12px; line-height: 1.5; }
 .dialog-button { flex: 1; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; }
 .dialog-button:disabled { opacity: .4; cursor: not-allowed; }
-.dialog-button-secondary { background: #f0f0eb; color: var(--ink); }
-.dialog-button-danger { background: #a45c4f; color: #fff; }
-.dialog-button-secondary:active:not(:disabled), .dialog-button-danger:active:not(:disabled) { transform: scale(.98); }
-@media (prefers-color-scheme: dark) {
-  .restore-dialog { background: #222620; }
-  .restore-counts { background: #2b2f29; }
-  .restore-warning { background: #3a2a28; color: #e0a99e; }
-  .restore-error { color: #e0a99e; }
-  .dialog-button-secondary { background: #2c302a; color: #eceee8; }
-  .dialog-button-danger { background: #d99182; color: #171916; }
-  .restore-check input { accent-color: #d99182; }
+.dialog-button-danger { background: var(--cl-danger); color: var(--cl-on-danger); }
+.dialog-button-danger:active:not(:disabled) { transform: scale(.98); }
+
+.settings-brand {
+  display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 0;
+  border: 1px solid var(--cl-line); border-radius: var(--cl-radius-lg);
+  background: var(--cl-surface); box-shadow: var(--cl-shadow-1);
 }
+.settings-brand > span {
+  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px;
+  background: var(--cl-fab-surface); color: var(--cl-fab-ink); font: 23px Georgia, serif;
+  box-shadow: var(--cl-shadow-control);
+}
+.settings-brand small { display: block; color: var(--cl-text-3); font-size: var(--cl-fs-caption); }
+.settings-icon, .theme-swatch { width: 31px; height: 31px; flex: none; border-radius: 10px; box-shadow: inset 0 1px 1px #ffffff32, var(--cl-shadow-1); }
+.settings-icon { padding: 6px; color: white; background: var(--icon-bg); }
+.icon-purple { --icon-bg: #7751b6; }
+.icon-orange { --icon-bg: #a9512c; }
+.icon-teal { --icon-bg: #28796d; }
+.icon-blue { --icon-bg: #3f68a5; }
+.icon-pink { --icon-bg: #a94a7b; }
+.theme-swatch[data-swatch='original'] { background: linear-gradient(145deg, #8bc6bd, #103b5a); }
+.theme-swatch[data-swatch='apricot'] { background: linear-gradient(145deg, #ffe8c3, #ce6539); }
+.theme-swatch[data-swatch='auto'] { background: linear-gradient(145deg, #ffcfa8 48%, #67518e 52%); }
+.theme-swatch[data-swatch='iris'] { background: linear-gradient(145deg, #cebcff, #362f50); }
+.settings-card .theme-check { color: var(--cl-accent); }
+.sound-samples { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 8px 54px; }
+.sound-samples button { min-height: var(--cl-hit-min); padding-inline: 10px; border-radius: 12px; color: var(--cl-accent); background: var(--cl-accent-soft); font-size: var(--cl-fs-footnote); }
 </style>

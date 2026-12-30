@@ -75,6 +75,14 @@ it('设置页导出后读取文件并覆盖恢复四表及七类设置', async (
   await vi.waitFor(() => expect(view.text()).toContain('恢复成功'))
   expect(await snapshot()).toEqual(before)
 })
+it('恢复预览使用原生对话框，取消不会修改数据', async () => {
+  const before = await snapshot()
+  await preview()
+  const dialog = view.get('dialog[open]')
+  await dialog.get('.cl-sheet-cancel').trigger('click')
+  expect(view.find('.restore-dialog').exists()).toBe(false)
+  expect(await snapshot()).toEqual(before)
+})
 it('设置页最后一表写失败回滚至确认前的原账本', async () => {
   await preview(changeAllTables)
   const before = await snapshot()
