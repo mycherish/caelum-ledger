@@ -66,7 +66,7 @@ const categoryGroups = computed(() => {
 const filteredRows = computed(() => filterLedgerTransactions(rows.value, query.value, categoryFilter.value))
 const grouped = computed(() => groupTransactionsByDay(filteredRows.value))
 const isFiltering = computed(() => Boolean(query.value.trim() || categoryFilter.value))
-const isCurrentMonth = computed(() => month.value === currentMonthKey())
+const isCurrentMonth = computed(() => month.value === (headerMonth?.current.value ?? currentMonthKey()))
 /* 当前月只是全部记录的一部分时给出可发现性提示：历史记录没有丢，只在上方月份胶囊后面。 */
 const otherMonthCount = computed(() => Math.max(0, totalCount.value - rows.value.length))
 

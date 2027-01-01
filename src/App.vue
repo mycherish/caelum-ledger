@@ -254,6 +254,7 @@ onUnmounted(() => stopLoanSync?.())
         <MonthStepper
           v-if="showMonth"
           :model-value="headerMonthValue"
+          :current="headerMonth.current.value"
           @update:model-value="headerMonth.set"
           @current="headerMonth.reset"
         />

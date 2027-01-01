@@ -1,87 +1,97 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { currentMonthKey } from '../../src/domain/date'
 import {
-  HEADER_MONTH_STORAGE_KEY, provideHeaderMonth, useHeaderMonth, type HeaderMonthContext,
+  provideHeaderMonth,
+  useHeaderMonth,
+  type HeaderMonthContext,
 } from '../../src/composables/useHeaderMonth'
 
-let contexts: HeaderMonthContext[] = []
-let wrappers: Array<{ unmount: () => void }> = []
-
-const Host = defineComponent({
+let context: HeaderMonthContext
+let unmount: () => void
+const Child = defineComponent({
   setup() {
-    const context = provideHeaderMonth()
-    contexts.push(context)
-    const child = useHeaderMonth()
-    return () => h('span', child?.month.value ?? 'missing')
+    context = useHeaderMonth()!
+    return () => h('span', context.month.value)
   },
 })
 
-function mountHeader() {
-  const wrapper = mount(Host)
-  wrappers.push(wrapper)
-  return wrapper
+function openLedger() {
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        provideHeaderMonth()
+        return () => h(Child)
+      },
+    }),
+  )
+  unmount = () => wrapper.unmount()
 }
 
 beforeEach(() => {
-  contexts = []
-  wrappers = []
-  window.localStorage.clear()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59))
 })
 
 afterEach(() => {
-  for (const wrapper of wrappers) wrapper.unmount()
-  wrappers = []
-  window.localStorage.clear()
-  vi.restoreAllMocks()
+  unmount()
+  localStorage.removeItem('caelum.ui.header-month')
+  vi.useRealTimers()
 })
 
-describe('顶栏月份上下文的重进恢复', () => {
-  it('用户切到历史月份后卸载重新进入，恢复该月份而不是重置到当前月', async () => {
-    mountHeader()
-    const first = contexts.at(-1)!
-    expect(first.month.value).toBe(currentMonthKey())
-
-    first.set('2026-11')
-    await nextTick()
-    expect(window.localStorage.getItem(HEADER_MONTH_STORAGE_KEY)).toBe('2026-11')
-    wrappers[0].unmount()
-
-    mountHeader()
-    const reopened = contexts.at(-1)!
-    expect(reopened.month.value).toBe('2026-11')
-    expect(reopened.month.value).not.toBe(currentMonthKey())
-  })
-
-  it('shift 跨年与 reset 回到本月都会写回存储，供下一次进入使用', async () => {
-    mountHeader()
-    const context = contexts.at(-1)!
-    context.set('2026-01'); await nextTick()
-    context.shift(-1); await nextTick()
-    expect(context.month.value).toBe('2025-12')
-    expect(window.localStorage.getItem(HEADER_MONTH_STORAGE_KEY)).toBe('2025-12')
-
-    context.reset(); await nextTick()
-    expect(context.month.value).toBe(currentMonthKey())
-    expect(window.localStorage.getItem(HEADER_MONTH_STORAGE_KEY)).toBe(currentMonthKey())
-  })
-
-  it('存储值不是合法 YYYY-MM 时不崩溃，回落到当前月', () => {
-    window.localStorage.setItem(HEADER_MONTH_STORAGE_KEY, '2026-13')
-    mountHeader()
-    expect(contexts.at(-1)!.month.value).toBe(currentMonthKey())
-  })
-
-  it('localStorage 读取/写入抛错（隐私模式或受限）时月份切换仍可用', async () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
-    mountHeader()
-    const context = contexts.at(-1)!
-    expect(context.month.value).toBe(currentMonthKey())
-    expect(() => context.set('2026-11')).not.toThrow()
-    await nextTick()
+describe('会话内的月份选择', () => {
+  it('冷启动忽略旧缓存，重新打开回到本月', () => {
+    localStorage.setItem('caelum.ui.header-month', '2026-12')
+    vi.setSystemTime(new Date(2027, 0, 1))
+    openLedger()
+    expect(context.month.value).toBe('2027-01')
+    context.shift(-2)
     expect(context.month.value).toBe('2026-11')
+    expect(localStorage.getItem('caelum.ui.header-month')).toBe('2026-12')
+    unmount()
+    openLedger()
+    expect(context.month.value).toBe('2027-01')
+  })
+
+  it.each([
+    [new Date(2026, 11, 31, 23, 59, 59), '2027-01'],
+    [new Date(2028, 1, 29, 23, 59, 59), '2028-03'],
+    [new Date(2027, 3, 30, 23, 59, 59), '2027-05'],
+  ] as const)('本地零点自动切换 %s', (start, expected) => {
+    vi.setSystemTime(start)
+    openLedger()
+    vi.advanceTimersByTime(1000)
+    expect(context.month.value).toBe(expected)
+    expect(context.current.value).toBe(expected)
+  })
+
+  it.each(['focus', 'pageshow', 'visibilitychange'])('%s 恢复时同步，卸载后停止', (event) => {
+    openLedger()
+    const target = event === 'visibilitychange' ? document : window
+    vi.setSystemTime(new Date(2027, 0, 1))
+    target.dispatchEvent(new Event(event))
+    expect(context.month.value).toBe('2027-01')
+    const old = context
+    unmount()
+    vi.setSystemTime(new Date(2027, 1, 1))
+    target.dispatchEvent(new Event(event))
+    vi.advanceTimersByTime(86400000)
+    expect(old.month.value).toBe('2027-01')
+    openLedger()
+  })
+
+  it('跨月保留历史选择，回到本月后继续跟随', () => {
+    openLedger()
+    context.set('2026-10')
+    vi.advanceTimersByTime(1000)
+    window.dispatchEvent(new Event('pageshow'))
+    expect(context.month.value).toBe('2026-10')
+    expect(context.current.value).toBe('2027-01')
+    context.reset()
+    expect(context.month.value).toBe('2027-01')
+    vi.setSystemTime(new Date(2027, 1, 1))
+    window.dispatchEvent(new Event('focus'))
+    expect(context.month.value).toBe('2027-02')
   })
 })
