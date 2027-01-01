@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { formatFen } from '../domain/money'
 
 /**
- * 本月主卡（HeroCard）：以「本月结余」为主数字，收入/支出退为卡内次要信息。
+ * 本月主卡（HeroCard）：支出为主，收入和结余为辅。
  * 午夜蓝渐变 + 局部光晕 + 细内高光；普通材质，不使用 backdrop-filter。
  * 业务口径不变：结余 = 收入 − 净支出，退款仍按到账月冲减支出。
  */
@@ -18,7 +18,7 @@ const props = defineProps<{
   balance: number
 }>()
 
-const balanceDigits = computed(() => formatFen(Math.abs(props.balance)))
+const expenseDigits = computed(() => formatFen(Math.abs(props.expense)))
 const balanceTone = computed(() =>
   props.balance < 0 ? 'negative' : props.balance === 0 ? 'zero' : 'positive',
 )
@@ -31,12 +31,11 @@ const balanceAria = computed(
   () => `本月结余 ${props.balance < 0 ? '负 ' : ''}${formatFen(Math.abs(props.balance))} 元`,
 )
 const amountSize = computed(() => {
-  const length = balanceDigits.value.length
+  const length = expenseDigits.value.length
   return length >= 13 ? 'xlong' : length >= 10 ? 'long' : 'normal'
 })
 const incomeText = computed(() => `¥${formatFen(props.income)}`)
 const expenseLabel = computed(() => (props.expense < 0 ? '净退回' : props.refunded ? '净支出' : '支出'))
-const expenseMark = computed(() => (props.expense < 0 ? '+' : '−'))
 const expenseText = computed(() => `${props.expense < 0 ? '+' : ''}¥${formatFen(Math.abs(props.expense))}`)
 const refundNote = computed(() =>
   props.refunded
@@ -48,7 +47,7 @@ const refundNote = computed(() =>
 <template>
   <section class="cl-hero" :data-tone="balanceTone" aria-labelledby="cl-hero-caption">
     <button class="cl-hero-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-      <span id="cl-hero-caption" class="cl-hero-caption">本月结余</span>
+      <span id="cl-hero-caption" class="cl-hero-caption">本月{{ expenseLabel }}</span>
       <svg
         aria-hidden="true"
         width="14"
@@ -63,10 +62,10 @@ const refundNote = computed(() =>
       <span class="cl-visually-hidden">收支详情</span>
     </button>
 
-    <p class="cl-hero-amount cl-money" :class="`cl-hero-amount--${amountSize}`" :aria-label="balanceAria">
-      <span v-if="balance < 0" class="cl-hero-sign" aria-hidden="true">−</span>
+    <p class="cl-hero-amount cl-money" :class="`cl-hero-amount--${amountSize}`" :aria-label="expenseLabel + expenseText">
+      <span v-if="expense < 0" class="cl-hero-sign" aria-hidden="true">+</span>
       <span class="cl-hero-currency" aria-hidden="true">¥</span>
-      <span class="cl-hero-digits" aria-hidden="true">{{ balanceDigits }}</span>
+      <span class="cl-hero-digits" aria-hidden="true">{{ expenseDigits }}</span>
     </p>
 
     <dl class="cl-hero-chips">
@@ -74,12 +73,9 @@ const refundNote = computed(() =>
         <dt><span class="cl-hero-chip-mark" aria-hidden="true">+</span><span>收入</span></dt>
         <dd class="cl-money">{{ incomeText }}</dd>
       </div>
-      <div class="cl-hero-chip cl-hero-chip--expense">
-        <dt>
-          <span class="cl-hero-chip-mark" aria-hidden="true">{{ expenseMark }}</span
-          ><span>{{ expenseLabel }}</span>
-        </dt>
-        <dd class="cl-money">{{ expenseText }}</dd>
+      <div class="cl-hero-chip" :aria-label="balanceAria">
+        <dt>结余</dt>
+        <dd class="cl-money">{{ balance < 0 ? '−' : '' }}¥{{ formatFen(Math.abs(balance)) }}</dd>
       </div>
     </dl>
     <div v-show="expanded" class="cl-hero-details">
@@ -87,6 +83,7 @@ const refundNote = computed(() =>
       <p v-if="refunded" class="cl-hero-refund cl-money">{{ refundNote }}</p>
       <slot />
     </div>
+    <slot name="calendar" />
   </section>
 </template>
 
@@ -94,11 +91,11 @@ const refundNote = computed(() =>
 .cl-hero {
   position: relative;
   min-height: var(--cl-hero-min-height);
-  padding: 16px clamp(12px, 4.5vw, 20px);
+  padding: 10px 9px 0;
   border-radius: var(--cl-radius-lg);
   border: 1px solid var(--cl-hero-border);
   background:
-    var(--cl-ledger-art, url('../assets/ledger-moon.svg')) right top / auto var(--cl-hero-min-height) no-repeat,
+    var(--cl-ledger-art, url('../assets/ledger-moon.svg')) right top / auto 102px no-repeat,
     var(--cl-hero-surface);
   box-shadow: var(--cl-shadow-2);
   color: var(--cl-text-on-material);
@@ -122,8 +119,8 @@ const refundNote = computed(() =>
 }
 .cl-hero-amount {
   min-width: 0;
-  margin: var(--cl-space-1) 0 0;
-  font: var(--cl-weight-bold) clamp(31px, 9.4vw, 38px)/1.16 var(--cl-font-display);
+  margin: 0;
+  font: var(--cl-weight-bold) clamp(30px, 8.8vw, 36px)/1.16 var(--cl-font-display);
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
@@ -141,7 +138,7 @@ const refundNote = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: var(--cl-space-1) var(--cl-space-4);
-  margin: var(--cl-space-3) 0 0;
+  margin: 3px 0 0;
 }
 .cl-hero-chip,
 .cl-hero-chip dt {
@@ -189,4 +186,6 @@ const refundNote = computed(() =>
     font-size: 13px;
   }
 }
+.cl-hero > :is(button, p, dl, .cl-hero-details) { padding-inline: 6px; }
+.cl-hero-chip { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
 </style>

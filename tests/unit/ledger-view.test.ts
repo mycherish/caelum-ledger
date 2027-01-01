@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, ref } from 'vue'
+import { HEADER_MONTH_KEY } from '../../src/composables/useHeaderMonth'
 import AppTopBar from '../../src/components/AppTopBar.vue'
 import LedgerView from '../../src/views/LedgerView.vue'
 import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../../src/composables/useRecordGesture'
@@ -49,6 +50,23 @@ describe('LedgerView 搜索与分类筛选集成', () => {
   })
   afterEach(() => { for (const wrapper of wrappers) wrapper.unmount(); wrappers.length = 0 })
 
+  it('日期与搜索相交，重选只清日期，日历不重查数据库', async () => {
+    const month = ref('2026-12')
+    const view = await mountLedger({ [HEADER_MONTH_KEY]: { month, current: month } })
+    const total = view.get('.cl-hero-amount').text()
+    await view.get('.controls [aria-expanded]').trigger('click')
+    const day = view.get('[data-date="2026-12-17"]')
+    await day.trigger('click')
+    expect(rowIds(view)).toHaveLength(1)
+    await view.get('.ledger-search-toggle').trigger('click')
+    await view.get('.ledger-search input').setValue('午餐')
+    expect(rowIds(view)).toHaveLength(0)
+    await day.trigger('click')
+    expect(rowIds(view)).toHaveLength(2)
+    expect(view.get('.cl-hero-amount').text()).toBe(total)
+    expect(repo.entries).toHaveBeenCalledTimes(1)
+  })
+
   it('首屏折叠搜索和明细，关闭搜索后恢复全部流水及按钮焦点', async () => {
     repo.entryCount.mockResolvedValue(162)
     const view = await mountLedger()
@@ -72,10 +90,10 @@ describe('LedgerView 搜索与分类筛选集成', () => {
   it('到账月只有退款时仍可搜索原备注，展示净退回并链接至对应退款', async () => {
     repo.entries.mockResolvedValue([{ ...ROWS[0], type: 'refund', id: 'r', transactionId: 'a', note: '补差', originalNote: '拿铁' }])
     const wrapper = await mountLedger()
-    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月结余')
+    expect(wrapper.get('.cl-hero-caption').text()).toBe('本月净退回')
     expect(wrapper.get('.cl-hero-chips').text()).toContain('收入¥0.00')
-    expect(wrapper.get('.cl-hero-chips').text()).toContain('净退回')
-    expect(wrapper.get('.cl-hero-chips').text()).toContain('+¥1.00')
+    expect(wrapper.get('.cl-hero-chips').text()).toContain('结余¥1.00')
+    expect(wrapper.get('.cl-hero-amount').text()).toContain('+¥1.00')
     expect(wrapper.get('.cl-day-total').text()).toBe('净退回 +¥1.00')
     await wrapper.get('.ledger-search input').setValue('拿铁')
     expect(wrapper.get('.cl-row-amount').text()).toBe('+¥1.00')

@@ -7,7 +7,9 @@ import CategoryIcon from '../components/CategoryIcon.vue'
 import TransactionRow from '../components/TransactionRow.vue'
 import { Search, SlidersHorizontal, X } from '@lucide/vue'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
-import { currentMonthKey } from '../domain/date'
+import LedgerCalendar from '../components/LedgerCalendar.vue'
+import { dailyLedger } from '../domain/calendar'
+import { localDate, currentMonthKey } from '../domain/date'
 import { ledgerRepository } from '../repositories/ledger'
 import type { Category, LedgerEntry } from '../domain/types'
 import { summarize } from '../domain/statistics'
@@ -63,9 +65,15 @@ const categoryGroups = computed(() => {
     { type: 'income', label: '收入', items: sorted.filter((item) => item.type === 'income') },
   ].filter((group) => group.items.length)
 })
-const filteredRows = computed(() => filterLedgerTransactions(rows.value, query.value, categoryFilter.value))
-const grouped = computed(() => groupTransactionsByDay(filteredRows.value))
-const isFiltering = computed(() => Boolean(query.value.trim() || categoryFilter.value))
+const selectedDate = ref('')
+const today = ref(localDate())
+const days = computed(() => dailyLedger(rows.value))
+const filteredRows = computed(() => {
+  const source = selectedDate.value ? days.value.get(selectedDate.value)?.items ?? [] : rows.value
+  return filterLedgerTransactions(source, query.value, categoryFilter.value)
+})
+const grouped = computed(() => groupTransactionsByDay(filteredRows.value, today.value))
+const isFiltering = computed(() => Boolean(selectedDate.value || query.value.trim() || categoryFilter.value))
 const isCurrentMonth = computed(() => month.value === (headerMonth?.current.value ?? currentMonthKey()))
 /* 当前月只是全部记录的一部分时给出可发现性提示：历史记录没有丢，只在上方月份胶囊后面。 */
 const otherMonthCount = computed(() => Math.max(0, totalCount.value - rows.value.length))
@@ -232,7 +240,15 @@ async function load() {
   }
 }
 
-watch(month, () => { closeCategoryMenu(); searchOpen.value = false; query.value = ''; categoryFilter.value = ''; void load() })
+watch(month, value => {
+  closeCategoryMenu()
+  if (!selectedDate.value.startsWith(value)) selectedDate.value = ''
+  searchOpen.value = false
+  query.value = ''
+  categoryFilter.value = ''
+  rows.value = []
+  void load()
+})
 
 function openEdit(id: string, refundId?: string) {
   if (recordGesture?.open(refundId ? { editingId: id, refundId } : { editingId: id })) return
@@ -267,10 +283,20 @@ function showSavedToast() {
 }
 
 let stopSync: (() => void) | undefined
+let midnight: number
+function syncDay() {
+  today.value = localDate()
+  const next = new Date()
+  next.setHours(24, 0, 0, 0)
+  window.clearTimeout(midnight)
+  midnight = window.setTimeout(syncDay, Math.max(1, next.getTime() - Date.now()))
+}
 function onVisible() {
+  syncDay()
   if (document.visibilityState === 'visible') void load()
 }
 onMounted(async () => {
+  syncDay()
   document.addEventListener('pointerdown', onDocumentPointerDown, true)
   window.addEventListener('scroll', onPageScroll, true)
   window.addEventListener('resize', onWindowResize)
@@ -283,6 +309,7 @@ onMounted(async () => {
   if (route.query.saved === '1') showSavedToast()
 })
 onUnmounted(() => {
+  window.clearTimeout(midnight)
   document.removeEventListener('pointerdown', onDocumentPointerDown, true)
   window.removeEventListener('scroll', onPageScroll, true)
   window.removeEventListener('resize', onWindowResize)
@@ -311,15 +338,22 @@ onUnmounted(() => {
   </template>
 
   <template v-else>
-    <HeroCard :key="month" :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded">
+    <HeroCard :expense="totals.expense" :income="totals.income" :balance="totals.balance" :refunded="totals.refunded">
       <p v-if="otherMonthCount > 0" class="ledger-other-month-hint">
         其他月份还有 <strong>{{ otherMonthCount }}</strong> 笔，切换月份即可查看。
       </p>
+      <template #calendar>
+        <LedgerCalendar v-model="selectedDate" :month="month" :days="days" :today="today"
+          @month="month = $event" />
+      </template>
     </HeroCard>
+    <button v-if="selectedDate" type="button" class="ledger-clear-category" @click="selectedDate = ''">
+      {{ selectedDate }} · 查看全月
+    </button>
     <LoanSummaryCard />
 
     <div v-if="rows.length" class="ledger-section">
-      <h2 class="ledger-section-title">本月流水</h2>
+      <h2 class="ledger-section-title">{{ selectedDate ? '当日流水' : '本月流水' }}</h2>
       <span class="ledger-section-count">{{ isFiltering ? `${filteredRows.length} / ${rows.length}` : rows.length }} 笔</span>
       <button
         ref="searchTrigger" class="ledger-search-toggle" type="button"
@@ -426,7 +460,7 @@ onUnmounted(() => {
     <DayGroup
       v-for="group in grouped"
       :key="group.date"
-      :label="group.label"
+      :label="query || categoryFilter ? group.label + ' · 匹配小计' : group.label"
       :count="group.items.length"
       :total="group.expense"
       :has-refund="group.hasRefund"
@@ -473,7 +507,7 @@ onUnmounted(() => {
       <p class="cl-empty-title">没有匹配的账单</p>
       <p class="cl-empty-copy">换个关键词，或清除当前筛选。</p>
       <div class="cl-empty-actions">
-        <button class="cl-button cl-button--ghost" type="button" @click="query = ''; categoryFilter = ''">清除筛选</button>
+        <button class="cl-button cl-button--ghost" type="button" @click="selectedDate = ''; query = ''; categoryFilter = ''">清除筛选</button>
       </div>
     </div>
   </template>
@@ -491,10 +525,6 @@ onUnmounted(() => {
 .ledger-section {
   display: flex;
   align-items: center;
-  margin-top: var(--cl-space-2);
-}
-@media (max-height: 700px) {
-  .ledger-section { margin-top: var(--cl-space-1); }
 }
 .ledger-section-title { font-size: 19px; font-weight: var(--cl-weight-semibold); }
 .ledger-section-count {
@@ -670,4 +700,9 @@ onUnmounted(() => {
   from { opacity: 0; transform: translate(-50%, 6px) scale(.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
+
+:deep(.cl-day-head) { margin-bottom: 3px; }
+:deep(.cl-day + .cl-day) { margin-top: 6px; }
+:deep(.cl-row-text) { gap: 2px; }
+:deep(.cl-row-main) { min-height: 48px; padding-block: 2px; }
 </style>

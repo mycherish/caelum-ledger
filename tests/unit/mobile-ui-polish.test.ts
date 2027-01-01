@@ -60,7 +60,7 @@ describe('移动端 UI 精修契约', () => {
     expect(view).toContain('class="ledger-category-option-label">全部分类</span>')
     expect(view).toContain('onDocumentPointerDown')
     expect(view).toContain('@focusout="onCategoryMenuFocusOut"')
-    expect(view).toContain('filterLedgerTransactions(rows.value, query.value, categoryFilter.value)')
+    expect(view).toContain('filterLedgerTransactions(source, query.value, categoryFilter.value)')
     expect(style).toMatch(/\.ledger-category-menu\s*\{[^}]*border:\s*var\(--cl-hairline\) solid var\(--cl-glass-border\)/)
     expect(style).toMatch(/\.ledger-category-menu\s*\{[^}]*border-radius:\s*var\(--cl-radius-lg\)/)
     expect(style).toMatch(/\.ledger-category-menu\s*\{[^}]*background:\s*var\(--cl-glass-bg\)/)
