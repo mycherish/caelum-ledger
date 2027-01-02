@@ -104,8 +104,8 @@ function amountInput(wrapper: Wrapper) {
 }
 
 /* Phase 2.1.3：手势入口由 App 的常驻预挂载 RecordSheet 暴露；测试同样在调用后立即断言（不先 await）。 */
-function callOpenFromGesture(wrapper: Wrapper, options: { editingId?: string; refundId?: string } = {}) {
-  const vm = wrapper.vm as unknown as { openFromGesture?: (value?: { editingId?: string; refundId?: string }) => boolean };
+function callOpenFromGesture(wrapper: Wrapper, options: { editingId?: string; refundId?: string; initialDate?: string } = {}) {
+  const vm = wrapper.vm as unknown as { openFromGesture?: (value?: { editingId?: string; refundId?: string; initialDate?: string }) => boolean };
   if (typeof vm.openFromGesture !== 'function') throw new Error('RecordSheet.openFromGesture 尚未实现');
   return vm.openFromGesture(options);
 }
@@ -1232,6 +1232,14 @@ describe('RecordSheet', () => {
     expect(input.value).toBe('2.34')
     expect(input.getAttribute('aria-label')).toBe('退款金额')
   })
+
+  it('选日新建同步聚焦，异步准备后仍保留日期', async () => {
+    const { wrapper } = await mountSheet({ latent: true });
+    expect(callOpenFromGesture(wrapper, { initialDate: '2020-02-29' })).toBe(true);
+    expect(document.activeElement).toBe(amountInput(wrapper).element);
+    await settle();
+    expect((wrapper.get('input[type="date"]').element as HTMLInputElement).value).toBe('2020-02-29');
+  });
 
   it('手势打开：隐藏态金额 input 已挂载；openFromGesture 在同一调用栈先 showModal/focus，不等待异步数据', async () => {
     let releaseCategories!: (value: Category[]) => void;

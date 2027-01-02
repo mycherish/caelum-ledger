@@ -3,7 +3,7 @@ import { RouterLink } from 'vue-router'
 
 withDefaults(
   defineProps<{
-    /** 空账本时隐藏 FAB，避免与空态主按钮形成两个等价主操作（05 §3.5） */
+    /** 导入预览中不打开记账面板（05 §3.5） */
     showFab?: boolean
   }>(),
   { showFab: true },
@@ -25,6 +25,12 @@ const emit = defineEmits<{
       <span class="cl-tab-label">账本</span>
     </RouterLink>
 
+    <button v-if="showFab" class="cl-fab" type="button" aria-label="记一笔" @click="emit('add')">
+      <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+        <path d="M12 5.5v13M5.5 12h13" />
+      </svg>
+    </button>
+
     <RouterLink class="cl-tab" active-class="cl-tab--active" to="/statistics">
       <svg class="cl-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4.5 19.5h15" />
@@ -33,20 +39,6 @@ const emit = defineEmits<{
       <span class="cl-tab-label">统计</span>
     </RouterLink>
 
-    <button v-if="showFab" class="cl-fab" type="button" aria-label="记一笔" @click="emit('add')">
-      <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-        <path d="M12 5.5v13M5.5 12h13" />
-      </svg>
-    </button>
-
-    <RouterLink class="cl-tab" active-class="cl-tab--active" to="/settings">
-      <svg class="cl-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M4.5 8.5h7.5M17.5 8.5h2M4.5 15.5h2M12 15.5h7.5" />
-        <circle cx="14.5" cy="8.5" r="2.2" />
-        <circle cx="9" cy="15.5" r="2.2" />
-      </svg>
-      <span class="cl-tab-label">设置</span>
-    </RouterLink>
   </nav>
 </template>
 
@@ -172,29 +164,11 @@ const emit = defineEmits<{
   .cl-tab::before { inset-inline: 5px; }
   .cl-fab { margin-inline: 2px; }
 }
-/* 账本占左侧两格，统计和设置各占右侧一格，记账键保持在屏幕中线。 */
-.cl-app--overview .cl-tabbar:has(.cl-fab),
-.cl-app--ledger .cl-tabbar:has(.cl-fab) {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr) auto repeat(2, 1fr);
-  align-content: center;
+.cl-tabbar:has(.cl-fab) {
+  max-width: 296px;
+  padding: 5px 6px;
 }
-.cl-app--overview .cl-tabbar:has(.cl-fab) .cl-tab:first-child,
-.cl-app--ledger .cl-tabbar:has(.cl-fab) .cl-tab:first-child {
-  grid-column: span 2;
-  flex-direction: row;
-  gap: var(--cl-space-2);
-  margin-inline: var(--cl-space-1);
-  font-size: var(--cl-fs-subhead);
-}
-.cl-app--overview .cl-fab,
-.cl-app--ledger .cl-fab {
-  grid-column: 3;
-  grid-row: 1;
-  margin-inline: var(--cl-space-2);
-}
-.cl-app--overview .cl-tab::before,
-.cl-app--ledger .cl-tab::before {
+.cl-tabbar:has(.cl-fab) .cl-tab::before {
   inset: 0;
   border-radius: var(--cl-radius-pill);
 }

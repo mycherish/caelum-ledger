@@ -23,14 +23,15 @@ async function mountAt(path: string, props: Record<string, unknown> = {}) {
 }
 
 describe('AppTabBar', () => {
-  it('渲染三个目的地与一个「记一笔」按钮', async () => {
+  it('两个主目的地之间是独立记账动作', async () => {
     const wrapper = await mountAt('/')
 
     expect(wrapper.get('nav').attributes('aria-label')).toBe('主导航')
-    expect(wrapper.findAll('a')).toHaveLength(3)
-    expect(wrapper.findAll('.cl-tab').map((tab) => tab.text())).toEqual(['账本', '统计', '设置'])
+    expect(wrapper.findAll('a')).toHaveLength(2)
+    expect(wrapper.findAll('.cl-tab').map((tab) => tab.text())).toEqual(['账本', '统计'])
 
     const fab = wrapper.get('.cl-fab')
+    expect(wrapper.get('nav').element.children[1]).toBe(fab.element)
     expect(fab.element.tagName).toBe('BUTTON')
     expect(fab.attributes('aria-label')).toBe('记一笔')
   })
@@ -42,7 +43,6 @@ describe('AppTabBar', () => {
     expect(tabs[1].classes()).toContain('cl-tab--active')
     expect(tabs[1].attributes('aria-current')).toBe('page')
     expect(tabs[0].classes()).not.toContain('cl-tab--active')
-    expect(tabs[2].classes()).not.toContain('cl-tab--active')
   })
 
   it('首页只在高亮「账本」，不会因为路径前缀误判', async () => {
@@ -69,10 +69,10 @@ describe('AppTabBar', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('空账本时隐藏 FAB，三个 tab 仍然可用', async () => {
+  it('导入预览可隐藏 FAB，两个 tab 仍然可用', async () => {
     const wrapper = await mountAt('/', { showFab: false })
 
     expect(wrapper.find('.cl-fab').exists()).toBe(false)
-    expect(wrapper.findAll('.cl-tab')).toHaveLength(3)
+    expect(wrapper.findAll('.cl-tab')).toHaveLength(2)
   })
 })

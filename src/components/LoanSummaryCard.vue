@@ -1,16 +1,18 @@
 <script setup lang="ts">
+import { useLedgerSession } from '../composables/useLedgerSession'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { formatFen } from '../domain/money'
 import { loanRepository } from '../repositories/loan'
 import { subscribeLedgerSync } from '../services/ledger-sync'
 
+const { hidden } = useLedgerSession()
 const visible = ref(false)
 const remaining = ref(0)
 const pendingCount = ref(0)
 const overdueCount = ref(0)
 let stopSync: (() => void) | undefined
 
-const amountText = computed(() => formatFen(remaining.value))
+const amountText = computed(() => hidden.value ? '••••' : formatFen(remaining.value))
 const amountSize = computed(() => {
   const length = amountText.value.length
   return length >= 19 ? 'xlong' : length >= 13 ? 'long' : 'normal'

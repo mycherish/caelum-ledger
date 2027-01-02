@@ -1,25 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { ChevronLeft, ChevronRight, ChevronDown } from '@lucide/vue'
 import { calendarGrid, dayAmount, offsetDay, type dailyLedger } from '../domain/calendar'
+import { useLedgerSession } from '../composables/useLedgerSession'
 import { shiftMonthKey } from '../domain/date'
 import { formatFen } from '../domain/money'
 
 const props = defineProps<{ month: string; days: ReturnType<typeof dailyLedger>; today: string }>()
 const selected = defineModel<string>({ required: true })
 const emit = defineEmits<{ month: [value: string] }>()
-const expanded = ref(false)
-const anchor = ref('')
-const origins = new Map<string, string>()
-const grid = computed(() => calendarGrid(props.month, anchor.value || props.today, expanded.value))
+const { state, origins, expanded, hidden } = useLedgerSession()
+const grid = computed(() => calendarGrid(props.month, state(props.month).anchor || props.today, expanded.value))
 const period = computed(() => expanded.value ? '月' : '周')
-watch(() => props.month, month => {
-  if (!anchor.value.startsWith(month)) anchor.value = ''
-})
+
+function visit(month: string, anchor: string, date = '') {
+  state(month).anchor = anchor
+  if (month === props.month) selected.value = date
+  else state(month).selectedDate = date
+  emit('month', month)
+}
+
 function move(delta: number) {
-  selected.value = ''
   if (expanded.value) {
-    anchor.value = ''
     emit('month', shiftMonthKey(props.month, delta))
     return
   }
@@ -28,15 +30,13 @@ function move(delta: number) {
   const next = offsetDay(first, 7 * delta)
   const middle = offsetDay(next, 3)
   const month = origins.get(next) ?? middle.slice(0, 7)
-  anchor.value = [next, middle, offsetDay(next, 6)].find(d => d.startsWith(month))!
-  emit('month', month)
+  visit(month, next.startsWith(month) ? next : month + '-01')
 }
 function choose(date: string) {
-  anchor.value = date
-  selected.value = selected.value === date ? '' : date
-  emit('month', date.slice(0, 7))
+  visit(date.slice(0, 7), date, selected.value === date ? '' : date)
 }
 function label(date: string) {
+  if (hidden.value) return date + ' 金额已隐藏'
   const d = props.days.get(date)
   if (!date.startsWith(props.month)) return '切换至 ' + date
   return date + ' 支出 ' + formatFen(d?.gross ?? 0) + ' 元'
@@ -51,11 +51,11 @@ function label(date: string) {
       <button v-for="date in grid" :key="date" type="button" :data-date="date"
         :aria-current="date === today ? 'date' : undefined" :aria-pressed="selected === date"
         :aria-label="label(date)" :class="{ outside: !date.startsWith(month) }"
-        :style="{ '--heat': (days.get(date)?.heat ?? 0) * 7 + '%' }" @click="choose(date)">
+        :style="{ '--heat': hidden ? '0%' : (days.get(date)?.heat ?? 0) * 7 + '%' }" @click="choose(date)">
         {{ Number(date.slice(-2)) }}
-        <i v-if="days.get(date)?.income" aria-hidden="true" />
-        <b v-if="days.get(date)?.refunded" aria-hidden="true">↩</b>
-        <small>{{ dayAmount(days.get(date)?.gross ?? 0) }}</small>
+        <i v-if="!hidden && days.get(date)?.income" aria-hidden="true" />
+        <b v-if="!hidden && days.get(date)?.refunded" aria-hidden="true">↩</b>
+        <small>{{ hidden ? '···' : dayAmount(days.get(date)?.gross ?? 0) }}</small>
       </button>
     </div>
     <div class="controls">
@@ -64,7 +64,7 @@ function label(date: string) {
         {{ expanded ? '收起月历' : '展开月历' }} <ChevronDown :size="15" />
       </button>
       <button v-if="!grid.includes(today) || !today.startsWith(month)" type="button"
-        @click="anchor = today; selected = ''; emit('month', today.slice(0, 7))">今天</button>
+        @click="visit(today.slice(0, 7), today)">今天</button>
       <button type="button" :aria-label="'下一' + period" @click="move(1)"><ChevronRight :size="17" /></button>
     </div>
   </section>

@@ -11,6 +11,7 @@ import { localDate, monthKey, monthLabel, shiftMonthKey } from '../domain/date'
 import { dailyTotals, projectExpenses, rankCategoriesByExpense, summarize } from '../domain/statistics'
 import { projectMatchKey } from '../domain/project'
 import { signedBalanceFen } from './ledger-summary'
+import { useLedgerSession, useMonthFields, usePagePosition } from '../composables/useLedgerSession'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import type { LedgerEntry, Category } from '../domain/types'
 import { subscribeLedgerSync } from '../services/ledger-sync'
@@ -21,7 +22,9 @@ const month = headerMonth?.month ?? ref(monthKey(localDate()))
 const rows = shallowRef<LedgerEntry[]>([])
 const previousRows = shallowRef<LedgerEntry[]>([])
 const categories = ref<Category[]>([])
-const projectQuery = ref('')
+const session = useLedgerSession()
+const field = useMonthFields(session, month)
+const projectQuery = field('projectQuery')
 const loading = ref(true)
 const error = ref(false)
 
@@ -34,14 +37,14 @@ const ranking = computed(() => {
     return { ...item, name: category?.name ?? '其他', icon, tone: categoryTone(icon) }
   })
 })
-const scope = ref<'month' | 'all'>('month')
+const scope = field('scope')
 const allProjects = shallowRef<ReturnType<typeof projectExpenses>>()
 const projectsLoading = ref(false)
 const projectsError = ref(false)
 const monthlyProjects = computed(() => projectExpenses(rows.value))
 const projects = computed(() => (scope.value === 'month' ? monthlyProjects.value : allProjects.value))
 const pageSize = 30
-const projectLimit = ref(5)
+const projectLimit = field('projectLimit')
 const detailLimit = ref(pageSize)
 const indexedProjects = computed(
   () =>
@@ -57,7 +60,8 @@ const projectMatches = computed(() => {
     : indexedProjects.value
 })
 const projectRanking = computed(() => projectMatches.value.slice(0, projectLimit.value))
-watch([projectQuery, scope, month], () => {
+watch([projectQuery, scope, month], (next, previous) => {
+  if (next[2] !== previous[2]) return
   projectLimit.value = projectQuery.value.trim() ? pageSize : 5
 })
 
@@ -70,7 +74,7 @@ const today = ref(localDate())
 const days = computed(() =>
   month.value === monthKey(today.value) ? Number(today.value.slice(8)) : daysInMonth(month.value),
 )
-const trendIncome = ref(false)
+const trendIncome = field('trendIncome')
 const daysTotals = computed(() => dailyTotals(rows.value, days.value, trendIncome.value))
 const comparison = computed(() => {
   const previous = shiftMonthKey(month.value, -1)
@@ -86,7 +90,9 @@ const comparison = computed(() => {
   const change = (net - prior.expense) / prior.expense
   return `${change < 0 ? '↓ 减少' : '↑ 增加'} ${(Math.abs(change) * 100).toFixed(1)}% · ${currentMonth ? '较上月同期' : '较上月'}`
 })
-const showCategories = ref(false)
+const showCategories = field('showCategories')
+const restorePosition = usePagePosition(session, 'statistics', month,
+  () => JSON.stringify([projectQuery.value, scope.value, showCategories.value, trendIncome.value]))
 const activeArc = ref<string>()
 const arcTotal = computed(() => ranking.value.reduce((sum, item) => sum + Math.max(0, item.value), 0))
 const arcs = computed(() => {
@@ -145,7 +151,6 @@ function openDetails(title: string, filter: (row: LedgerEntry) => boolean) {
 }
 watch(month, () => {
   toggleArc()
-  showCategories.value = false
   detail.value = undefined
 })
 
@@ -174,7 +179,11 @@ async function load() {
   } catch {
     if (sequence === loadSequence) error.value = true
   } finally {
-    if (sequence === loadSequence) loading.value = false
+    if (sequence === loadSequence) {
+      loading.value = false
+      if (!error.value && scope.value === 'all') await loadAllProjects()
+      if (sequence === loadSequence && !error.value && !projectsLoading.value) await restorePosition()
+    }
   }
 }
 
@@ -189,7 +198,10 @@ async function loadAllProjects() {
   } catch {
     if (sequence === projectsSequence) projectsError.value = true
   } finally {
-    if (sequence === projectsSequence) projectsLoading.value = false
+    if (sequence === projectsSequence) {
+      projectsLoading.value = false
+      if (!loading.value && !error.value) await restorePosition()
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useLedgerSession, usePagePosition } from '../composables/useLedgerSession'
 import { useRoute, useRouter } from 'vue-router'
 import { formatFen, formatFenInput, parseYuan } from '../domain/money'
 import { localDate } from '../domain/date'
@@ -14,7 +15,9 @@ const enabled = ref(false)
 const loading = ref(true)
 const error = ref('')
 const rows = ref<LoanSummary[]>([])
-const filter = ref<'open' | 'settled' | 'all'>('open')
+const session = useLedgerSession()
+const filter = session.loanFilter
+const restorePosition = usePagePosition(session, 'loans', ref(''), () => filter.value)
 const selectedId = ref('')
 const showLoanForm = ref(false)
 const showRepaymentForm = ref(false)
@@ -121,6 +124,7 @@ async function load() {
     error.value = cause instanceof Error ? cause.message : '借贷数据读取失败'
   } finally {
     loading.value = false
+    if (enabled.value && !error.value) await restorePosition()
   }
 }
 

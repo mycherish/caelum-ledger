@@ -62,11 +62,11 @@ describe('首页收尾微调 · 顶部品牌与月份比例', () => {
     expect(month).toMatch(/\.cl-month-label\s*\{[^}]*font-size:\s*var\(--cl-fs-subhead\)/)
   })
 
-  it('首页记账键位于对称网格中间，保留底部安全区', () => {
+  it('首页记账键两侧等宽，保留底部安全区', () => {
     expect(tabbar).toContain('cl-tabbar cl-glass-nav')
-    expect(tabbar).toContain('.cl-app--ledger .cl-tabbar:has(.cl-fab)')
-    expect(tabbar).toContain('grid-template-columns: repeat(2, 1fr) auto repeat(2, 1fr)')
-    expect(tabbar).toMatch(/\.cl-app--ledger \.cl-fab\s*\{[^}]*grid-column: 3/)
+    expect(tabbar).toContain('.cl-tabbar:has(.cl-fab)')
+    expect(tabbar).toMatch(/\.cl-tab\s*\{[^}]*flex: 1 1 0/)
+    expect(tabbar).not.toContain('to="/settings"')
     expect(tabbar).toContain('var(--cl-tabbar-height)')
     expect(tabbar).toContain('var(--cl-safe-bottom)')
   })

@@ -18,7 +18,7 @@ export interface RecordSaveDraft {
 export interface RecordSaveEffects {
   createId: () => string
   save: (item: Transaction, expected?: Transaction) => Promise<unknown>
-  navigate: () => Promise<unknown> | unknown
+  navigate: (item: Transaction) => Promise<unknown> | unknown
   setSaving: (saving: boolean) => void
   setError: (message: string) => void
   now?: () => number
@@ -56,7 +56,7 @@ export async function saveRecord(draft: RecordSaveDraft, effects: RecordSaveEffe
     const item = buildTransaction(draft, id, now)
     if (draft.original) await effects.save(item, draft.original)
     else await effects.save(item)
-    await effects.navigate()
+    await effects.navigate(item)
   } catch (error) {
     effects.setError(error instanceof Error ? error.message : '保存失败，请稍后重试')
   } finally {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DayGroup from '../components/DayGroup.vue'
 import HeroCard from '../components/HeroCard.vue'
 import CategoryIcon from '../components/CategoryIcon.vue'
 import TransactionRow from '../components/TransactionRow.vue'
 import { Search, SlidersHorizontal, X } from '@lucide/vue'
+import { useLedgerSession, useMonthFields, usePagePosition } from '../composables/useLedgerSession'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import LedgerCalendar from '../components/LedgerCalendar.vue'
 import { dailyLedger } from '../domain/calendar'
@@ -21,7 +22,8 @@ import { RECORD_GESTURE_CONTEXT, type RecordGestureContext } from '../composable
 
 const route = useRoute()
 const router = useRouter()
-const ledgerEmpty = inject<Ref<boolean> | null>('ledgerEmpty', null)
+const session = useLedgerSession()
+const { hidden } = session
 /* App 的手势板捕获真实 click 同步 showModal+focus；独立挂载/测试无此 provider 时退回路由。 */
 const recordGesture = inject<RecordGestureContext | null>(RECORD_GESTURE_CONTEXT, null)
 
@@ -29,6 +31,7 @@ const recordGesture = inject<RecordGestureContext | null>(RECORD_GESTURE_CONTEXT
 const headerMonth = useHeaderMonth()
 const month = headerMonth?.month ?? ref(currentMonthKey())
 
+const field = useMonthFields(session, month)
 const rows = ref<LedgerEntry[]>([])
 const categories = ref<Category[]>([])
 const totals = computed(() => summarize(rows.value))
@@ -36,8 +39,8 @@ const totalCount = ref(0)
 const loading = ref(true)
 const error = ref('')
 const saved = ref(false)
-const query = ref('')
-const searchOpen = ref(false)
+const query = field('query')
+const searchOpen = field('searchOpen')
 const searchInput = ref<HTMLInputElement | null>(null)
 const searchTrigger = ref<HTMLButtonElement | null>(null)
 
@@ -51,7 +54,7 @@ function toggleSearch() {
   }
 }
 
-const categoryFilter = ref('')
+const categoryFilter = field('categoryFilter')
 const filteredEmpty = ref<HTMLElement | null>(null)
 let savedTimer: number | undefined
 /* 请求序号：快速连点月份时只落最后一次结果（06 §2.4） */
@@ -65,7 +68,9 @@ const categoryGroups = computed(() => {
     { type: 'income', label: '收入', items: sorted.filter((item) => item.type === 'income') },
   ].filter((group) => group.items.length)
 })
-const selectedDate = ref('')
+const selectedDate = field('selectedDate')
+const restorePosition = usePagePosition(session, 'ledger', month,
+  () => JSON.stringify([selectedDate.value, query.value, categoryFilter.value, searchOpen.value]))
 const today = ref(localDate())
 const days = computed(() => dailyLedger(rows.value))
 const filteredRows = computed(() => {
@@ -230,27 +235,67 @@ async function load() {
     categories.value = categoryRows
     totalCount.value = count
     error.value = ''
-    if (ledgerEmpty) ledgerEmpty.value = count === 0
+    if (categoryFilter.value && !categoryRows.some(row => row.id === categoryFilter.value)) categoryFilter.value = ''
   } catch (loadError) {
     if (seq !== requestSeq) return
     console.error(loadError)
     error.value = '账本暂时读不出来'
   } finally {
-    if (seq === requestSeq) loading.value = false
+    if (seq === requestSeq) {
+      loading.value = false
+      if (!error.value) {
+        await restorePosition()
+        if (seq === requestSeq && route.path === '/' && session.savedRow.value) {
+          const id = session.savedRow.value
+          session.savedRow.value = ''
+          await locate(id)
+        }
+      }
+    }
   }
 }
 
-watch(month, value => {
+watch(month, () => {
   closeCategoryMenu()
-  if (!selectedDate.value.startsWith(value)) selectedDate.value = ''
-  searchOpen.value = false
-  query.value = ''
-  categoryFilter.value = ''
   rows.value = []
   void load()
 })
 
+const excluded = ref('')
+const revealHint = ref(false)
+watch([month, selectedDate, query, categoryFilter], () => {
+  excluded.value = ''
+  revealHint.value = false
+})
+watch(hidden, () => { revealHint.value = false })
+function clearFilters() {
+  selectedDate.value = ''
+  categoryFilter.value = ''
+  query.value = ''
+}
+async function locate(id: string) {
+  await nextTick()
+  const row = Array.from(session.scroll.value?.querySelectorAll<HTMLElement>('[data-row]') ?? [])
+    .find(el => el.dataset.row === id)
+  if (row) {
+    row.scrollIntoView?.({ block: 'nearest' })
+    row.querySelector('button')?.focus({ preventScroll: true })
+    excluded.value = ''
+  } else if (isFiltering.value) {
+    excluded.value = id
+  }
+}
+function revealSaved() {
+  const id = excluded.value
+  excluded.value = ''
+  clearFilters()
+  void locate(id)
+}
 function openEdit(id: string, refundId?: string) {
+  if (hidden.value) {
+    revealHint.value = true
+    return
+  }
   if (recordGesture?.open(refundId ? { editingId: id, refundId } : { editingId: id })) return
   void router.push({ path: '/record', query: { id, refundId } })
 }
@@ -270,6 +315,8 @@ watch(
   () => route.path,
   (to, from) => {
     if (!from.startsWith('/record') || to !== '/') return
+    revealHint.value = false
+    excluded.value = ''
     void load()
     if (route.query.saved === '1') showSavedToast()
   },
@@ -309,6 +356,7 @@ onMounted(async () => {
   if (route.query.saved === '1') showSavedToast()
 })
 onUnmounted(() => {
+  requestSeq++
   window.clearTimeout(midnight)
   document.removeEventListener('pointerdown', onDocumentPointerDown, true)
   window.removeEventListener('scroll', onPageScroll, true)
@@ -351,6 +399,8 @@ onUnmounted(() => {
       {{ selectedDate }} · 查看全月
     </button>
     <LoanSummaryCard />
+    <button v-if="(categoryFilter || query) && filteredRows.length" type="button"
+      class="ledger-clear-category" @click="clearFilters">清除全部筛选</button>
 
     <div v-if="rows.length" class="ledger-section">
       <h2 class="ledger-section-title">{{ selectedDate ? '当日流水' : '本月流水' }}</h2>
@@ -468,6 +518,8 @@ onUnmounted(() => {
       <TransactionRow
         v-for="item in group.items"
         :key="`${item.type}:${item.id}`"
+        :data-row="`${item.type}:${item.id}`"
+        :data-day="item.date"
         :id="item.type === 'refund' ? item.transactionId : item.id"
         :refund-id="item.type === 'refund' ? item.id : undefined"
         :refund-summary="item.type === 'expense' ? item.refundSummary : undefined"
@@ -507,12 +559,21 @@ onUnmounted(() => {
       <p class="cl-empty-title">没有匹配的账单</p>
       <p class="cl-empty-copy">换个关键词，或清除当前筛选。</p>
       <div class="cl-empty-actions">
-        <button class="cl-button cl-button--ghost" type="button" @click="selectedDate = ''; query = ''; categoryFilter = ''">清除筛选</button>
+        <button class="cl-button cl-button--ghost" type="button" @click="clearFilters">清除筛选</button>
       </div>
     </div>
   </template>
 
-  <p v-if="saved" class="ledger-toast cl-glass-toast" role="status">
+  <p v-if="excluded" class="ledger-toast cl-glass-toast" role="status">
+    已保存，当前筛选未显示
+    <button type="button" @click="revealSaved">定位</button>
+    <button type="button" aria-label="关闭提示" @click="excluded = ''">×</button>
+  </p>
+  <p v-else-if="hidden && revealHint" class="ledger-toast cl-glass-toast" role="status">
+    编辑前请先显示金额
+    <button type="button" @click="hidden = false; revealHint = false">显示金额</button>
+  </p>
+  <p v-else-if="saved" class="ledger-toast cl-glass-toast" role="status">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
     已保存
   </p>
@@ -705,4 +766,6 @@ onUnmounted(() => {
 :deep(.cl-day + .cl-day) { margin-top: 6px; }
 :deep(.cl-row-text) { gap: 2px; }
 :deep(.cl-row-main) { min-height: 48px; padding-block: 2px; }
+.ledger-toast button { min-height: 44px; min-width: 44px; color: var(--cl-accent); font-weight: 600; }
+.ledger-toast:has(button) { width: max-content; white-space: normal; padding-block: 2px; }
 </style>

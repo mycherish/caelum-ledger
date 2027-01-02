@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useLedgerSession } from '../composables/useLedgerSession'
+import { Eye, EyeOff } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { formatFen } from '../domain/money'
 
@@ -7,6 +9,7 @@ import { formatFen } from '../domain/money'
  * 午夜蓝渐变 + 局部光晕 + 细内高光；普通材质，不使用 backdrop-filter。
  * 业务口径不变：结余 = 收入 − 净支出，退款仍按到账月冲减支出。
  */
+const { hidden } = useLedgerSession()
 const expanded = ref(false)
 const props = defineProps<{
   /** 本月净支出（分）；负数表示本月净退回 */
@@ -45,9 +48,9 @@ const refundNote = computed(() =>
 </script>
 
 <template>
-  <section class="cl-hero" :data-tone="balanceTone" aria-labelledby="cl-hero-caption">
+  <section class="cl-hero" :data-tone="hidden ? undefined : balanceTone" aria-labelledby="cl-hero-caption">
     <button class="cl-hero-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-      <span id="cl-hero-caption" class="cl-hero-caption">本月{{ expenseLabel }}</span>
+      <span id="cl-hero-caption" class="cl-hero-caption">本月{{ hidden ? '支出' : expenseLabel }}</span>
       <svg
         aria-hidden="true"
         width="14"
@@ -62,7 +65,12 @@ const refundNote = computed(() =>
       <span class="cl-visually-hidden">收支详情</span>
     </button>
 
-    <p class="cl-hero-amount cl-money" :class="`cl-hero-amount--${amountSize}`" :aria-label="expenseLabel + expenseText">
+    <button class="privacy-toggle" type="button" :aria-label="hidden ? '显示金额' : '隐藏金额'"
+      :aria-pressed="hidden" @click="hidden = !hidden">
+      <component :is="hidden ? EyeOff : Eye" :size="18" aria-hidden="true" />
+    </button>
+    <p v-if="hidden" class="cl-hero-amount cl-money" aria-label="金额已隐藏">••••</p>
+    <p v-else class="cl-hero-amount cl-money" :class="`cl-hero-amount--${amountSize}`" :aria-label="expenseLabel + expenseText">
       <span v-if="expense < 0" class="cl-hero-sign" aria-hidden="true">+</span>
       <span class="cl-hero-currency" aria-hidden="true">¥</span>
       <span class="cl-hero-digits" aria-hidden="true">{{ expenseDigits }}</span>
@@ -71,16 +79,18 @@ const refundNote = computed(() =>
     <dl class="cl-hero-chips">
       <div class="cl-hero-chip cl-hero-chip--income">
         <dt><span class="cl-hero-chip-mark" aria-hidden="true">+</span><span>收入</span></dt>
-        <dd class="cl-money">{{ incomeText }}</dd>
+        <dd class="cl-money">{{ hidden ? '••••' : incomeText }}</dd>
       </div>
-      <div class="cl-hero-chip" :aria-label="balanceAria">
+      <div class="cl-hero-chip" :aria-label="hidden ? undefined : balanceAria">
         <dt>结余</dt>
-        <dd class="cl-money">{{ balance < 0 ? '−' : '' }}¥{{ formatFen(Math.abs(balance)) }}</dd>
+        <dd v-if="hidden">••••</dd>
+        <dd v-else class="cl-money">{{ balance < 0 ? '−' : '' }}¥{{ formatFen(Math.abs(balance)) }}</dd>
       </div>
     </dl>
     <div v-show="expanded" class="cl-hero-details">
-      <p>{{ balanceStatus }}</p>
-      <p v-if="refunded" class="cl-hero-refund cl-money">{{ refundNote }}</p>
+      <p v-if="hidden">金额已隐藏</p>
+      <p v-else>{{ balanceStatus }}</p>
+      <p v-if="!hidden && refunded" class="cl-hero-refund cl-money">{{ refundNote }}</p>
       <slot />
     </div>
     <slot name="calendar" />
@@ -188,4 +198,14 @@ const refundNote = computed(() =>
 }
 .cl-hero > :is(button, p, dl, .cl-hero-details) { padding-inline: 6px; }
 .cl-hero-chip { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.privacy-toggle {
+  position: absolute;
+  top: 0;
+  left: 102px;
+  min-width: var(--cl-hit-min);
+  min-height: var(--cl-hit-min);
+  display: grid;
+  place-items: center;
+  color: inherit;
+}
 </style>

@@ -47,6 +47,7 @@ function onLabelClick() {
 
     <button
       class="cl-month-label"
+      :data-short="modelValue.slice(2).replace('-', '/')"
       type="button"
       :aria-label="labelAria"
       aria-live="polite"

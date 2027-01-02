@@ -1,20 +1,25 @@
 <script setup lang="ts">
 import { inject, type Ref } from 'vue'
+import { Settings, ChevronLeft } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import BirthdayGiftEntry from './birthday/BirthdayGiftEntry.vue'
 
-defineProps<{ ledger?: boolean; sectionTitle?: string }>()
+defineProps<{ ledger?: boolean; sectionTitle?: string; settings?: boolean; back?: boolean }>()
 const birthdayGiftVisible = inject<Ref<boolean> | null>('birthdayGiftVisible', null)
 const birthdayArchiveVisible = inject<Ref<boolean> | null>('birthdayArchiveVisible', null)
 const openBirthdayGift = inject<(() => void) | null>('openBirthdayGift', null)
 const emit = defineEmits<{
   /** 品牌胶囊被点击（壳据此在首页滚动到顶部） */
   brand: []
+  back: []
 }>()
 </script>
 
 <template>
   <header class="cl-topbar" :class="{ 'home-bar': ledger || sectionTitle }" aria-label="账本顶部导航">
+    <button v-if="back" type="button" class="top-action" aria-label="返回上一页" @click="emit('back')">
+      <ChevronLeft :size="21" aria-hidden="true" />
+    </button>
     <h1 v-if="ledger"><button type="button" @click="emit('brand')">云岫账本</button></h1>
     <span v-else-if="sectionTitle" class="section-title" aria-hidden="true">{{ sectionTitle }}</span>
     <RouterLink
@@ -37,6 +42,9 @@ const emit = defineEmits<{
       :archived="birthdayArchiveVisible ?? false"
       @open="openBirthdayGift?.()"
     />
+    <RouterLink v-if="settings" class="top-action" to="/settings" aria-label="设置">
+      <Settings :size="21" aria-hidden="true" />
+    </RouterLink>
   </header>
 </template>
 
@@ -179,4 +187,28 @@ const emit = defineEmits<{
   }
 }
 .section-title { font-size: clamp(19px, 6vw, 25px); font-weight: var(--cl-weight-bold); white-space: nowrap; }
+.top-action {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--cl-hit-min);
+  height: var(--cl-hit-min);
+  border-radius: 50%;
+  color: var(--cl-text-1);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-1);
+  pointer-events: auto;
+}
+.section-title { flex: 1; }
+.top-action + .section-title { margin-left: 12px; }
+.home-bar :deep(.cl-bday-entry) { margin-right: 4px; }
+@media (max-width: 420px) {
+  .home-bar:has(.cl-bday-entry) { padding-inline: 10px; }
+  .home-bar:has(.cl-bday-entry) h1 { font-size: 20px; }
+}
+@media (max-width: 365px) {
+  .home-bar .section-title, .home-bar h1 { font-size: 18px; }
+  .home-bar:has(.cl-bday-entry) h1 { font-size: 16px; }
+  .home-bar:has(.cl-bday-entry) :deep(.cl-month-label span:first-child) { font-size: 0; }
+  .home-bar:has(.cl-bday-entry) :deep(.cl-month-label)::before { content: attr(data-short); font-size: 13px; }
+}
 </style>

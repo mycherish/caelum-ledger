@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { AudioLines, DatabaseBackup, FileDown, FileUp, Gift, LayoutGrid, RotateCcw, ShieldCheck, Volume2, WalletMinimal } from '@lucide/vue'
 import BottomSheet from '../components/BottomSheet.vue'
+import { useLedgerSession, usePagePosition } from '../composables/useLedgerSession'
 import { themes, useAppearance } from '../composables/useAppearance'
 import { soundEnabled, setSoundEnabled, playRecordSound, unlockRecordAudio } from '../services/record-sound'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -34,6 +35,8 @@ const restoring = ref(false)
 const fileBusy = ref(false)
 const fileDisabled = computed(() => fileBusy.value || !!preview.value)
 const emptyConfirmed = ref(false)
+const session = useLedgerSession()
+const restorePosition = usePagePosition(session, 'settings', ref(''))
 const route = useRoute()
 const router = useRouter()
 const videoManagerOpen = ref(false)
@@ -124,6 +127,8 @@ async function confirmRestore() {
   clearFeedback()
   try {
     await restoreBackup(backup, token)
+    session.reset()
+    await refreshLoans()
     preview.value = null
     emptyConfirmed.value = false
     diagnosticAvailable.value = false
@@ -167,13 +172,18 @@ watch(
   { immediate: true },
 )
 
-onMounted(async () => {
+async function refreshLoans() {
   try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() } catch { loanManagementEnabled.value = false }
+}
+onMounted(async () => {
+  await refreshLoans()
+  await restorePosition()
 })
 let stopSync: (() => void) | undefined
 onMounted(() => {
   stopSync = subscribeLedgerSync((event) => {
     if (event.kind !== 'restore') return
+    void refreshLoans()
     preview.value = null
     emptyConfirmed.value = false
     message.value = '其他页面已恢复账本，当前页面已放弃旧的恢复预览'
@@ -266,10 +276,15 @@ function playSample(kind: 'add' | 'save') {
             @change="toggleLoanManagement"
           />
         </label>
+        <RouterLink v-if="loanManagementEnabled" class="setting-row" to="/loans">
+          <WalletMinimal class="settings-icon icon-teal" aria-hidden="true" />
+          <span><strong>查看借贷明细</strong><small>待收回、逾期及还款记录</small></span><b>›</b>
+        </RouterLink>
       </div>
     </div>
     <div class="settings-group">
       <h2>数据管理</h2>
+      <p v-if="session.hidden.value" class="settings-footnote">已隐藏页面金额。导出的备份和 CSV 仍包含真实金额。</p>
       <div class="settings-card">
         <button class="setting-row" type="button" :disabled="fileDisabled" @click="backup()">
           <DatabaseBackup class="settings-icon icon-blue" aria-hidden="true" /><span><strong>备份账本</strong><small>{{ backupLabel ? `上次生成 · ${backupLabel}` : '导出完整 JSON 数据' }}</small></span><b aria-hidden="true">›</b>

@@ -2,6 +2,7 @@ import type { InjectionKey, Ref } from 'vue'
 
 /** Phase 2.1.3：首页/账本页在真实 click 中同步唤起金额输入的手势上下文。 */
 export interface RecordGestureRequest {
+  initialDate?: string
   editingId?: string
   refundId?: string
 }

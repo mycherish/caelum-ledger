@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import BottomSheet from './BottomSheet.vue'
 import RecordFormFields from './RecordFormFields.vue'
 import RefundPanel from './RefundPanel.vue'
+import { newEntryDate, useLedgerSession } from '../composables/useLedgerSession'
+import type { RecordGestureRequest } from '../composables/useRecordGesture'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
 import { useVisualViewport } from '../composables/useVisualViewport'
 import { isValidLocalTime, localDate, localTime, monthKey } from '../domain/date'
@@ -32,6 +34,7 @@ const props = withDefaults(defineProps<{ editingId?: string; refundId?: string; 
 const emit = defineEmits<{ closed: [] }>()
 const router = useRouter()
 const headerMonth = useHeaderMonth()
+const session = useLedgerSession()
 const keyboard = useVisualViewport()
 const sheet = ref<InstanceType<typeof BottomSheet> | null>(null)
 const formFields = ref<InstanceType<typeof RecordFormFields> | null>(null)
@@ -130,6 +133,9 @@ const saveLabel = computed(() => {
   if (saved.value) return '✓ 已保存'
   if (saving.value) return '保存中…'
   if (refundDraft.value) return refundDraft.value.item ? '保存退款修改' : '确认退款'
+  if (headerMonth && date.value && monthKey(date.value) !== headerMonth.month.value) {
+    return `保存到 ${date.value.replaceAll('-', '.')}`
+  }
   return isEditing.value ? '保存修改' : '保存账单'
 })
 const sheetTitle = computed(() => {
@@ -362,7 +368,7 @@ async function load() {
   }
 }
 
-function resetForGesture(options: { editingId?: string; refundId?: string }) {
+function resetForGesture(options: RecordGestureRequest) {
   gestureSession.value = true
   gestureEditingId.value = options.editingId ?? ''
   gestureRefundId.value = options.refundId ?? ''
@@ -384,7 +390,7 @@ function resetForGesture(options: { editingId?: string; refundId?: string }) {
   type.value = 'expense'
   amount.value = ''
   categoryId.value = firstCategoryId('expense')
-  date.value = localDate()
+  date.value = newEntryDate(options.editingId ? '' : options.initialDate ?? '')
   time.value = localTime()
   project.value = ''
   note.value = ''
@@ -404,7 +410,7 @@ function resetForGesture(options: { editingId?: string; refundId?: string }) {
  *   3) input.focus() 同步执行，保留 iOS 的 user gesture 上下文；
  *   4) 之后才发起异步 load()，只增量填充分类/回填，不替换 input、不再次 focus。
  */
-function openFromGesture(options: { editingId?: string; refundId?: string } = {}): boolean {
+function openFromGesture(options: RecordGestureRequest = {}): boolean {
   if (open.value || busy.value) return false
   resetForGesture(options)
   open.value = true
@@ -465,7 +471,9 @@ function onTypeChange(next: TransactionType) {
   categoryId.value = firstCategoryId(next)
 }
 
-function confirmSaved() {
+function confirmSaved(rowKey: string) {
+  session.savedRow.value = rowKey
+  headerMonth?.set(monthKey(date.value))
   saved.value = true
   playRecordSound('save')
   pendingNav.value = { path: '/', query: { saved: '1' } }
@@ -484,10 +492,10 @@ async function save() {
         amount: amountFen.value as number, date: date.value, time: time.value,
         note: note.value,
       }
-      if (refundDraft.value.item) await refundRepository.save(refundInput, refundDraft.value.item)
-      else await refundRepository.save(refundInput)
-      headerMonth?.set(monthKey(date.value))
-      confirmSaved()
+      const id = refundDraft.value.item
+        ? await refundRepository.save(refundInput, refundDraft.value.item)
+        : await refundRepository.save(refundInput)
+      confirmSaved(`refund:${id}`)
     } catch (error) {
       reportSaveError(error instanceof Error ? error.message : '')
     } finally {
@@ -512,7 +520,7 @@ async function save() {
     {
       createId,
       save: ledgerRepository.save,
-      navigate: confirmSaved,
+      navigate: item => confirmSaved(`${item.type}:${item.id}`),
       setSaving: (value) => { saving.value = value },
       setError: reportSaveError,
     },
@@ -592,10 +600,13 @@ function discardDraft() {
 
 function onClosed() {
   saved.value = false
-  const target = pendingNav.value ?? { path: '/' }
+  const target = pendingNav.value ?? { path: props.latent ? session.recordFrom.value : '/' }
   pendingNav.value = null;
   // 已被浏览器返回等外部导航带走时不再 push，避免多压一条历史记录
-  if (router.currentRoute.value.meta.overlay) void router.push(target)
+  if (router.currentRoute.value.meta.overlay) {
+    if (!target.query && props.latent && window.history.state?.back === target.path) router.back()
+    else void router.replace(target)
+  }
   emit('closed')
 }
 

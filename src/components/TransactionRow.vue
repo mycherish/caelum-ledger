@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLedgerSession } from '../composables/useLedgerSession'
 import { computed } from 'vue'
 import CategoryIcon from './CategoryIcon.vue'
 import { formatFen } from '../domain/money'
@@ -11,6 +12,7 @@ import type { LedgerEntry, RefundSummary } from '../domain/types'
  * 整行是唯一的编辑入口（点击打开记账 Sheet）；删除在 1.4.4 已迁移到编辑态头部，
  * 列表行不再提供删除按钮（避免误触与重复入口）。
  */
+const { hidden } = useLedgerSession()
 const props = defineProps<{
   id: string
   /** 分类名 */
@@ -47,7 +49,7 @@ const subtitle = computed(() => {
   const summary = props.refundSummary
   if (props.loanPrincipal) parts.push(loanPrincipalLabel(props.loanPrincipal.movement))
   else if (props.type === 'refund') parts.push('退款')
-  if (summary) {
+  if (summary && !hidden.value) {
     parts.push(summary.remaining === 0 ? '已全额退款' : `已退 ¥${formatFen(summary.refunded)}`)
     if (summary.count > 1) parts.push(`${summary.count} 次`)
   }
@@ -61,8 +63,8 @@ const typeLabel = computed(() =>
     ? loanPrincipalLabel(props.loanPrincipal.movement)
     : ({ income: '收入', expense: '支出', refund: '退款' })[props.type],
 )
-const amountText = computed(() => props.loanPrincipal ? `↔¥${formatFen(props.amount)}` : signedFen(props.amount, props.type))
-const rowAria = computed(() => `编辑：${displayName.value}，${subtitle.value || noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
+const amountText = computed(() => hidden.value ? '••••' : props.loanPrincipal ? `↔¥${formatFen(props.amount)}` : signedFen(props.amount, props.type))
+const rowAria = computed(() => hidden.value ? `${displayName.value}，金额已隐藏` : `编辑：${displayName.value}，${subtitle.value || noteLabel.value}，${typeLabel.value} ${formatFen(props.amount)} 元`)
 </script>
 
 <template>

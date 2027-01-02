@@ -18,7 +18,7 @@ import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
 import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
 import { requestApplicationUpdate, subscribeLedgerSync } from './services/ledger-sync'
-import { settingsRepository } from './repositories/settings'
+import { provideLedgerSession } from './composables/useLedgerSession'
 
 const integrityWarning = ref('')
 const stale = ref(false)
@@ -66,15 +66,23 @@ const showMonth = computed(() => !isBare.value && (route.path === '/' || route.p
 const headerMonth = provideHeaderMonth()
 const headerMonthValue = headerMonth.month
 
-/* 空账本时隐藏 FAB（LedgerView 会把空态写进来），避免两个等价主操作 */
-const ledgerEmpty = ref(false)
-provide('ledgerEmpty', ledgerEmpty)
-const loanManagementEnabled = ref(false)
-const showFab = computed(() => route.path !== '/import' && (!(route.path === '/' && ledgerEmpty.value) || loanManagementEnabled.value))
-async function refreshLoanFeature() {
-  try { loanManagementEnabled.value = await settingsRepository.getLoanManagementEnabled() }
-  catch { loanManagementEnabled.value = false }
+const session = provideLedgerSession(scrollRef)
+const { hidden, settingsFrom } = session
+const showFab = computed(() => route.path !== '/import')
+const sectionTitle = computed(() => {
+  if (route.path === '/statistics') return '收支统计'
+  if (route.path === '/settings') return '设置'
+  return undefined
+})
+function leaveSettings() {
+  if (window.history.state?.back === settingsFrom.value) router.back()
+  else void router.replace(settingsFrom.value)
 }
+const protectedPage = computed(() => hidden.value && (
+  ['/loans', '/statistics', '/import'].includes(route.path)
+  || (isBare.value && Boolean(route.query.id || route.query.refundId))
+))
+
 /* ── Phase 2.1.3：常驻预挂载记账 Modal，真实点击手势内同步 showModal + focus 金额输入 ──
  * 路由挂载 RecordView/RecordSheet 需要先等路由 + 异步 load；届时 iOS 已过 user gesture 窗口。
  * 这里让 App 常驻一个 latent RecordSheet（金额表单预先在 closed dialog 中），FAB/空态/编辑入口
@@ -89,6 +97,10 @@ function openRecordFromGesture(options: RecordGestureRequest = {}): boolean {
   const sheet = gestureSheet.value
   if (!sheet) return false
   gestureActive.value = true
+  session.recordFrom.value = route.path
+  if (route.path === '/' && !options.editingId) {
+    options = { ...options, initialDate: session.state(headerMonthValue.value).selectedDate }
+  }
   const opened = sheet.openFromGesture(options)
   if (!opened) {
     gestureActive.value = false
@@ -117,7 +129,7 @@ function onGestureClosed() {
   if (gestureActive.value && !route.path.startsWith('/record')) gestureActive.value = false
 }
 
-/* 手势板由常驻实例关闭时，RecordSheet.onClosed 会自己回推 '/'；这里等路由真正离开 /record 后
+/* 手势板由常驻实例关闭时，RecordSheet.onClosed 会返回来源页；这里等路由真正离开 /record 后
  * 再释放 active，避免路由板在同一帧重复挂载第二个 Sheet。浏览器返回没有先 close 的情况则补关常驻板。 */
 watch(
   () => route.path,
@@ -184,15 +196,12 @@ function onBrandClick() {
   scrollRef.value?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
 }
 
-/* 页面切换时把唯一滚动容器复位（内层滚动不会像 document 那样自动归零）。
-   Sheet 只是覆盖层：进出 /record 时账本页常驻，保持原滚动位置，不复位。 */
-watch(
-  () => route.path,
-  (to, from) => {
-    if (to.startsWith('/record') || from.startsWith('/record')) return
-    scrollRef.value?.scrollTo({ top: 0 })
-  },
-)
+watch(() => route.path, (to, from) => {
+  if (to === '/settings' && (from === '/' || from === '/statistics')) settingsFrom.value = from
+  if (!to.startsWith('/record') && !(from.startsWith('/record') && to === '/')) {
+    if (scrollRef.value) scrollRef.value.scrollTop = 0
+  }
+}, { flush: 'post' })
 
 /* ---- PWA 更新提示：机制不变，只换外观 ---- */
 const updating = ref(false)
@@ -236,20 +245,23 @@ async function applyUpdate() {
   }
 }
 
-let stopLoanSync: (() => void) | undefined
+let stopSessionSync: (() => void) | undefined
 onMounted(() => {
   window.setTimeout(warmRecordAudio, 350)
-  void refreshLoanFeature()
-  stopLoanSync = subscribeLedgerSync((event) => {
-    if (event.kind === 'mutation' || event.kind === 'restore') void refreshLoanFeature()
+  stopSessionSync = subscribeLedgerSync((event) => {
+    if (event.kind === 'restore') session.reset()
   })
 })
-onUnmounted(() => stopLoanSync?.())
+onUnmounted(() => stopSessionSync?.())
 </script>
 
 <template>
   <div class="cl-app" :class="{ 'cl-app--ledger': route.matched[0]?.path === '/', 'cl-app--overview': ['/statistics', '/settings'].includes(route.path) }">
-    <AppTopBar v-if="!isBare" :ledger="route.path === '/'" :section-title="route.path === '/statistics' ? '收支统计' : route.path === '/settings' ? '设置' : undefined" @brand="onBrandClick">
+    <AppTopBar
+      v-if="!isBare" :settings="showMonth" :back="route.path === '/settings'"
+      :ledger="route.path === '/'" :section-title="sectionTitle"
+      @brand="onBrandClick" @back="leaveSettings"
+    >
       <template #month>
         <MonthStepper
           v-if="showMonth"
@@ -263,8 +275,14 @@ onUnmounted(() => stopLoanSync?.())
 
     <main ref="scrollRef" class="cl-scroll">
       <div class="cl-page">
-        <p v-if="integrityWarning" class="cl-update-banner" role="alert">{{ integrityWarning }}</p>
-        <RouterView />
+        <p v-if="integrityWarning" class="cl-update-banner" role="alert">{{ hidden ? '账本数据有异常，请在设置中核查。' : integrityWarning }}</p>
+        <section v-if="protectedPage" class="cl-empty">
+          <h2 class="cl-empty-title">金额已隐藏</h2>
+          <p class="cl-empty-copy">显示金额后可查看{{ route.path === '/statistics' ? '收支图表和项目排行' : route.path === '/loans' ? '借贷明细' : isBare ? '账单详情' : '导入预览' }}。</p>
+          <button type="button" class="cl-button cl-button--primary" @click="hidden = false">显示金额</button>
+          <button v-if="isBare" type="button" class="cl-button" @click="router.replace('/')">返回账本</button>
+        </section>
+        <RouterView v-else />
       </div>
     </main>
 
