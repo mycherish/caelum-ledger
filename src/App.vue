@@ -5,6 +5,8 @@ import { categoryIntegrity, db, reconcileCategories, STALE_DATABASE_MESSAGE } fr
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRegisterSW } from 'virtual:pwa-register/vue'
+import LedgerPane from './components/LedgerPane.vue'
+import { useGestureGuide } from './composables/useGestureGuide'
 import AppTabBar from './components/AppTabBar.vue'
 import RecordSheet from './components/RecordSheet.vue'
 import { RECORD_GESTURE_CONTEXT, type RecordGestureRequest } from './composables/useRecordGesture'
@@ -70,7 +72,13 @@ const headerMonthValue = headerMonth.month
 
 const session = provideLedgerSession(scrollRef)
 const swipePages = useShortcut('pages')
-const { compact, hint, pageDown, scrolling, onScroll, resetDock } = usePageGestures()
+const { compact, pager, pageDown, scrolling, onScroll, resetDock } = usePageGestures()
+const { panes, current, progress, offset } = pager
+function paneStyle(path: string) {
+  if (!offset.value) return
+  const base = current.value === path ? 0 : path === '/' ? -100 : 100
+  return { transform: 'translate3d(calc(' + base + '% + ' + offset.value + 'px),0,0)' }
+}
 const { hidden, settingsFrom } = session
 const showFab = computed(() => route.path !== '/import')
 const sectionTitle = computed(() => {
@@ -197,14 +205,11 @@ function prefersReducedMotion() {
 function onBrandClick() {
   // 已在首页：滚动到顶部，不重新加载；在别的页面：交给 RouterLink 正常跳转
   if (route.path !== '/') return
-  scrollRef.value?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  document.querySelector('.cl-scroll:not([inert])')?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
 }
 
 watch(() => route.path, (to, from) => {
   if (to === '/settings' && (from === '/' || from === '/statistics')) settingsFrom.value = from
-  if (!to.startsWith('/record') && !(from.startsWith('/record') && to === '/')) {
-    if (scrollRef.value) scrollRef.value.scrollTop = 0
-  }
 }, { flush: 'post' })
 
 /* ---- PWA 更新提示：机制不变，只换外观 ---- */
@@ -257,6 +262,8 @@ onMounted(() => {
   })
 })
 onUnmounted(() => stopSessionSync?.())
+const { message, lift } = useGestureGuide(pager, computed(() =>
+  birthdayOpen.value || stale.value || needRefresh.value || !!integrityWarning.value || !!updateError.value))
 </script>
 
 <template>
@@ -277,23 +284,28 @@ onUnmounted(() => stopSessionSync?.())
       </template>
     </AppTopBar>
 
-    <main ref="scrollRef" class="cl-scroll" @scroll.passive="onScroll"
+    <RouterView v-slot="{ Component }">
+    <LedgerPane v-for="path in panes" :key="path" :inert="path !== current"
+      :style="paneStyle(path)" :class="{ 'pane-layer': panes.length > 1 }"
+      @scroll.passive="path === current && onScroll($event)"
       @wheel.passive="scrolling" @touchmove.passive="scrolling" @focusin="resetDock">
       <div class="cl-page" :class="{ 'quick-pages': swipePages }" @pointerdown="pageDown">
         <p v-if="integrityWarning" class="cl-update-banner" role="alert">{{ hidden ? '账本数据有异常，请在设置中核查。' : integrityWarning }}</p>
-        <section v-if="protectedPage" class="cl-empty">
+        <section v-if="path === current ? protectedPage : hidden && path === '/statistics'" class="cl-empty">
           <h2 class="cl-empty-title">金额已隐藏</h2>
-          <p class="cl-empty-copy">显示金额后可查看{{ route.path === '/statistics' ? '收支图表和项目排行' : route.path === '/loans' ? '借贷明细' : isBare ? '账单详情' : '导入预览' }}。</p>
+          <p class="cl-empty-copy">显示金额后可查看{{ path === '/statistics' ? '收支图表和项目排行' : route.path === '/loans' ? '借贷明细' : isBare ? '账单详情' : '导入预览' }}。</p>
           <button type="button" class="cl-button cl-button--primary" @click="hidden = false">显示金额</button>
           <button v-if="isBare" type="button" class="cl-button" @click="router.replace('/')">返回账本</button>
         </section>
-        <RouterView v-else />
+        <component v-else :is="path === current ? Component : router.resolve(path).matched[0]?.components?.default" />
       </div>
-    </main>
+    </LedgerPane>
+    </RouterView>
 
     <div v-if="!isBare" class="cl-tabbar-fade" aria-hidden="true" />
-    <span v-if="hint" aria-hidden="true" class="swipe-hint" :class="{ left: hint === '账本' }">{{ hint }}</span>
-    <AppTabBar v-if="!isBare" :compact="compact" @focusin="resetDock" :show-fab="showFab" @add="openQuickAdd" />
+    <span v-if="showMonth" class="pager-dots" :style="{ '--phase': progress }" aria-hidden="true"><i /><i /></span>
+    <span v-if="message" class="gesture-guide" role="status">{{ message }}</span>
+    <AppTabBar v-if="!isBare" :progress="showMonth ? progress : undefined" :lift="lift" :compact="compact" @focusin="resetDock" :show-fab="showFab" @add="openQuickAdd" />
 
     <div class="cl-overlay-host">
       <div v-if="stale" class="cl-update-banner" role="alert">{{ STALE_DATABASE_MESSAGE }}</div>
@@ -360,12 +372,40 @@ onUnmounted(() => stopSessionSync?.())
 .quick-pages :is(.cl-day, .ledger-empty, .stats-overview, .stats-panel, .cl-empty) {
   touch-action: pan-y pinch-zoom;
 }
-.swipe-hint {
+.pane-layer { position: absolute; inset: 0; will-change: transform; }
+.pager-dots {
   position: fixed;
-  inset: 50% 10px auto auto;
+  z-index: var(--cl-z-tabbar);
+  left: 50%;
+  bottom: calc(var(--cl-safe-bottom) + var(--cl-tabbar-inset) + var(--cl-tabbar-height) + 3px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
   pointer-events: none;
-  color: var(--cl-text-4);
-  font-size: .8125rem;
+  background: var(--cl-bg-elevated);
+  padding: 4px 7px;
+  border-radius: 20px;
 }
-.swipe-hint.left { left: 10px; right: auto; }
+.pager-dots i {
+  width: calc(5px + var(--weight) * 13px);
+  height: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cl-accent) calc(100% * var(--weight)), var(--cl-text-4));
+}
+.pager-dots i:first-child { --weight: calc(1 - var(--phase)); }
+.pager-dots i:last-child { --weight: var(--phase); }
+.gesture-guide {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--cl-safe-bottom) + var(--cl-tabbar-inset) + var(--cl-tabbar-height) + 24px);
+  z-index: var(--cl-z-tabbar);
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--cl-accent-fill);
+  color: var(--cl-on-accent);
+  border-radius: 24px;
+  padding: 9px 16px;
+  font-size: .875rem;
+}
 </style>

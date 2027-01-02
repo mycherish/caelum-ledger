@@ -63,6 +63,10 @@ export function useLedgerSession() {
   return inject(key, null) ?? provideLedgerSession(ref(null))
 }
 
+export function providePaneSession(scroll: Ref<HTMLElement | null>) {
+  provide(key, { ...useLedgerSession(), scroll })
+}
+
 export function newEntryDate(selected: string, today = localDate()) {
   return selected && isValidLocalDate(selected) && selected <= today ? selected : today
 }

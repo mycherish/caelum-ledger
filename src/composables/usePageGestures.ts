@@ -1,15 +1,16 @@
 import { ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { cancelGesture, dragging, useShortcut, reached, reduceMotion, slide, useDrag } from './useLedgerGestures'
+import { usePager } from './usePager'
+import { useRoute } from 'vue-router'
+import { cancelGesture, dragging, useShortcut, reduceMotion, useDrag } from './useLedgerGestures'
 
 export function usePageGestures() {
   const route = useRoute()
-  const router = useRouter()
+  const pager = usePager()
   const start = useDrag()
   const shrink = useShortcut('compact')
   const swipe = useShortcut('pages')
   const compact = ref(false)
-  const hint = ref('')
+
   let previous = 0
   let travel = 0
   let userScrollUntil = 0
@@ -63,23 +64,7 @@ export function usePageGestures() {
     for (let node = target; node && node !== page; node = node.parentElement!) {
       if (node.scrollWidth > node.clientWidth && /auto|scroll/.test(getComputedStyle(node).overflowX)) return
     }
-    const sign = ledger ? -1 : 1
-    const threshold = page.clientWidth / 4
-    const motion = slide(page, 'x', 92)
-    start(event, {
-      axis: 'x',
-      draw(x) {
-        motion.draw(sign * x > 0 ? x : x * .08)
-        hint.value = sign * x > 32 ? (ledger ? '统计' : '账本') : ''
-      },
-      end(x, speed, cancelled) {
-        hint.value = ''
-        motion.reset()
-        if (cancelled || !reached(sign * x, sign * speed, threshold, 40, .6)) return
-        if (!ledger && window.history.state?.back === '/') router.back()
-        else void router.push(ledger ? '/statistics' : '/')
-      },
-    })
+    start(event, pager.drag(page.parentElement?.clientWidth || page.clientWidth))
   }
-  return { compact, hint, pageDown, scrolling, onScroll, resetDock }
+  return { compact, pager, pageDown, scrolling, onScroll, resetDock }
 }

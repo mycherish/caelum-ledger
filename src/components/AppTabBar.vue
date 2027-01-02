@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { rememberGesture } from '../composables/useGestureGuide'
 import { useShortcut, reached, slide, useDrag } from '../composables/useLedgerGestures'
 import { RouterLink, useRouter } from 'vue-router'
 
 const props = withDefaults(
   defineProps<{
     /** 导入预览中不打开记账面板（05 §3.5） */
+    progress?: number
+    lift?: boolean
     compact?: boolean
     showFab?: boolean
   }>(),
@@ -30,14 +33,18 @@ function dockDown(event: PointerEvent) {
     end(y, speed, cancelled) {
       motion.reset()
       // 保留真实 pointerup 调用栈，绝不等回弹、路由或 nextTick。
-      if (!cancelled && reached(-y, -speed, 48)) emit('add')
+      if (!cancelled && reached(-y, -speed, 48)) {
+        emit('add')
+        rememberGesture('dock')
+      }
     },
   })
 }
 </script>
 
 <template>
-  <nav class="cl-tabbar cl-glass-nav" aria-label="主导航" :class="{ compact, quick: gestures && showFab }"
+  <nav class="cl-tabbar cl-glass-nav" aria-label="主导航" :style="{ '--phase': progress }"
+    :class="{ paging: progress !== undefined, lift, compact, quick: gestures && showFab }"
     @pointerdown="dockDown" @contextmenu="gestures && showFab && $event.preventDefault()">
     <RouterLink :draggable="gestures && showFab ? false : undefined" class="cl-tab" active-class="cl-tab--active" to="/">
       <svg class="cl-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -60,6 +67,7 @@ function dockDown(event: PointerEvent) {
       </svg>
       <span class="cl-tab-label">统计</span>
     </RouterLink>
+
 
   </nav>
 </template>
@@ -217,4 +225,21 @@ function dockDown(event: PointerEvent) {
   .compact:not(:focus-within) .cl-tab-label { opacity: 0; transform: translateY(-5px); }
   .compact:not(:focus-within) .cl-tab-icon { transform: translateY(9px); }
 }
+.paging .cl-tab::before { opacity: 0; }
+.paging::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 5px auto 5px 6px;
+  width: calc((100% - 12px - var(--cl-fab-size) - 2 * var(--cl-space-1)) / 2);
+  transform: translateX(calc(var(--phase) * (100% + var(--cl-fab-size) + 2 * var(--cl-space-1))));
+  border-radius: var(--cl-radius-pill);
+  background: var(--cl-tab-active-bg);
+  box-shadow: inset 0 0 0 1px var(--cl-tab-active-border);
+}
+.paging .cl-tab, .paging .cl-fab { position: relative; z-index: 1; }
+.paging.compact:not(:focus-within)::after { scale: .58 .8; transform-origin: calc(50% + var(--phase) * (100% + var(--cl-fab-size) + 2 * var(--cl-space-1))) center; }
+.lift .cl-fab { animation: guide-rise 800ms ease-in-out; }
+@keyframes guide-rise { 45% { translate: 0 -9px; } 75% { translate: 0 2px; } }
 </style>

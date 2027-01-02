@@ -3,6 +3,7 @@ import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from
 import { AudioLines, DatabaseBackup, FileDown, FileUp, Gift, LayoutGrid, RotateCcw, ShieldCheck, Volume2, WalletMinimal } from '@lucide/vue'
 import BottomSheet from '../components/BottomSheet.vue'
 import { useLedgerSession, usePagePosition } from '../composables/useLedgerSession'
+import { replayGuide } from '../composables/useGestureGuide'
 import { enabled, gestureLabels, gestures, setGestures, setShortcut } from '../composables/useLedgerGestures'
 import { themes, useAppearance } from '../composables/useAppearance'
 import { soundEnabled, setSoundEnabled, playRecordSound, unlockRecordAudio } from '../services/record-sound'
@@ -273,6 +274,8 @@ function playSample(kind: 'add' | 'save') {
         </label>
         <details v-if="gestures" class="gesture-options">
           <summary>自定义手势</summary>
+          <button v-if="enabled('pages') || enabled('dock')" class="setting-row" type="button"
+            @click="replayGuide(); router.push('/')">重播手势引导</button>
           <label v-for="(label, area) in gestureLabels" :key="area" class="setting-row feature-toggle-row">
             <span>{{ label }}</span>
             <input class="cl-toggle" type="checkbox" role="switch" :checked="enabled(area)"
