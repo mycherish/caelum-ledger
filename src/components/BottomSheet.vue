@@ -252,6 +252,7 @@ onBeforeUnmount(() => {
     @close="onNativeClose"
   >
     <div ref="panelRef" class="cl-sheet-panel" tabindex="-1">
+      <slot name="handle" />
       <header class="cl-sheet-head">
         <button ref="cancelRef" class="cl-sheet-cancel" type="button" @click="requestClose('cancel')">{{ cancelLabel ?? '取消' }}</button>
         <h2 :id="titleId" class="cl-sheet-title" :class="{ 'cl-visually-hidden': $slots.center }">{{ title }}</h2>

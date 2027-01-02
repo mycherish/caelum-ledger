@@ -9,7 +9,7 @@
    ============================================================================ */
 
 /* ── Liquid Glass（白名单） ─────────────────────────────────────────────── */
-.cl-glass-nav,
+.cl-glass-nav::before,
 .cl-glass-panel,
 .cl-glass-toast {
   background: var(--cl-glass-bg);

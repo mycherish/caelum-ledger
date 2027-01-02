@@ -18,6 +18,8 @@ import { BIRTHDAY_AUTO_SHOWN_KEY, BIRTHDAY_DATE } from './domain/birthday'
 import { birthdayVideoRepository } from './repositories/birthday-video'
 import { provideHeaderMonth } from './composables/useHeaderMonth'
 import { requestApplicationUpdate, subscribeLedgerSync } from './services/ledger-sync'
+import { useShortcut } from './composables/useLedgerGestures'
+import { usePageGestures } from './composables/usePageGestures'
 import { provideLedgerSession } from './composables/useLedgerSession'
 
 const integrityWarning = ref('')
@@ -67,6 +69,8 @@ const headerMonth = provideHeaderMonth()
 const headerMonthValue = headerMonth.month
 
 const session = provideLedgerSession(scrollRef)
+const swipePages = useShortcut('pages')
+const { compact, hint, pageDown, scrolling, onScroll, resetDock } = usePageGestures()
 const { hidden, settingsFrom } = session
 const showFab = computed(() => route.path !== '/import')
 const sectionTitle = computed(() => {
@@ -273,8 +277,9 @@ onUnmounted(() => stopSessionSync?.())
       </template>
     </AppTopBar>
 
-    <main ref="scrollRef" class="cl-scroll">
-      <div class="cl-page">
+    <main ref="scrollRef" class="cl-scroll" @scroll.passive="onScroll"
+      @wheel.passive="scrolling" @touchmove.passive="scrolling" @focusin="resetDock">
+      <div class="cl-page" :class="{ 'quick-pages': swipePages }" @pointerdown="pageDown">
         <p v-if="integrityWarning" class="cl-update-banner" role="alert">{{ hidden ? '账本数据有异常，请在设置中核查。' : integrityWarning }}</p>
         <section v-if="protectedPage" class="cl-empty">
           <h2 class="cl-empty-title">金额已隐藏</h2>
@@ -287,7 +292,8 @@ onUnmounted(() => stopSessionSync?.())
     </main>
 
     <div v-if="!isBare" class="cl-tabbar-fade" aria-hidden="true" />
-    <AppTabBar v-if="!isBare" :show-fab="showFab" @add="openQuickAdd" />
+    <span v-if="hint" aria-hidden="true" class="swipe-hint" :class="{ left: hint === '账本' }">{{ hint }}</span>
+    <AppTabBar v-if="!isBare" :compact="compact" @focusin="resetDock" :show-fab="showFab" @add="openQuickAdd" />
 
     <div class="cl-overlay-host">
       <div v-if="stale" class="cl-update-banner" role="alert">{{ STALE_DATABASE_MESSAGE }}</div>
@@ -348,4 +354,18 @@ onUnmounted(() => stopSessionSync?.())
 .cl-update-banner button:disabled {
   opacity: 0.6;
 }
+</style>
+
+<style>
+.quick-pages :is(.cl-day, .ledger-empty, .stats-overview, .stats-panel, .cl-empty) {
+  touch-action: pan-y pinch-zoom;
+}
+.swipe-hint {
+  position: fixed;
+  inset: 50% 10px auto auto;
+  pointer-events: none;
+  color: var(--cl-text-4);
+  font-size: .8125rem;
+}
+.swipe-hint.left { left: 10px; right: auto; }
 </style>

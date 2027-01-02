@@ -115,7 +115,7 @@
 }
 
 /* 统计滚动与图表交互时，底栏使用同色材质，避免逐帧模糊下面的内容。 */
-.cl-app--overview .cl-glass-nav {
+.cl-app--overview .cl-glass-nav::before {
   background: var(--cl-surface-translucent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

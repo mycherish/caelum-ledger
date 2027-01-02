@@ -3,6 +3,7 @@ import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from
 import { AudioLines, DatabaseBackup, FileDown, FileUp, Gift, LayoutGrid, RotateCcw, ShieldCheck, Volume2, WalletMinimal } from '@lucide/vue'
 import BottomSheet from '../components/BottomSheet.vue'
 import { useLedgerSession, usePagePosition } from '../composables/useLedgerSession'
+import { enabled, gestureLabels, gestures, setGestures, setShortcut } from '../composables/useLedgerGestures'
 import { themes, useAppearance } from '../composables/useAppearance'
 import { soundEnabled, setSoundEnabled, playRecordSound, unlockRecordAudio } from '../services/record-sound'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -265,6 +266,20 @@ function playSample(kind: 'add' | 'save') {
             @change="setReducedMotion(($event.target as HTMLInputElement).checked)" />
         </label>
         <label class="setting-row feature-toggle-row">
+          <LayoutGrid class="settings-icon icon-purple" aria-hidden="true" />
+          <span><strong>启用快捷手势</strong><small>关闭后仍可点按所有功能</small></span>
+          <input class="cl-toggle" type="checkbox" role="switch" :checked="gestures" aria-label="启用快捷手势"
+            @change="setGestures(($event.target as HTMLInputElement).checked)" />
+        </label>
+        <details v-if="gestures" class="gesture-options">
+          <summary>自定义手势</summary>
+          <label v-for="(label, area) in gestureLabels" :key="area" class="setting-row feature-toggle-row">
+            <span>{{ label }}</span>
+            <input class="cl-toggle" type="checkbox" role="switch" :checked="enabled(area)"
+              @change="setShortcut(area, ($event.target as HTMLInputElement).checked)" />
+          </label>
+        </details>
+        <label class="setting-row feature-toggle-row">
           <WalletMinimal class="settings-icon icon-teal" aria-hidden="true" /><span><strong>借贷管理</strong><small>记录借出款、部分归还及待收回金额</small></span>
           <input
             class="cl-toggle"
@@ -422,6 +437,8 @@ function playSample(kind: 'add' | 'save') {
   line-height: 1;
   font-weight: var(--cl-weight-regular);
 }
+.gesture-options { font-size: .875rem; border-block: var(--cl-hairline) solid var(--cl-line); }
+.gesture-options summary { padding-inline: 16px; line-height: 44px; cursor: pointer; }
 .feature-toggle-row { cursor: pointer; }
 .settings-card .setting-row:active { background: var(--cl-fill-1); }
 .settings-card .file-row:focus-within { outline: 2px solid var(--cl-accent); outline-offset: -2px; }

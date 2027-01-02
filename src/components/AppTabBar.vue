@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { useShortcut, reached, slide, useDrag } from '../composables/useLedgerGestures'
+import { RouterLink, useRouter } from 'vue-router'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** 导入预览中不打开记账面板（05 §3.5） */
+    compact?: boolean
     showFab?: boolean
   }>(),
   { showFab: true },
@@ -13,11 +15,31 @@ const emit = defineEmits<{
   /** 「记一笔」被点击（壳负责跳转 / 打开 Sheet） */
   add: []
 }>()
+const router = useRouter()
+const gestures = useShortcut('dock')
+const start = useDrag()
+function dockDown(event: PointerEvent) {
+  if (!gestures.value || !props.showFab || document.querySelector('dialog[open]')) return
+  const bar = event.currentTarget as HTMLElement
+  const motion = slide(bar, 'y', 30)
+  start(event, {
+    axis: 'y',
+    hold: (event.target as Element).closest('.cl-tab:first-of-type')
+      ? () => { void router.push('/settings') } : undefined,
+    draw: y => motion.draw(Math.min(0, y * .55)),
+    end(y, speed, cancelled) {
+      motion.reset()
+      // 保留真实 pointerup 调用栈，绝不等回弹、路由或 nextTick。
+      if (!cancelled && reached(-y, -speed, 48)) emit('add')
+    },
+  })
+}
 </script>
 
 <template>
-  <nav class="cl-tabbar cl-glass-nav" aria-label="主导航">
-    <RouterLink class="cl-tab" active-class="cl-tab--active" to="/">
+  <nav class="cl-tabbar cl-glass-nav" aria-label="主导航" :class="{ compact, quick: gestures && showFab }"
+    @pointerdown="dockDown" @contextmenu="gestures && showFab && $event.preventDefault()">
+    <RouterLink :draggable="gestures && showFab ? false : undefined" class="cl-tab" active-class="cl-tab--active" to="/">
       <svg class="cl-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="5" y="3.5" width="14" height="17" rx="2.5" />
         <path d="M8.5 8.5h7M8.5 12.5h7M8.5 16.5h4" />
@@ -31,7 +53,7 @@ const emit = defineEmits<{
       </svg>
     </button>
 
-    <RouterLink class="cl-tab" active-class="cl-tab--active" to="/statistics">
+    <RouterLink :draggable="gestures && showFab ? false : undefined" class="cl-tab" active-class="cl-tab--active" to="/statistics">
       <svg class="cl-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4.5 19.5h15" />
         <path d="M8.5 16V11M12.5 16V6.5M16.5 16v-3" />
@@ -171,5 +193,28 @@ const emit = defineEmits<{
 .cl-tabbar:has(.cl-fab) .cl-tab::before {
   inset: 0;
   border-radius: var(--cl-radius-pill);
+}
+.cl-tabbar { border: 1px solid transparent; }
+.cl-tabbar::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.quick { touch-action: pinch-zoom; -webkit-touch-callout: none; user-select: none; }
+.quick .cl-tab { -webkit-touch-callout: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .cl-tabbar::before,
+  .cl-tab-label,
+  .cl-tab-icon,
+  .cl-tab::before {
+    transition: transform var(--cl-dur-state) ease-out, opacity var(--cl-dur-state) ease-out;
+  }
+  .compact:not(:focus-within)::before { transform: scale(.86, .82); box-shadow: var(--cl-shadow-1); }
+  .compact:not(:focus-within) .cl-tab::before { transform: scale(.58, .8); }
+  .compact:not(:focus-within) .cl-tab-label { opacity: 0; transform: translateY(-5px); }
+  .compact:not(:focus-within) .cl-tab-icon { transform: translateY(9px); }
 }
 </style>

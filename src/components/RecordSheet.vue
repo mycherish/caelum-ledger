@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import BottomSheet from './BottomSheet.vue'
 import RecordFormFields from './RecordFormFields.vue'
 import RefundPanel from './RefundPanel.vue'
+import { useShortcut, reached, slide, useDrag } from '../composables/useLedgerGestures'
 import { newEntryDate, useLedgerSession } from '../composables/useLedgerSession'
 import type { RecordGestureRequest } from '../composables/useRecordGesture'
 import { useHeaderMonth } from '../composables/useHeaderMonth'
@@ -570,6 +571,33 @@ function closeSheet() {
 }
 
 /* ---- 关闭请求：删除确认态先回编辑；有草稿先出「放弃」bar ---- */
+const gestures = useShortcut('sheet')
+const startPull = useDrag()
+function pullDown(event: PointerEvent) {
+  const handle = event.currentTarget as HTMLElement
+  const panel = handle.closest<HTMLElement>('dialog.cl-sheet--record')
+  if (!panel || busy.value || pendingClose.value || externalChange.value) return
+  // document 的 pointerdown 会随后收键盘。当前这一划只退键盘，不叠加退出。
+  const keyboard = keyboardInset.value > 0 || document.activeElement?.matches('input, textarea, select, [contenteditable]')
+  const seq = loadSeq
+  const motion = slide(panel, 'y', 280)
+  const threshold = panel.clientHeight / 4
+  startPull(event, {
+    axis: 'y',
+    draw(y) { if (!keyboard) motion.draw(Math.max(0, y)) },
+    end(y, speed, cancelled) {
+      const rebound = motion.reset()
+      if (keyboard || cancelled || busy.value || !reached(y, speed, threshold, 48, .65)) return
+      function request() {
+        if (seq === loadSeq && open.value && !pendingClose.value && !externalChange.value) onCloseRequest()
+      }
+      if (isDirty.value && rebound && mode.value === 'edit') {
+        rebound.addEventListener('finish', request, { once: true })
+      } else request()
+    },
+  })
+}
+
 function onCloseRequest() {
   if (busy.value) return
   if (mode.value === 'delete-confirm') {
@@ -714,6 +742,9 @@ onUnmounted(() => {
     @close="onCloseRequest"
     @closed="onClosed"
   >
+    <template v-if="gestures && !refundDraft" #handle>
+      <div class="record-grip" aria-hidden="true" @pointerdown="pullDown" />
+    </template>
     <template v-if="mode === 'edit' && !refundDraft && !loadError" #center>
       <div class="cl-segment" role="group" aria-label="收支类型" @mousedown.prevent>
         <button type="button" :aria-pressed="type === 'expense'" :disabled="busy" @click="onTypeChange('expense')">支出</button>
@@ -1073,5 +1104,24 @@ onUnmounted(() => {
     max-inline-size: 440px;
     margin-inline: auto;
   }
+}
+.record-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  margin-bottom: -8px;
+  touch-action: pinch-zoom;
+  user-select: none;
+  cursor: grab;
+  z-index: 1;
+}
+.record-grip::after {
+  content: '';
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--cl-text-4);
+  opacity: .48;
 }
 </style>
